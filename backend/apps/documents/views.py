@@ -253,6 +253,13 @@ class MedicalDocumentViewSet(viewsets.ModelViewSet):
         except Exception:
             pass
 
+        # Auto-sync verified medications into active schedule
+        try:
+            from apps.medications.services.prescription_sync import sync_prescription_medications
+            sync_prescription_medications(doc)
+        except Exception:
+            pass
+
         detail_serializer = MedicalDocumentDetailSerializer(doc, context={'request': request})
         return Response(
             {
@@ -274,6 +281,13 @@ class MedicalDocumentViewSet(viewsets.ModelViewSet):
         try:
             from apps.ai_services.rag_retriever import RAGRetriever
             RAGRetriever().index_document(doc)
+        except Exception:
+            pass
+
+        # Auto-sync confirmed medications into active schedule
+        try:
+            from apps.medications.services.prescription_sync import sync_prescription_medications
+            sync_prescription_medications(doc)
         except Exception:
             pass
 

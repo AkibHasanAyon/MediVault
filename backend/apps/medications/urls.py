@@ -6,6 +6,7 @@ router = DefaultRouter()
 router.register('', MedicationViewSet, basename='medications')
 
 urlpatterns = [
+    path('reminders/<uuid:reminder_id>/action/', MedicationViewSet.as_view({'post': 'record_reminder_action'}), name='reminder-action'),
     path('', include(router.urls)),
 ]
 

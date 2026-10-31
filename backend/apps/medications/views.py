@@ -144,12 +144,55 @@ class MedicationViewSet(viewsets.ModelViewSet):
         # Sort slots by raw_time
         schedule_slots.sort(key=lambda s: s['raw_time'])
 
+        total_slots = len(schedule_slots)
+        taken_slots = sum(1 for s in schedule_slots if s['status'] == 'TAKEN')
+        adherence_percentage = round((taken_slots / total_slots) * 100) if total_slots > 0 else 100
+
         return Response({
             "success": True,
             "date": str(today_date),
-            "total_doses": len(schedule_slots),
+            "total_doses": total_slots,
+            "doses_taken": taken_slots,
+            "adherence_percentage": adherence_percentage,
             "doses": schedule_slots
         }, status=status.HTTP_200_OK)
+
+    @action(detail=False, methods=['post'], url_path=r'reminders/(?P<reminder_id>[^/.]+)/action')
+    def record_reminder_action(self, request, reminder_id=None):
+        """
+        Convenience endpoint to log dose action (TAKEN/SKIPPED/SNOOZED) directly via reminder_id.
+        """
+        reminder = MedicationReminder.objects.filter(id=reminder_id).select_related('medication').first()
+        if not reminder:
+            return Response({"error": "Medication reminder not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        medication = reminder.medication
+        action_val = request.data.get('action', MedicationAdherence.Action.TAKEN)
+        skip_reason = request.data.get('reason', request.data.get('skip_reason', ''))
+
+        adherence_entry = MedicationAdherence.objects.create(
+            medication=medication,
+            reminder=reminder,
+            action=action_val,
+            scheduled_time=timezone.now(),
+            skip_reason=skip_reason
+        )
+
+        if action_val == MedicationAdherence.Action.TAKEN and medication.refill_remaining_doses > 0:
+            medication.refill_remaining_doses -= 1
+            medication.save(update_fields=['refill_remaining_doses'])
+
+        response_data = {
+            "success": True,
+            "message": f"Dose marked as {action_val}.",
+            "adherence_log": MedicationAdherenceSerializer(adherence_entry).data,
+            "refill_remaining_doses": medication.refill_remaining_doses,
+            "status": action_val
+        }
+        if action_val == MedicationAdherence.Action.SKIPPED:
+            response_data["clinical_safeguard"] = AdherenceEngine.SAFEGUARD_MISSED_DOSE_WARNING
+
+        return Response(response_data, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=['get'], url_path='adherence-stats')
     def adherence_stats(self, request):

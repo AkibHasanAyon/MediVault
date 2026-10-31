@@ -150,6 +150,13 @@ def run_document_ocr_pipeline(document_id: str) -> bool:
         except Exception as rag_err:
             logger.warning("RAG indexing error: %s", str(rag_err))
 
+        # Auto-sync extracted medications into patient's active medication schedule & daily doses
+        try:
+            from apps.medications.services.prescription_sync import sync_prescription_medications
+            sync_prescription_medications(doc)
+        except Exception as med_sync_err:
+            logger.warning("Error auto-syncing prescription medications: %s", str(med_sync_err))
+
         try:
             chroma = ChromaService()
             vector_id = chroma.index_document(
