@@ -1,0 +1,5 @@
+# Host node_modules are platform-specific (e.g. Windows esbuild); the image installs its own.
+node_modules/
+dist/
+.env
+.env.*

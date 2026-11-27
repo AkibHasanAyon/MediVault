@@ -18,6 +18,7 @@ from apps.ai_services.models import AIConversation, AIMessage
 from apps.ai_services.rag_retriever import RAGRetriever
 from apps.reports.models import MonthlyHealthReport
 from apps.reports.tasks import generate_monthly_health_reports
+from apps.sharing.models import ConsultationShare
 
 @pytest.fixture
 def api_client():
@@ -226,8 +227,27 @@ class TestPhase5AIClinicalIntelligenceAndReports:
             is_active=True
         )
 
+        brief_url = f'/api/v1/doctor/patients/{patient_id}/brief/'
+
+        # Without an active consultation share the brief is forbidden (PRD QR-5 / PR8)
+        assert api_client.get(brief_url).status_code == 403
+
+        # Another patient can never read the brief
+        other_patient = User.objects.create_user(phone_number="+8801740000098", password="pwd", full_name="Nosy Patient")
+        api_client.force_authenticate(user=other_patient)
+        assert api_client.get(brief_url).status_code == 403
+        api_client.force_authenticate(user=doctor_user)
+
+        # Patient grants a consultation share to this doctor
+        ConsultationShare.objects.create(
+            patient=patient_user.patient_profile,
+            doctor=doctor_user.doctor_profile,
+            token_hash="test-brief-share-hash",
+            expires_at=timezone.now() + timedelta(minutes=30),
+        )
+
         # GET /api/v1/doctor/patients/{id}/brief/
-        res1 = api_client.get(f'/api/v1/doctor/patients/{patient_id}/brief/')
+        res1 = api_client.get(brief_url)
         assert res1.status_code == 200
         data1 = res1.data["data"]
         assert data1["patient_name"] == "Mahmudul Hasan"
@@ -236,7 +256,7 @@ class TestPhase5AIClinicalIntelligenceAndReports:
         assert data1["is_cached"] is False
 
         # Second call should be served directly from cache (is_cached: True)
-        res2 = api_client.get(f'/api/v1/doctor/patients/{patient_id}/brief/')
+        res2 = api_client.get(brief_url)
         assert res2.status_code == 200
         data2 = res2.data["data"]
         assert data2["is_cached"] is True

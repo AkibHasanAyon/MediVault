@@ -10,6 +10,7 @@ from .serializers import (
     PrescriptionDetailSerializer,
     CheckInteractionInputSerializer,
 )
+from apps.common.permissions import is_verified_doctor
 from .services.interaction_service import DrugInteractionService
 from .services.prescription_pdf import PrescriptionPDFBuilder
 
@@ -41,7 +42,7 @@ class PrescriptionViewSet(viewsets.ModelViewSet):
         return Prescription.objects.none()
 
     def create(self, request, *args, **kwargs):
-        if not hasattr(request.user, 'doctor_profile'):
+        if not is_verified_doctor(request.user):
             return Response(
                 {"error": "Only registered and verified doctors can issue digital prescriptions."},
                 status=status.HTTP_403_FORBIDDEN

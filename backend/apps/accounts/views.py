@@ -4,6 +4,7 @@ from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 from drf_spectacular.utils import extend_schema, OpenApiResponse
 from django.conf import settings
+from django.core.exceptions import ValidationError as DjangoValidationError
 
 from .models import User
 from .serializers import (
@@ -89,14 +90,22 @@ class RegisterView(views.APIView):
 
         elif user.role == User.Role.ASSISTANT:
             from apps.clinics.models import Clinic, ClinicAssistantProfile
+            # Only attach to a clinic the registrant explicitly named, and keep the
+            # desk locked (is_active=False) until the clinic/admin approves it (PRD AUTH-8).
             clinic_id = request.data.get('clinic_id')
-            clinic = Clinic.objects.filter(id=clinic_id).first() if clinic_id else Clinic.objects.first()
+            clinic = None
+            if clinic_id:
+                try:
+                    clinic = Clinic.objects.filter(id=clinic_id, is_active=True).first()
+                except (ValueError, DjangoValidationError):
+                    clinic = None
             if clinic:
                 ClinicAssistantProfile.objects.get_or_create(
                     user=user,
                     defaults={
                         'clinic': clinic,
                         'desk_serial': request.data.get('desk_serial', 'Desk-1'),
+                        'is_active': False,
                     }
                 )
 

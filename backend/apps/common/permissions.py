@@ -10,24 +10,52 @@ class IsPatient(permissions.BasePermission):
         return bool(request.user and request.user.is_authenticated and request.user.role == 'PATIENT')
 
 
+def is_verified_doctor(user) -> bool:
+    """True only for DOCTOR accounts whose BM&DC registration has been verified (PRD AUTH-7)."""
+    if not (user and user.is_authenticated and user.role == 'DOCTOR'):
+        return False
+    profile = getattr(user, 'doctor_profile', None)
+    return bool(profile and profile.is_verified_practitioner)
+
+
+def is_approved_assistant(user) -> bool:
+    """True only for ASSISTANT accounts attached to a clinic and approved by it (PRD AUTH-8)."""
+    if not (user and user.is_authenticated and user.role == 'ASSISTANT'):
+        return False
+    profile = getattr(user, 'assistant_profile', None)
+    return bool(profile and profile.is_active)
+
+
+def is_platform_admin(user) -> bool:
+    return bool(user and user.is_authenticated and (user.is_staff or user.role == 'ADMIN'))
+
+
+def doctor_has_active_share(user, patient_id) -> bool:
+    """True if `user` is a verified doctor holding an active, unexpired QR share for this patient."""
+    if not is_verified_doctor(user):
+        return False
+    return ConsultationShare.objects.filter(
+        patient_id=patient_id,
+        doctor=user.doctor_profile,
+        is_active=True,
+        expires_at__gt=timezone.now(),
+    ).exists()
+
+
 class IsDoctor(permissions.BasePermission):
     """Allows access strictly to verified doctor accounts."""
-    message = "Access restricted to medical doctors."
+    message = "Access restricted to verified medical doctors. Your BM&DC registration is pending verification."
 
     def has_permission(self, request, view):
-        return bool(request.user and request.user.is_authenticated and request.user.role == 'DOCTOR')
+        return is_verified_doctor(request.user)
 
 
 class IsClinicAssistant(permissions.BasePermission):
-    """Allows access to clinic chamber assistants or staff."""
-    message = "Access restricted to authorized clinic assistants."
+    """Allows access to clinic-approved chamber assistants or platform staff."""
+    message = "Access restricted to clinic assistants approved by their clinic."
 
     def has_permission(self, request, view):
-        return bool(
-            request.user and request.user.is_authenticated and (
-                request.user.role in ['ASSISTANT', 'ADMIN'] or request.user.is_staff
-            )
-        )
+        return is_approved_assistant(request.user) or is_platform_admin(request.user)
 
 
 class IsOwnerOrSharedDoctor(permissions.BasePermission):
@@ -56,9 +84,9 @@ class IsOwnerOrSharedDoctor(permissions.BasePermission):
 
         # 2. Doctor access via active consultation handshake
         if request.user.role == 'DOCTOR':
-            doctor_profile = getattr(request.user, 'doctor_profile', None)
-            if not doctor_profile:
+            if not is_verified_doctor(request.user):
                 return False
+            doctor_profile = request.user.doctor_profile
 
             has_active_share = ConsultationShare.objects.filter(
                 patient=patient_profile,

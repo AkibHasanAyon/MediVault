@@ -9,6 +9,34 @@ from channels.db import database_sync_to_async
 
 logger = logging.getLogger('medivault.appointments.queue')
 
+# Fields a non-staff listener (waiting-room TV, patients, anonymous) may see.
+# Everything else — patient names, phones, patient/appointment/family IDs — is stripped (PRD PR8).
+PUBLIC_QUEUE_FIELDS = frozenset({
+    'id', 'clinic', 'clinic_id', 'clinic_name',
+    'doctor', 'doctor_id', 'doctor_name', 'doctor_specialties',
+    'token_number', 'token_display', 'queue_date', 'state',
+    'estimated_wait_minutes', 'called_at', 'completed_at', 'created_at',
+})
+
+
+def sanitize_queue_data(data):
+    """Recursively keep only PUBLIC_QUEUE_FIELDS in queue event data."""
+    if isinstance(data, list):
+        return [sanitize_queue_data(item) for item in data]
+    if isinstance(data, dict):
+        return {k: v for k, v in data.items() if k in PUBLIC_QUEUE_FIELDS}
+    return data
+
+
+def sanitize_queue_payload(payload: dict) -> dict:
+    """Strip patient-identifying data from a broadcast envelope, keeping event metadata."""
+    if not isinstance(payload, dict):
+        return {}
+    clean = {k: v for k, v in payload.items() if k != 'data'}
+    if 'data' in payload:
+        clean['data'] = sanitize_queue_data(payload['data'])
+    return clean
+
 
 class ClinicQueueConsumer(AsyncWebsocketConsumer):
     """
@@ -29,6 +57,10 @@ class ClinicQueueConsumer(AsyncWebsocketConsumer):
         if not self.clinic_id:
             await self.close(code=4000)
             return
+
+        # Only clinic staff receive patient-identifying queue data; everyone else gets
+        # a sanitized feed suitable for a public waiting-room display.
+        self.is_privileged = await self.user_can_view_patient_identity(self.user, self.clinic_id)
 
         self.clinic_group_name = f"queue_clinic_{self.clinic_id}"
         self.doctor_group_name = f"queue_doctor_{self.doctor_id}" if self.doctor_id else None
@@ -54,6 +86,7 @@ class ClinicQueueConsumer(AsyncWebsocketConsumer):
             "clinic_id": str(self.clinic_id),
             "doctor_id": str(self.doctor_id) if self.doctor_id else None,
             "authenticated": bool(self.user and self.user.is_authenticated),
+            "privileged": self.is_privileged,
             "timestamp": timezone.now().isoformat(),
         }))
 
@@ -88,6 +121,9 @@ class ClinicQueueConsumer(AsyncWebsocketConsumer):
         
         elif action == 'subscribe_doctor':
             doctor_id = data.get('doctor_id')
+            if not self.is_privileged:
+                await self.send(text_data=json.dumps({"error": "Not authorized to subscribe to doctor channels."}))
+                return
             if doctor_id:
                 new_group = f"queue_doctor_{doctor_id}"
                 await self.channel_layer.group_add(new_group, self.channel_name)
@@ -98,6 +134,8 @@ class ClinicQueueConsumer(AsyncWebsocketConsumer):
 
         elif action == 'get_queue_snapshot':
             snapshot = await self.fetch_queue_snapshot(self.clinic_id, self.doctor_id)
+            if not self.is_privileged:
+                snapshot = sanitize_queue_data(snapshot)
             await self.send(text_data=json.dumps({
                 "type": "QUEUE_SNAPSHOT",
                 "clinic_id": str(self.clinic_id),
@@ -107,15 +145,39 @@ class ClinicQueueConsumer(AsyncWebsocketConsumer):
     async def queue_update(self, event):
         """
         Handler for channel layer broadcasts matching Implementation.md § 8.1.
-        Forwards event payload to WebSocket client.
+        Forwards event payload to WebSocket client (sanitized for non-staff listeners).
         """
         payload = event.get('payload', event)
+        if not self.is_privileged:
+            payload = sanitize_queue_payload(payload)
         await self.send(text_data=json.dumps(payload))
 
     async def queue_event(self, event):
         """Generic alias for queue_update."""
-        payload = event.get('payload', event)
-        await self.send(text_data=json.dumps(payload))
+        await self.queue_update(event)
+
+    @database_sync_to_async
+    def user_can_view_patient_identity(self, user, clinic_id) -> bool:
+        from apps.common.permissions import is_platform_admin, is_verified_doctor, is_approved_assistant
+        from apps.clinics.models import ClinicDoctorAssociation
+        from apps.appointments.models import QueueEntry
+
+        if not (user and user.is_authenticated):
+            return False
+        try:
+            if is_platform_admin(user):
+                return True
+            if is_approved_assistant(user):
+                return str(user.assistant_profile.clinic_id) == str(clinic_id)
+            if is_verified_doctor(user):
+                doctor = user.doctor_profile
+                return (
+                    ClinicDoctorAssociation.objects.filter(clinic_id=clinic_id, doctor=doctor).exists()
+                    or QueueEntry.objects.filter(clinic_id=clinic_id, doctor=doctor).exists()
+                )
+        except Exception:
+            logger.exception("Failed to resolve queue privileges for user %s", getattr(user, 'id', None))
+        return False
 
     @database_sync_to_async
     def fetch_queue_snapshot(self, clinic_id, doctor_id=None):

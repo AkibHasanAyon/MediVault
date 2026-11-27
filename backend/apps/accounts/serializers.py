@@ -69,6 +69,16 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             return norm
         return None
 
+    # ADMIN can never be self-assigned. DOCTOR and ASSISTANT accounts may register,
+    # but stay locked out of clinical endpoints until verified / clinic-approved
+    # (see apps.common.permissions.is_verified_doctor / is_approved_assistant).
+    SELF_REGISTRABLE_ROLES = (User.Role.PATIENT, User.Role.DOCTOR, User.Role.ASSISTANT)
+
+    def validate_role(self, value):
+        if value not in self.SELF_REGISTRABLE_ROLES:
+            raise serializers.ValidationError("This role cannot be self-registered.")
+        return value
+
     def create(self, validated_data):
         password = validated_data.pop('password')
         user = User.objects.create_user(password=password, **validated_data)

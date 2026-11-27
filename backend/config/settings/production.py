@@ -1,9 +1,25 @@
 """
 Production settings for MediVault.
 """
+from django.core.exceptions import ImproperlyConfigured
+
 from .base import *
 
 DEBUG = False
+
+# SECRET_KEY also signs every JWT. Refuse to boot with the public placeholder or a weak key,
+# otherwise anyone could forge access tokens for any account.
+_PLACEHOLDER_MARKERS = ('insecure', 'change-this', 'change-me', 'changeme', 'generate-a-secure')
+if (
+    not SECRET_KEY
+    or len(SECRET_KEY) < 50
+    or any(marker in SECRET_KEY.lower() for marker in _PLACEHOLDER_MARKERS)
+):
+    raise ImproperlyConfigured(
+        "DJANGO_SECRET_KEY must be set to a unique random value of at least 50 characters in production. "
+        "Generate one with: python -c \"from django.core.management.utils import get_random_secret_key; "
+        "print(get_random_secret_key())\""
+    )
 
 # Security Middleware & SSL
 SECURE_SSL_REDIRECT = env.bool('DJANGO_SECURE_SSL_REDIRECT', default=True)

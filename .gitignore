@@ -76,3 +76,7 @@ frontend/build/
 Thumbs.db
 Desktop.ini
 
+
+# Local runtime data that can contain patient health information (never commit)
+backend/data/
+backend/scratch/

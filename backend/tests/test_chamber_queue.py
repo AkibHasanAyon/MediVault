@@ -130,29 +130,42 @@ class TestPhase7RealTimeChamberQueue:
         Task 7.2: Tests broadcast propagation across multiple WebSocket clients connected to the same clinic.
         """
         async def run_test():
+            # comm1: anonymous public display; comm2: the clinic's own assistant desk
             comm1 = WebsocketCommunicator(application, f"/ws/queue/{self.clinic.id}/")
-            comm2 = WebsocketCommunicator(application, f"/ws/queue/{self.clinic.id}/")
+            comm2 = WebsocketCommunicator(application, f"/ws/queue/{self.clinic.id}/?token={self.assistant_jwt}")
 
             await comm1.connect()
             await comm2.connect()
 
-            # Discard initial connection greetings
-            await comm1.receive_json_from()
-            await comm2.receive_json_from()
+            greet1 = await comm1.receive_json_from()
+            greet2 = await comm2.receive_json_from()
+            assert greet1["privileged"] is False
+            assert greet2["privileged"] is True
 
             # Trigger channel layer broadcast
             await async_broadcast_queue_event(
                 clinic_id=self.clinic.id,
                 event_type='TOKEN_ISSUED',
-                data={"token_display": "A-001", "patient_name": "Abdul Karim"},
+                data={
+                    "token_display": "A-001",
+                    "patient_name": "Abdul Karim",
+                    "patient_phone": "+8801711000011",
+                    "patient": str(self.patient_profile1.id),
+                },
                 doctor_id=self.doctor_profile.id,
             )
 
             msg1 = await comm1.receive_json_from()
             msg2 = await comm2.receive_json_from()
 
+            # Public listener gets the token, never patient identity
             assert msg1["event"] == "TOKEN_ISSUED"
             assert msg1["data"]["token_display"] == "A-001"
+            assert "patient_name" not in msg1["data"]
+            assert "patient_phone" not in msg1["data"]
+            assert "patient" not in msg1["data"]
+
+            # Authorized clinic staff still receive full details
             assert msg2["event"] == "TOKEN_ISSUED"
             assert msg2["data"]["patient_name"] == "Abdul Karim"
 

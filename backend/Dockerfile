@@ -4,6 +4,7 @@ FROM python:3.11-slim as base
 # Prevent Python from writing .pyc files and enable unbuffered streaming logs
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    DJANGO_SETTINGS_MODULE=config.settings.production \
     PIP_NO_CACHE_DIR=off \
     PIP_DISABLE_PIP_VERSION_CHECK=on
 

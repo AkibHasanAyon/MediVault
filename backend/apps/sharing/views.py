@@ -14,6 +14,7 @@ from .serializers import (
 )
 from .services.qr_service import QRSharingService
 from .services.audit_service import AuditService
+from apps.common.permissions import is_verified_doctor
 from apps.doctors.services.brief_service import DoctorBriefService
 from apps.documents.models import MedicalDocument
 from apps.medications.models import Medication
@@ -68,7 +69,7 @@ class DoctorScanQRView(APIView):
 
     def post(self, request):
         user = request.user
-        if not hasattr(user, 'doctor_profile'):
+        if not is_verified_doctor(user):
             return Response({"error": "Only verified doctors can scan patient consultation QR codes."}, status=status.HTTP_403_FORBIDDEN)
 
         serializer = DoctorScanQRInputSerializer(data=request.data)

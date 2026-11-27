@@ -10,9 +10,12 @@ import environ
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 ROOT_DIR = BASE_DIR.parent
 
+INSECURE_DEFAULT_SECRET_KEY = 'insecure-django-secret-key-change-in-production'
+
 env = environ.Env(
-    DJANGO_DEBUG=(bool, True),
-    DJANGO_SECRET_KEY=(str, 'insecure-django-secret-key-change-in-production'),
+    # Fail safe: DEBUG is off unless explicitly enabled (development.py forces it on locally).
+    DJANGO_DEBUG=(bool, False),
+    DJANGO_SECRET_KEY=(str, INSECURE_DEFAULT_SECRET_KEY),
     MESSAGING_BACKEND=(str, 'email'),
 )
 
