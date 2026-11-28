@@ -97,3 +97,24 @@ class FollowUpReminder(TimeStampedUUIDModel):
         verbose_name_plural = _('Follow-Up Escalated Reminders')
         ordering = ['due_date']
 
+
+
+class QueueStateChange(TimeStampedUUIDModel):
+    """
+    Audit trail for every chamber-queue transition (PRD AS-5 / §7.2), including "Undo Call In".
+    `previous_called_at` keeps the call time an undo cleared, so analytics never silently lose it.
+    """
+    entry = models.ForeignKey(QueueEntry, on_delete=models.CASCADE, related_name='state_changes')
+    from_state = models.CharField(max_length=20, choices=QueueEntry.State.choices)
+    to_state = models.CharField(max_length=20, choices=QueueEntry.State.choices)
+    changed_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    is_undo = models.BooleanField(default=False)
+    previous_called_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = _('Queue State Change')
+        verbose_name_plural = _('Queue State Changes')
+        ordering = ['created_at']
+
+    def __str__(self):
+        return f"{self.entry.token_display}: {self.from_state} -> {self.to_state}"

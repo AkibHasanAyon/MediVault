@@ -187,3 +187,6 @@ def test_delete_document_cleans_rag_cache_and_meds(pc):
     meds_active = list(Medication.objects.filter(patient=doc.patient, is_active=True).values_list("name", flat=True))
     print("DELETE", {"hard_deleted": hard_deleted, "rag_cache_entry_left": in_cache, "file_left_on_disk": file_left, "active_meds_from_deleted_doc": meds_active})
     assert not in_cache, "RAG vector_cache entry not removed on delete"
+    assert not file_left, "stored file left on disk after delete"
+    assert not Medication.objects.filter(patient=doc.patient, source_document_id=doc.id).exists()
+    assert not Medication.objects.filter(patient=doc.patient, review_status="PENDING_REVIEW").exists(), "unconfirmed meds from the deleted document were kept"

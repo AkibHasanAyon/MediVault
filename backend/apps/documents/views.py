@@ -1,3 +1,7 @@
+import logging
+
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from rest_framework import viewsets, status, permissions
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -15,6 +19,10 @@ from .tasks import process_document_ocr_task, dispatch_document_processing
 from .utils import merge_files_to_pdf
 from apps.common.permissions import IsPatient, IsOwnerOrSharedDoctor, is_verified_doctor
 from apps.common.params import uuid_param, date_param
+from .validators import validate_medical_document_file
+
+logger = logging.getLogger('medivault.documents')
+MAX_FILES_PER_UPLOAD = 20
 
 class MedicalDocumentViewSet(viewsets.ModelViewSet):
     """
@@ -60,15 +68,42 @@ class MedicalDocumentViewSet(viewsets.ModelViewSet):
         uploaded_files = request.FILES.getlist('files') or request.FILES.getlist('file')
         combine_param = str(request.data.get('combine', request.data.get('merge', 'true'))).lower() in ('true', '1', 'yes')
 
-        # Handle multiple files upload
+        # Handle multiple files upload. Every file is validated before anything is merged or
+        # stored: one bad file rejects the whole request and nothing is persisted.
         if len(uploaded_files) > 1:
+            if len(uploaded_files) > MAX_FILES_PER_UPLOAD:
+                return Response(
+                    {"success": False, "message": f"At most {MAX_FILES_PER_UPLOAD} files can be uploaded at once."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            file_errors = {}
+            for f in uploaded_files:
+                try:
+                    validate_medical_document_file(f)
+                except DjangoValidationError as exc:
+                    file_errors[f.name] = exc.messages
+            if file_errors:
+                return Response(
+                    {"success": False, "message": "One or more files were rejected. Nothing was uploaded.",
+                     "errors": {"files": file_errors}},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
             if combine_param:
                 # Merge multi-page photos/images into a single unified multi-page PDF document
                 import os
                 first_name = os.path.splitext(uploaded_files[0].name)[0]
-                merged_file = merge_files_to_pdf(uploaded_files, base_name=f"{first_name}_combined")
+                try:
+                    merged_file = merge_files_to_pdf(uploaded_files, base_name=f"{first_name}_combined")
+                except Exception:
+                    logger.exception("Failed to merge %d uploaded files", len(uploaded_files))
+                    return Response(
+                        {"success": False, "message": "These files could not be combined into one document. Try uploading them separately."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
 
                 data = request.data.copy()
+                data.pop('files', None)
                 data['file'] = merged_file
                 serializer = self.get_serializer(data=data, context={'request': request})
                 serializer.is_valid(raise_exception=True)
@@ -91,15 +126,27 @@ class MedicalDocumentViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_202_ACCEPTED
                 )
             else:
-                # Batch upload as distinct individual documents
-                created_docs = []
+                # Batch upload as distinct individual documents: validate all, then save all.
+                serializers_ = []
                 for f in uploaded_files:
                     data = request.data.copy()
+                    data.pop('files', None)
                     data['file'] = f
                     serializer = self.get_serializer(data=data, context={'request': request})
-                    serializer.is_valid(raise_exception=True)
-                    doc = serializer.save()
+                    if not serializer.is_valid():
+                        return Response(
+                            {"success": False, "message": "One or more files were rejected. Nothing was uploaded.",
+                             "errors": {f.name: serializer.errors}},
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+                    serializers_.append(serializer)
+
+                with transaction.atomic():
+                    docs = [ser.save() for ser in serializers_]
+                created_docs = []
+                for doc in docs:
                     dispatch_document_processing(str(doc.id))
+                    doc.refresh_from_db()
                     created_docs.append({
                         "document_id": str(doc.id),
                         "status": doc.processing_status,
@@ -139,6 +186,58 @@ class MedicalDocumentViewSet(viewsets.ModelViewSet):
             },
             status=status.HTTP_202_ACCEPTED
         )
+
+    def retrieve(self, request, *args, **kwargs):
+        instance = self.get_object()
+        if is_verified_doctor(request.user):
+            # Every document a doctor opens under a share is written to the patient's audit trail (QR-7).
+            from apps.sharing.services.scope import active_share_for
+            from apps.sharing.services.audit_service import AuditService
+            from apps.sharing.views import get_client_ip
+            share = active_share_for(request.user.doctor_profile, instance.patient_id)
+            if share is not None:
+                AuditService.log_access(
+                    share=share,
+                    doctor=request.user.doctor_profile,
+                    ip_address=get_client_ip(request),
+                    user_agent=request.META.get('HTTP_USER_AGENT', ''),
+                    action_summary="Viewed shared document",
+                    accessed_document_ids=[instance.id],
+                )
+        serializer = self.get_serializer(instance)
+        return Response(serializer.data)
+
+    def perform_destroy(self, instance):
+        """
+        Deleting a document removes everything derived from it that is not the patient's own
+        confirmed data: its search-index entries, the stored file, and medications extracted from
+        it that were never confirmed. Medications the patient already confirmed stay active —
+        deleting a scan must never silently stop someone's treatment.
+        """
+        from apps.medications.models import Medication
+
+        doc_id = str(instance.id)
+        file_field = instance.file
+        file_name = file_field.name if file_field else None
+        storage = file_field.storage if file_field else None
+
+        with transaction.atomic():
+            Medication.objects.filter(
+                source_document=instance, review_status=Medication.ReviewStatus.PENDING_REVIEW,
+            ).delete()
+            instance.delete()
+
+        # Derived copies are removed only after the database delete succeeded.
+        try:
+            from apps.ai_services.rag_retriever import RAGRetriever
+            RAGRetriever().remove_document(doc_id)
+        except Exception:
+            logger.exception("Could not remove document %s from the search index", doc_id)
+        if file_name and storage is not None:
+            try:
+                storage.delete(file_name)
+            except Exception:
+                logger.exception("Could not delete stored file for document %s", doc_id)
 
     @extend_schema(
         summary="Get Chronological Patient Timeline",
@@ -207,40 +306,32 @@ class MedicalDocumentViewSet(viewsets.ModelViewSet):
         doc.user_confirmed = True
         doc.save(update_fields=list(set(update_fields)))
 
-        # 2. Update entities & delete removed entities
-        entities_payload = data.get('entities', [])
-        kept_ids = []
-        for item in entities_payload:
-            entity_id = item.get('id')
-            if entity_id:
-                DocumentEntity.objects.filter(id=entity_id, document=doc).update(
-                    entity_type=item['entity_type'],
-                    entity_name=item['entity_name'],
-                    entity_value=item.get('entity_value', ''),
-                    unit=item.get('unit', ''),
-                    reference_range=item.get('reference_range', ''),
-                    is_abnormal=item.get('is_abnormal', False),
-                    raw_snippet=item.get('raw_snippet', ''),
-                    provenance=DocumentEntity.Provenance.PATIENT_CONFIRMED
-                )
-                kept_ids.append(entity_id)
-            else:
-                new_entity = DocumentEntity.objects.create(
-                    document=doc,
-                    entity_type=item['entity_type'],
-                    entity_name=item['entity_name'],
-                    entity_value=item.get('entity_value', ''),
-                    unit=item.get('unit', ''),
-                    reference_range=item.get('reference_range', ''),
-                    is_abnormal=item.get('is_abnormal', False),
-                    raw_snippet=item.get('raw_snippet', ''),
-                    provenance=DocumentEntity.Provenance.PATIENT_CONFIRMED
-                )
-                kept_ids.append(new_entity.id)
-
-        # Remove entities deleted by user in frontend review
-        if entities_payload is not None:
-            doc.extracted_entities.exclude(id__in=kept_ids).delete()
+        # 2. Update entities & delete removed entities. Without an `entities` list the patient
+        #    only corrected metadata: the extracted entities stay and are confirmed as they are.
+        if 'entities' not in data:
+            doc.extracted_entities.update(provenance=DocumentEntity.Provenance.PATIENT_CONFIRMED)
+        else:
+            entities_payload = data['entities']
+            kept_ids = []
+            with transaction.atomic():
+                for item in entities_payload:
+                    fields = dict(
+                        entity_type=item['entity_type'],
+                        entity_name=item['entity_name'],
+                        entity_value=item.get('entity_value', ''),
+                        unit=item.get('unit', ''),
+                        reference_range=item.get('reference_range', ''),
+                        is_abnormal=item.get('is_abnormal', False),
+                        raw_snippet=item.get('raw_snippet', ''),
+                        provenance=DocumentEntity.Provenance.PATIENT_CONFIRMED,
+                    )
+                    entity_id = item.get('id')
+                    if entity_id and DocumentEntity.objects.filter(id=entity_id, document=doc).update(**fields):
+                        kept_ids.append(entity_id)
+                    else:
+                        kept_ids.append(DocumentEntity.objects.create(document=doc, **fields).id)
+                # Remove entities deleted by user in frontend review
+                doc.extracted_entities.exclude(id__in=kept_ids).delete()
 
         # Auto-update RAG knowledgebase with verified data
         try:

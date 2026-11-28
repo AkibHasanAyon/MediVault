@@ -106,7 +106,11 @@ class AssignTokenSerializer(serializers.Serializer):
     family_member_id = serializers.UUIDField(required=False, allow_null=True)
 
     def validate_patient_phone(self, value):
-        cleaned = re.sub(r'[\s\-]', '', value)
+        cleaned = re.sub(r'[\s\-()]', '', value)
+        if cleaned.startswith('008801'):
+            cleaned = '+' + cleaned[2:]
+        elif cleaned.startswith('8801'):
+            cleaned = '+' + cleaned
         if not re.match(r'^(?:\+8801|01)[3-9]\d{8}$', cleaned):
             raise serializers.ValidationError("Enter a valid Bangladesh mobile phone number (e.g. 01712345678 or +8801712345678).")
         # Standardize to international format

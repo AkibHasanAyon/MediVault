@@ -221,14 +221,23 @@ class AskAIView(APIView):
         retriever = RAGRetriever()
         chunks = retriever.retrieve_context(patient_id=str(patient.id), query_text=question, top_k=4)
 
+        # Only records that actually match the question are cited (PRD AI-1). Unmatched recent
+        # records may give the model background but are labelled as such and never cited.
+        matched_chunks = [c for c in chunks if c.get('matched', True)]
         context_blocks = []
         cited_ids = []
-        for c in chunks:
+        for c in matched_chunks:
             if c.get("document_id"):
                 cited_ids.append(c["document_id"])
             context_blocks.append(f"Document [{c['title']} | Date: {c.get('date')}]:\n{c['content']}")
 
         context_str = "\n\n---\n\n".join(context_blocks) if context_blocks else "No specific document excerpts found."
+        background = [c for c in chunks if not c.get('matched', True)]
+        if background:
+            context_str += (
+                "\n\n=== RECENT RECORDS (NOT MATCHED TO THE QUESTION; never cite them as the answer) ===\n"
+                + "\n\n---\n\n".join(f"Document [{c['title']} | Date: {c.get('date')}]:\n{c['content']}" for c in background)
+            )
         patient_profile_str = "\n".join(patient_summary)
 
         # 4. Build multi-turn context (last 6 messages)
@@ -292,12 +301,12 @@ class AskAIView(APIView):
                     f"হ্যালো {user.full_name}! 😊 আমি আপনার মেডিভল্ট ব্যক্তিগত স্বাস্থ্য সহকারী ও বন্ধু।\n\n"
                     "আপনার স্বাস্থ্য, লাইফস্টাইল বা টেস্ট রিপোর্ট সম্পর্কিত যেকোনো বিষয়ে আমাকে নির্দ্বিধায় জিজ্ঞাসা করতে পারেন। আজ আপনাকে কীভাবে সাহায্য করতে পারি?"
                 )
-            elif context_blocks:
+            elif matched_chunks:
                 answer = (
-                    f"Based on your uploaded medical records:\n\n{chunks[0]['content'][:250]}...\n\n"
+                    f"Based on your uploaded medical records:\n\n{matched_chunks[0]['content'][:250]}...\n\n"
                     "Please let me know if you would like me to explain any specific test results or values in detail! 😊"
                     if is_english else
-                    f"আপনার আপলোডকৃত রেকর্ড অনুযায়ী:\n\n{chunks[0]['content'][:250]}...\n\n"
+                    f"আপনার আপলোডকৃত রেকর্ড অনুযায়ী:\n\n{matched_chunks[0]['content'][:250]}...\n\n"
                     "আপনার স্বাস্থ্য বা রিপোর্ট সম্পর্কে আর কোনো বিষয় জানতে চাইলে আমাকে বলতে পারেন! 😊"
                 )
             else:
@@ -322,7 +331,7 @@ class AskAIView(APIView):
             "conversation_id": str(conversation.id),
             "answer": answer,
             "is_refusal": False,
-            "cited_documents": chunks,
+            "cited_documents": matched_chunks,
             "message_id": str(ai_msg.id)
         }, status=status.HTTP_200_OK)
 

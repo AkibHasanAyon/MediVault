@@ -13,6 +13,18 @@ from apps.documents.models import MedicalDocument, DocumentEntity
 
 logger = logging.getLogger('medivault.rag')
 
+# Question words that say nothing about which record is meant ("what was my ... level").
+QUERY_STOPWORDS = {
+    'what', 'was', 'were', 'when', 'which', 'who', 'how', 'why', 'the', 'and', 'for', 'are', 'is',
+    'my', 'mine', 'me', 'your', 'you', 'did', 'does', 'have', 'has', 'had', 'can', 'could', 'should',
+    'would', 'tell', 'show', 'give', 'about', 'please', 'level', 'levels', 'value', 'values', 'result',
+    'results', 'report', 'reports', 'record', 'records', 'last', 'latest', 'recent', 'test', 'tests',
+    'from', 'with', 'this', 'that', 'there', 'any', 'all', 'much', 'many', 'normal', 'okay', 'today',
+    'আমার', 'কত', 'কি', 'কী', 'ছিল', 'আছে', 'কেমন', 'বলুন', 'দেখান', 'রিপোর্ট', 'টেস্ট',
+}
+# Minimum cosine similarity for a vector hit to count as a match to the question.
+MIN_VECTOR_SIMILARITY = 0.3
+
 class RAGRetriever:
     """
     Hybrid Clinical RAG Retriever for MediVault.
@@ -49,6 +61,15 @@ class RAGRetriever:
                 json.dump(cache, f, ensure_ascii=False)
         except Exception as e:
             logger.warning("Failed to save local vector cache: %s", str(e))
+
+    def remove_document(self, doc_id: str):
+        """Drops a deleted document from the local vector cache and ChromaDB."""
+        doc_id = str(doc_id)
+        cache = self._load_vector_cache()
+        if doc_id in cache:
+            cache.pop(doc_id, None)
+            self._save_vector_cache(cache)
+        self.chroma.delete_document(doc_id)
 
     def index_document(self, doc: MedicalDocument):
         """
@@ -121,7 +142,10 @@ class RAGRetriever:
         # -------------------------------------------------------------
         # Layer 1: Exact & Fuzzy Clinical Entity Search
         # -------------------------------------------------------------
-        tokens = [t.lower() for t in re.findall(r'[a-zA-Z\u0980-\u09ff]+', query_text) if len(t) >= 3]
+        tokens = [
+            t.lower() for t in re.findall(r'[a-zA-Z\u0980-\u09ff]+', query_text)
+            if len(t) >= 3 and t.lower() not in QUERY_STOPWORDS
+        ]
         patient_entities = DocumentEntity.objects.filter(
             document__patient_id=patient_id
         ).select_related('document')
@@ -189,6 +213,8 @@ class RAGRetriever:
                             scores.append((doc_id, score))
                     scores.sort(key=lambda x: x[1], reverse=True)
                     for doc_id, score in scores[:top_k]:
+                        if score < MIN_VECTOR_SIMILARITY:
+                            continue
                         if doc_id not in retrieved_docs:
                             try:
                                 d = MedicalDocument.objects.get(id=doc_id)
@@ -201,16 +227,13 @@ class RAGRetriever:
         # -------------------------------------------------------------
         # Layer 3: Relational OCR keyword search
         # -------------------------------------------------------------
-        if len(retrieved_docs) < top_k:
+        if len(retrieved_docs) < top_k and tokens:
             query_filter = Q(patient_id=patient_id)
-            if tokens:
-                text_filter = Q()
-                for tok in tokens[:5]:
-                    mapped = medical_synonyms.get(tok, tok)
-                    text_filter |= Q(raw_ocr_text__icontains=mapped) | Q(title__icontains=mapped)
-                rel_docs = MedicalDocument.objects.filter(query_filter & text_filter).order_by('-document_date')
-            else:
-                rel_docs = MedicalDocument.objects.filter(query_filter).order_by('-document_date')
+            text_filter = Q()
+            for tok in tokens[:5]:
+                mapped = medical_synonyms.get(tok, tok)
+                text_filter |= Q(raw_ocr_text__icontains=mapped) | Q(title__icontains=mapped)
+            rel_docs = MedicalDocument.objects.filter(query_filter & text_filter).order_by('-document_date')
 
             for d in rel_docs:
                 if len(retrieved_docs) >= top_k:
@@ -218,10 +241,14 @@ class RAGRetriever:
                 if str(d.id) not in retrieved_docs:
                     retrieved_docs[str(d.id)] = d
 
-        # If still empty, fall back to recent patient documents
+        # If still empty, add recent documents as general background only. They are flagged
+        # matched=False: they may inform a broad answer but are never cited as the source of a
+        # specific fact (PRD AI-1: refuse instead of citing an unrelated record).
+        fallback_ids = set()
         if not retrieved_docs:
             for d in MedicalDocument.objects.filter(patient_id=patient_id).order_by('-document_date')[:top_k]:
                 retrieved_docs[str(d.id)] = d
+                fallback_ids.add(str(d.id))
 
         # -------------------------------------------------------------
         # Format Rich Context Blocks for the LLM
@@ -235,6 +262,7 @@ class RAGRetriever:
                 "title": "Direct Matching Laboratory Measurements",
                 "date": None,
                 "type": "MATCHED_FINDINGS",
+                "matched": True,
                 "content": "CRITICAL MATCHING CLINICAL ENTITIES FOUND FOR QUERY:\n" + "\n".join(direct_entity_matches[:12])
             })
 
@@ -268,7 +296,8 @@ class RAGRetriever:
                 "title": doc.title or f"{doc.document_type} ({doc.document_date})",
                 "date": str(doc.document_date),
                 "type": doc.document_type,
-                "content": content_block
+                "content": content_block,
+                "matched": doc_id not in fallback_ids,
             })
 
         logger.info("Hybrid RAGRetriever returned %d blocks for patient %s (Query: '%s')", len(results), patient_id, query_text[:40])

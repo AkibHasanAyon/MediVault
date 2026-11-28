@@ -27,6 +27,12 @@ from apps.medications.serializers import MedicationSerializer
 
 logger = logging.getLogger('medivault.sharing')
 
+SCAN_FAILURE_MESSAGES = {
+    QRSharingService.TOKEN_INVALID: "This is not a valid MediVault consultation QR code. Please ask the patient to show their QR code again.",
+    QRSharingService.TOKEN_EXPIRED: "This consultation QR code has expired. Please ask the patient to generate a fresh code.",
+    QRSharingService.TOKEN_REVOKED: "The patient has revoked this consultation QR code. Please ask the patient for a new code if they want to share.",
+}
+
 def get_client_ip(request):
     """
     Client IP for the audit trail (QR-7). X-Forwarded-For is client-controlled, so it is only
@@ -112,7 +118,10 @@ class DoctorScanQRView(APIView):
     def post(self, request):
         user = request.user
         if not is_verified_doctor(user):
-            return Response({"error": "Only verified doctors can scan patient consultation QR codes."}, status=status.HTTP_403_FORBIDDEN)
+            return Response({
+                "code": "DOCTOR_NOT_AUTHORIZED",
+                "error": "Only verified doctors can scan patient consultation QR codes.",
+            }, status=status.HTTP_403_FORBIDDEN)
 
         serializer = DoctorScanQRInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -123,15 +132,15 @@ class DoctorScanQRView(APIView):
         with transaction.atomic():
             share = QRSharingService.validate_token(raw_token, for_update=True)
             if not share:
-                return Response({
-                    "error": "Invalid, expired, or revoked consultation QR code. Please ask the patient to present a fresh QR code."
-                }, status=status.HTTP_403_FORBIDDEN)
+                reason = QRSharingService.token_failure_reason(raw_token)
+                return Response({"code": reason, "error": SCAN_FAILURE_MESSAGES[reason]}, status=status.HTTP_403_FORBIDDEN)
 
             # A share binds to the FIRST doctor who scans it (QR-3). Another doctor presenting the
             # same (e.g. photographed) code is refused instead of silently taking the session over.
             if share.doctor_id and share.doctor_id != doctor.id:
                 logger.warning("Rejected scan of share %s by doctor %s: already bound to %s", share.id, doctor.id, share.doctor_id)
                 return Response({
+                    "code": "SHARE_BOUND_TO_OTHER_DOCTOR",
                     "error": "This consultation QR code is already in use by another doctor. Ask the patient to generate a new code."
                 }, status=status.HTTP_403_FORBIDDEN)
 
@@ -139,24 +148,27 @@ class DoctorScanQRView(APIView):
                 share.doctor = doctor
                 share.save(update_fields=['doctor'])
 
+            share_scope = ShareScope(share)
+            docs_qs = share_scope.filter_documents(MedicalDocument.objects.all()).order_by('-document_date')[:20]
+            released_docs = list(docs_qs)
+
             AuditService.log_access(
                 share=share,
                 doctor=doctor,
                 ip_address=get_client_ip(request),
                 user_agent=request.META.get('HTTP_USER_AGENT', ''),
-                action_summary="Authorized consultation access via QR scan"
+                action_summary="Authorized consultation access via QR scan",
+                accessed_document_ids=[d.id for d in released_docs],
             )
 
         patient = share.patient
         scope = share.permitted_scope or {}
-        share_scope = ShareScope(share)
 
         # 1. 10-Second Doctor Brief — computed only from what the patient chose to share
         brief_data = DoctorBriefService.get_patient_brief(str(patient.id), scope=share_scope)
 
         # 2. Scoped Documents
-        docs_qs = share_scope.filter_documents(MedicalDocument.objects.all())
-        documents_data = MedicalDocumentTimelineSerializer(docs_qs.order_by('-document_date')[:20], many=True).data
+        documents_data = MedicalDocumentTimelineSerializer(released_docs, many=True).data
 
         # 3. Scoped Medications
         meds_qs = share_scope.filter_medications(Medication.objects.filter(is_active=True))

@@ -192,5 +192,7 @@ class DocumentReviewSerializer(serializers.Serializer):
     document_type = serializers.ChoiceField(choices=MedicalDocument.DocType.choices, required=False)
     issuing_doctor_name = serializers.CharField(max_length=255, required=False, allow_blank=True)
     issuing_clinic_name = serializers.CharField(max_length=255, required=False, allow_blank=True)
-    entities = DocumentReviewItemSerializer(many=True, required=False, default=list)
+    # Omit `entities` to keep the extracted list as-is (metadata-only correction);
+    # send a list (even an empty one) to replace it.
+    entities = DocumentReviewItemSerializer(many=True, required=False)
 

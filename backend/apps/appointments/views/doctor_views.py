@@ -8,6 +8,16 @@ from apps.appointments.models import QueueEntry
 from apps.appointments.serializers import QueueEntrySerializer, DoctorCallNextSerializer
 from apps.appointments.consumers import broadcast_queue_event
 from apps.appointments.services.queue_notifier import QueueNotifierService
+from apps.appointments.services.queue_state import QueueTransitionError, transition_entry
+
+
+def _transition_or_error(entry, new_state, user):
+    """Applies a PRD §7.2 transition; returns an error Response when it is not allowed."""
+    try:
+        transition_entry(entry, new_state, user=user)
+    except QueueTransitionError as exc:
+        return Response({"success": False, "error": exc.message, "current_state": entry.state}, status=exc.status_code)
+    return None
 
 
 class DoctorLiveQueueView(APIView):
@@ -97,10 +107,10 @@ class DoctorCallNextView(APIView):
                 "message": "No patients currently waiting in line."
             }, status=status.HTTP_404_NOT_FOUND)
 
-        # Update status to CALLED_IN
-        target_entry.state = QueueEntry.State.CALLED_IN
-        target_entry.called_at = timezone.now()
-        target_entry.save(update_fields=['state', 'called_at'])
+        # Update status to CALLED_IN (refused if illegal or another patient is already called in)
+        denied = _transition_or_error(target_entry, QueueEntry.State.CALLED_IN, request.user)
+        if denied:
+            return denied
 
         entry_data = QueueEntrySerializer(target_entry).data
 
@@ -146,8 +156,9 @@ class DoctorStartConsultationView(APIView):
         except QueueEntry.DoesNotExist:
             return Response({"error": "Queue entry not found."}, status=status.HTTP_404_NOT_FOUND)
 
-        entry.state = QueueEntry.State.IN_CHAMBER
-        entry.save(update_fields=['state'])
+        denied = _transition_or_error(entry, QueueEntry.State.IN_CHAMBER, request.user)
+        if denied:
+            return denied
 
         entry_data = QueueEntrySerializer(entry).data
         broadcast_queue_event(
@@ -178,9 +189,9 @@ class DoctorFinishConsultationView(APIView):
         except QueueEntry.DoesNotExist:
             return Response({"error": "Queue entry not found."}, status=status.HTTP_404_NOT_FOUND)
 
-        entry.state = QueueEntry.State.DONE
-        entry.completed_at = timezone.now()
-        entry.save(update_fields=['state', 'completed_at'])
+        denied = _transition_or_error(entry, QueueEntry.State.DONE, request.user)
+        if denied:
+            return denied
 
         entry_data = QueueEntrySerializer(entry).data
         broadcast_queue_event(
@@ -211,8 +222,9 @@ class DoctorSkipPatientView(APIView):
         except QueueEntry.DoesNotExist:
             return Response({"error": "Queue entry not found."}, status=status.HTTP_404_NOT_FOUND)
 
-        entry.state = QueueEntry.State.SKIPPED
-        entry.save(update_fields=['state'])
+        denied = _transition_or_error(entry, QueueEntry.State.SKIPPED, request.user)
+        if denied:
+            return denied
 
         entry_data = QueueEntrySerializer(entry).data
         broadcast_queue_event(

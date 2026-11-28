@@ -66,6 +66,17 @@ class ChromaService:
             logger.error("Failed to index document %s in ChromaDB: %s", doc_id, str(e))
             return f"vec_{doc_id}"
 
+    def delete_document(self, doc_id: str) -> bool:
+        """Removes a document's vector (no-op when the cluster is offline)."""
+        if not self.collection:
+            return False
+        try:
+            self.collection.delete(ids=[doc_id])
+            return True
+        except Exception as e:
+            logger.error("Failed to delete document %s from ChromaDB: %s", doc_id, str(e))
+            return False
+
     def query_patient_records(self, patient_id: str, query_text: str, n_results: int = 4) -> list[str]:
         """
         Retrieves top relevant chunks scoped strictly to the authenticated patient.

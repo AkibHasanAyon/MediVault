@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Appointment, QueueEntry, PreAppointmentSummary, FollowUpReminder
+from .models import Appointment, QueueEntry, PreAppointmentSummary, FollowUpReminder, QueueStateChange
 
 @admin.register(Appointment)
 class AppointmentAdmin(admin.ModelAdmin):
@@ -22,3 +22,10 @@ class FollowUpReminderAdmin(admin.ModelAdmin):
     list_display = ('patient', 'doctor', 'due_date', 'milestone_stage', 'is_dispatched')
     list_filter = ('milestone_stage', 'is_dispatched', 'due_date')
 
+
+
+@admin.register(QueueStateChange)
+class QueueStateChangeAdmin(admin.ModelAdmin):
+    list_display = ('entry', 'from_state', 'to_state', 'is_undo', 'changed_by', 'created_at')
+    list_filter = ('is_undo', 'to_state')
+    readonly_fields = ('entry', 'from_state', 'to_state', 'is_undo', 'changed_by', 'previous_called_at')

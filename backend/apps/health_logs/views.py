@@ -128,59 +128,61 @@ class VitalsSummaryView(APIView):
         weight_qs = WeightLog.objects.filter(patient=patient)
         alert_qs = DangerAlert.objects.filter(patient=patient, is_acknowledged=False)
 
+        # Without a family_member_id the summary is the primary account holder's own; a child's or
+        # parent's readings must never be averaged into it (PRD FAM-5).
         if family_member_id:
             glucose_qs = glucose_qs.filter(family_member_id=family_member_id)
             bp_qs = bp_qs.filter(family_member_id=family_member_id)
             weight_qs = weight_qs.filter(family_member_id=family_member_id)
             alert_qs = alert_qs.filter(family_member_id=family_member_id)
+        else:
+            glucose_qs = glucose_qs.filter(family_member__isnull=True)
+            bp_qs = bp_qs.filter(family_member__isnull=True)
+            weight_qs = weight_qs.filter(family_member__isnull=True)
+            alert_qs = alert_qs.filter(family_member__isnull=True)
 
         latest_glucose = glucose_qs.order_by('-recorded_at').first()
         latest_bp = bp_qs.order_by('-recorded_at').first()
         latest_weight = weight_qs.order_by('-recorded_at').first()
 
-        # 90-day physiological averages
-        now = timezone.now()
-        ninety_days_ago = now - timedelta(days=90)
-        thirty_days_ago = now - timedelta(days=30)
         from django.db.models import Avg
+        now = timezone.now()
+        since = {days: now - timedelta(days=days) for days in (7, 30, 90)}
 
-        # Glucose 90-day average
-        glucose_90d = glucose_qs.filter(recorded_at__gte=ninety_days_ago)
-        avg_glucose = None
-        if glucose_90d.exists():
-            avg = glucose_90d.aggregate(avg=Avg('glucose_value_mmol'))['avg']
-            avg_glucose = round(float(avg), 1) if avg else None
+        def glucose_avg(days):
+            avg = glucose_qs.filter(recorded_at__gte=since[days]).aggregate(avg=Avg('glucose_value_mmol'))['avg']
+            return round(float(avg), 1) if avg is not None else None
 
-        # BP 90-day average
-        bp_90d = bp_qs.filter(recorded_at__gte=ninety_days_ago)
-        avg_systolic = None
-        avg_diastolic = None
-        if bp_90d.exists():
-            bp_agg = bp_90d.aggregate(avg_sys=Avg('systolic_mmHg'), avg_dia=Avg('diastolic_mmHg'))
-            avg_systolic = round(float(bp_agg['avg_sys']), 0) if bp_agg['avg_sys'] else None
-            avg_diastolic = round(float(bp_agg['avg_dia']), 0) if bp_agg['avg_dia'] else None
-            if avg_systolic:
-                avg_systolic = int(avg_systolic)
-            if avg_diastolic:
-                avg_diastolic = int(avg_diastolic)
+        avg_glucose_7, avg_glucose_30, avg_glucose_90 = glucose_avg(7), glucose_avg(30), glucose_avg(90)
+
+        bp_agg = bp_qs.filter(recorded_at__gte=since[90]).aggregate(avg_sys=Avg('systolic_mmHg'), avg_dia=Avg('diastolic_mmHg'))
+        avg_systolic = int(round(float(bp_agg['avg_sys']))) if bp_agg['avg_sys'] is not None else None
+        avg_diastolic = int(round(float(bp_agg['avg_dia']))) if bp_agg['avg_dia'] is not None else None
+
+        # Danger counts come from the readings themselves (by when they were taken), so
+        # acknowledging an alert never makes a dangerous reading disappear from the history.
+        glucose_danger_30 = glucose_qs.filter(recorded_at__gte=since[30], is_danger=True).count()
+        bp_crisis_30 = bp_qs.filter(recorded_at__gte=since[30], is_crisis=True).count()
 
         data = {
             "latest_glucose": BloodGlucoseLogSerializer(latest_glucose).data if latest_glucose else None,
-            "seven_day_avg_glucose": avg_glucose,
+            "seven_day_avg_glucose": avg_glucose_7,
             "latest_bp": BloodPressureLogSerializer(latest_bp).data if latest_bp else None,
             "latest_weight": WeightLogSerializer(latest_weight).data if latest_weight else None,
             "unacknowledged_danger_alerts_count": alert_qs.count(),
             "active_danger_alerts": DangerAlertSerializer(alert_qs[:5], many=True).data,
             "glucose": {
                 "latest": BloodGlucoseLogSerializer(latest_glucose).data if latest_glucose else None,
-                "avg_90_days": avg_glucose,
-                "danger_count_30_days": alert_qs.filter(alert_type__in=['HYPOGLYCEMIA_DANGER', 'HYPERGLYCEMIA_ALERT'], created_at__gte=thirty_days_ago).count(),
+                "avg_7_days": avg_glucose_7,
+                "avg_30_days": avg_glucose_30,
+                "avg_90_days": avg_glucose_90,
+                "danger_count_30_days": glucose_danger_30,
             },
             "blood_pressure": {
                 "latest": BloodPressureLogSerializer(latest_bp).data if latest_bp else None,
                 "avg_systolic_90_days": avg_systolic,
                 "avg_diastolic_90_days": avg_diastolic,
-                "crisis_count_30_days": alert_qs.filter(alert_type__in=['HYPERTENSIVE_CRISIS', 'HYPOTENSION_SHOCK'], created_at__gte=thirty_days_ago).count(),
+                "crisis_count_30_days": bp_crisis_30,
             },
             "weight": {
                 "latest": WeightLogSerializer(latest_weight).data if latest_weight else None,

@@ -12,6 +12,9 @@ from apps.ai_services.prompts import PRE_APPOINTMENT_SYNTHESIS_PROMPT
 
 logger = logging.getLogger('medivault.appointments')
 
+AI_BRIEF_LABEL = "AI-Generated Clinical Synthesis (patient-reported; verify before clinical use)."
+TEMPLATE_BRIEF_LABEL = "Automated Intake Summary (compiled from the patient's answers and records; not AI-generated)."
+
 class IntakeSynthesizer:
     """
     Synthesizes the patient's 3-question intake responses with their 90-day vital statistics
@@ -75,12 +78,16 @@ class IntakeSynthesizer:
                     ]
                 )
                 ai_brief = res.choices[0].message.content.strip()
+                if ai_brief:
+                    # PRD APT-5: AI output is always clearly labelled as such.
+                    ai_brief = f"{AI_BRIEF_LABEL}\n\n{ai_brief}"
             except Exception as e:
                 logger.error("Failed to generate AI intake synthesis with OpenAI: %s", str(e))
 
         if not ai_brief:
             # Fallback deterministic structured SOAP brief
             ai_brief = (
+                f"{TEMPLATE_BRIEF_LABEL}\n\n"
                 f"S (Subjective):\n"
                 f"• Chief Concern: {primary_concern}\n"
                 f"• Reported Symptoms: {reported_symptoms}\n"
@@ -90,7 +97,7 @@ class IntakeSynthesizer:
                 f"• Latest BP: {latest_bp_str}\n"
                 f"• Active Medications: {meds_str}\n\n"
                 f"A/P (Clinical Notes for Doctor):\n"
-                f"• Patient scheduled for consultation. Review blood glucose control and symptom progression."
+                f"• Patient scheduled for consultation. Review the concerns above with the patient."
             )
 
         # 3. Create or update PreAppointmentSummary record

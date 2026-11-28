@@ -117,8 +117,8 @@ def test_phone_only_user_verify_with_local_format(client):
     captured = {}
     orig = OTPService.generate_otp.__func__
 
-    def spy(cls, identifier, secondary_identifier=None):
-        c = orig(cls, identifier, secondary_identifier)
+    def spy(cls, identifier, secondary_identifier=None, **kwargs):
+        c = orig(cls, identifier, secondary_identifier, **kwargs)
         captured["code"] = c
         return c
     with mock.patch.object(OTPService, "generate_otp", classmethod(spy)):

@@ -181,7 +181,10 @@ def test_appointment_and_pre_summary(w):
     brief = r4.data["data"]["ai_synthesized_brief"]
     print("BRIEF", brief[:300])
     assert r4.data["data"]["primary_concern"] == "High sugar again"
-    assert "AI-Generated Clinical Synthesis" in brief, "APT-5 label missing from brief"
+    # APT-5: the brief must say where it came from. AI output carries "AI-Generated Clinical
+    # Synthesis"; without an API key the template fallback must not pretend to be AI.
+    assert brief.startswith(("AI-Generated Clinical Synthesis", "Automated Intake Summary")), "APT-5 provenance label missing"
+    assert "not AI-generated" in brief  # tests run with blank API keys
 
 
 def test_appointment_pre_summary_short_inputs(w):

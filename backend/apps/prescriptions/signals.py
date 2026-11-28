@@ -87,5 +87,24 @@ def sync_prescription_to_patient_roster(prescription: Prescription):
     except Exception as ws_err:
         logger.warning("WebSocket alert skipped or channel layer offline: %s", str(ws_err))
 
+    # 5. Routine patient notification (email/SMS) so the patient knows to review the medicines
+    #    and switch reminders on (PRD §7.4 Patient Notification).
+    if created_meds:
+        try:
+            from apps.notifications.services import MessagingService
+            target = prescription.family_member.full_name if prescription.family_member else patient.user.full_name
+            MessagingService.send_notification(
+                recipient_phone=patient.user.phone_number,
+                recipient_email=patient.user.email,
+                subject="New prescription in MediVault",
+                body=(
+                    f"Dr. {prescription.doctor.user.full_name} issued a new prescription for {target} "
+                    f"with {len(med_items)} medicine(s). Open MediVault to review the medicines and "
+                    f"turn on dose reminders."
+                ),
+            )
+        except Exception as notify_err:
+            logger.warning("New-prescription notification failed for %s: %s", prescription.id, notify_err)
+
     logger.info("Closed-loop prescription sync completed for prescription %s (%d medications synced)", prescription.id, len(created_meds))
 

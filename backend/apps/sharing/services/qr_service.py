@@ -107,6 +107,30 @@ class QRSharingService:
 
         return share
 
+    # Distinct, patient-safe failure states for a scan (PRD QR-4).
+    TOKEN_INVALID = 'TOKEN_INVALID'
+    TOKEN_EXPIRED = 'TOKEN_EXPIRED'
+    TOKEN_REVOKED = 'TOKEN_REVOKED'
+
+    @classmethod
+    def token_failure_reason(cls, raw_token: str) -> str:
+        """Why validate_token() refused this token: invalid, expired or revoked."""
+        if not raw_token:
+            return cls.TOKEN_INVALID
+        token_hash = hashlib.sha256(raw_token.strip().encode('utf-8')).hexdigest()
+        share = ConsultationShare.objects.filter(token_hash=token_hash).only(
+            'is_active', 'expires_at', 'revoked_at'
+        ).first()
+        if share is None:
+            return cls.TOKEN_INVALID
+        if share.revoked_at is not None:
+            return cls.TOKEN_REVOKED
+        if share.expires_at <= timezone.now():
+            return cls.TOKEN_EXPIRED
+        if not share.is_active:
+            return cls.TOKEN_REVOKED
+        return cls.TOKEN_INVALID
+
     @classmethod
     def revoke_share(cls, share: ConsultationShare) -> bool:
         """
@@ -114,7 +138,8 @@ class QRSharingService:
         Purges token from cache and marks database record inactive.
         """
         share.is_active = False
-        share.save(update_fields=['is_active'])
+        share.revoked_at = timezone.now()
+        share.save(update_fields=['is_active', 'revoked_at'])
 
         cache_key = f"qr_share_{share.token_hash}"
         cache.delete(cache_key)

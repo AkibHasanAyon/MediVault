@@ -15,14 +15,16 @@ class AuditService:
         doctor: DoctorProfile,
         ip_address: str | None = None,
         user_agent: str = "",
-        action_summary: str = "Accessed patient medical records via QR scan"
+        action_summary: str = "Accessed patient medical records via QR scan",
+        accessed_document_ids=None,
     ) -> ShareAuditLog:
         audit_entry = ShareAuditLog.objects.create(
             share=share,
             doctor=doctor,
             ip_address=ip_address,
             user_agent=user_agent[:255] if user_agent else "",
-            action_summary=action_summary
+            action_summary=action_summary,
+            accessed_document_ids=[str(i) for i in (accessed_document_ids or [])],
         )
         logger.info(
             "Audit Log: Dr. %s (BMDC: %s) accessed records of %s under share %s",

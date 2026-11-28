@@ -10,6 +10,11 @@ from apps.ai_services.chroma_service import ChromaService
 
 logger = logging.getLogger('medivault.documents')
 
+NO_TEXT_MESSAGE = (
+    "No readable text was found in this document. Retake the photo in good light, "
+    "or upload a clearer scan, then retry."
+)
+
 
 def run_document_ocr_pipeline(document_id: str) -> bool:
     """
@@ -35,17 +40,32 @@ def run_document_ocr_pipeline(document_id: str) -> bool:
         ocr_service = OCRService()
         file_path = doc.file.path if hasattr(doc.file, 'path') else str(doc.file)
         ocr_result = ocr_service.extract_text_from_image(file_path)
-        doc.raw_ocr_text = ocr_result.get('raw_text', '')
+        doc.raw_ocr_text = ocr_result.get('raw_text', '') or ''
+
+        # PRD §7.1: no text is ocr_failed (retry available), never a "completed" empty extraction.
+        if not doc.raw_ocr_text.strip():
+            doc.processing_status = MedicalDocument.ProcessingStatus.FAILED
+            doc.error_message = NO_TEXT_MESSAGE
+            doc.save(update_fields=['raw_ocr_text', 'processing_status', 'error_message'])
+            logger.info("OCR found no text in document %s", document_id)
+            return False
+
+        # A document the patient has already confirmed keeps its confirmed entities and metadata:
+        # a retry only refreshes the OCR text and search index (no duplicate entities or meds).
+        preserve_confirmed = doc.user_confirmed
 
         # Stage 2: OpenAI GPT-4o-mini Clinical Entity Extraction
         doc.processing_status = MedicalDocument.ProcessingStatus.EXTRACTING_AI
         doc.save(update_fields=['raw_ocr_text', 'processing_status'])
 
-        ai_service = OpenAIService()
-        entities_data = ai_service.extract_clinical_entities(doc.raw_ocr_text)
+        if preserve_confirmed:
+            entities_data = {}
+        else:
+            ai_service = OpenAIService()
+            entities_data = ai_service.extract_clinical_entities(doc.raw_ocr_text)
 
-        # Clear existing OCR-extracted entities if reprocessing/retrying
-        doc.extracted_entities.filter(provenance=DocumentEntity.Provenance.OCR_EXTRACTED).delete()
+            # Clear existing OCR-extracted entities if reprocessing/retrying
+            doc.extracted_entities.filter(provenance=DocumentEntity.Provenance.OCR_EXTRACTED).delete()
 
         # Stage 3: Ingest Structured Entities into DocumentEntity
         # 3.1 Ingest Medications
@@ -152,8 +172,9 @@ def run_document_ocr_pipeline(document_id: str) -> bool:
 
         # Auto-sync extracted medications into patient's active medication schedule & daily doses
         try:
-            from apps.medications.services.prescription_sync import sync_prescription_medications
-            sync_prescription_medications(doc)
+            if not preserve_confirmed:
+                from apps.medications.services.prescription_sync import sync_prescription_medications
+                sync_prescription_medications(doc)
         except Exception as med_sync_err:
             logger.warning("Error auto-syncing prescription medications: %s", str(med_sync_err))
 
@@ -206,7 +227,9 @@ def process_document_ocr_task(self, document_id: str):
     Celery task wrapper around run_document_ocr_pipeline.
     """
     success = run_document_ocr_pipeline(document_id)
-    if not success and hasattr(self, 'retry'):
+    # Retrying cannot help when the scan simply has no readable text.
+    no_text = MedicalDocument.objects.filter(id=document_id, error_message=NO_TEXT_MESSAGE).exists()
+    if not success and not no_text and hasattr(self, 'retry'):
         try:
             raise self.retry(countdown=15)
         except Exception:

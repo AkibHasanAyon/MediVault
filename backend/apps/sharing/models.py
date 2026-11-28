@@ -16,6 +16,7 @@ class ConsultationShare(TimeStampedUUIDModel):
     )
     is_active = models.BooleanField(default=True, db_index=True)
     expires_at = models.DateTimeField(db_index=True)
+    revoked_at = models.DateTimeField(null=True, blank=True, help_text=_("Set when the patient revoked the share."))
 
     class Meta:
         verbose_name = _('Consultation Share Session')
@@ -34,6 +35,10 @@ class ShareAuditLog(TimeStampedUUIDModel):
     ip_address = models.GenericIPAddressField(null=True, blank=True)
     user_agent = models.TextField(blank=True)
     action_summary = models.CharField(max_length=255, default='Accessed patient records')
+    accessed_document_ids = models.JSONField(
+        default=list, blank=True,
+        help_text=_("IDs of the documents released to the doctor in this access event (PRD QR-7)."),
+    )
 
     class Meta:
         verbose_name = _('Share Audit Log')

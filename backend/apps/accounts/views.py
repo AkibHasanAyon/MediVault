@@ -172,6 +172,17 @@ class VerifyPhoneView(views.APIView):
                 {"success": False, "message": "Email or phone number is required."},
                 status=status.HTTP_400_BAD_REQUEST
             )
+        if not email:
+            # Codes are issued under the stored +8801… form; accept whatever format the user
+            # typed (01…, 8801…, spaces/dashes) by normalising it the same way.
+            try:
+                raw_phone = validate_bangladeshi_phone(raw_phone)
+            except Exception:
+                return Response(
+                    {"success": False, "message": "Enter a valid Bangladesh mobile number (e.g. 01712345678)."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            identifier = raw_phone
 
         # 1. Direct OTP verification
         is_valid, msg = OTPService.verify_otp(identifier, otp_code)

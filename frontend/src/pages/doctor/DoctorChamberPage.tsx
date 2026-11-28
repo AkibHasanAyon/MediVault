@@ -41,25 +41,26 @@ export const DoctorChamberPage: React.FC = () => {
     loadQueue();
   });
 
-  const handleCallNext = async () => {
-    await queueApi.doctorCallNext();
+  // Queue actions the server refuses (illegal transition, another patient already called in,
+  // nobody waiting) come back with a reason; show it instead of failing silently.
+  const runQueueAction = async (action: () => Promise<unknown>) => {
+    try {
+      await action();
+    } catch (err: any) {
+      alert(err.response?.data?.error || err.response?.data?.message || 'Queue action failed. Please try again.');
+    }
     loadQueue();
   };
 
-  const handleStartConsultation = async (entryId: string) => {
-    await queueApi.doctorStartConsultation(entryId);
-    loadQueue();
-  };
+  const handleCallNext = () => runQueueAction(() => queueApi.doctorCallNext());
 
-  const handleFinishConsultation = async (entryId: string) => {
-    await queueApi.doctorFinishConsultation(entryId);
-    loadQueue();
-  };
+  const handleStartConsultation = (entryId: string) =>
+    runQueueAction(() => queueApi.doctorStartConsultation(entryId));
 
-  const handleSkipPatient = async (entryId: string) => {
-    await queueApi.doctorSkipPatient(entryId);
-    loadQueue();
-  };
+  const handleFinishConsultation = (entryId: string) =>
+    runQueueAction(() => queueApi.doctorFinishConsultation(entryId));
+
+  const handleSkipPatient = (entryId: string) => runQueueAction(() => queueApi.doctorSkipPatient(entryId));
 
   const handleScanSuccess = (scanResult: DoctorScanResult) => {
     setPatientBrief({

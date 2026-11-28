@@ -2,35 +2,3 @@
 # Tests listed here are marked xfail(strict=True): when a fix makes one pass, the run
 # fails with XPASS until you delete its line. Keep this list shrinking.
 test_authz_special.py::test_otp_request_reveals_account_existence_and_pii
-test_qa_ai_reports_robust.py::test_not_found_refuses_instead_of_unrelated_citation
-test_qa_auth.py::test_phone_only_user_verify_with_local_format
-test_qa_documents.py::test_confirm_and_retry_keep_confirmed
-test_qa_documents.py::test_delete_document_cleans_rag_cache_and_meds
-test_qa_documents.py::test_image_with_no_ocr_text_status
-test_qa_documents.py::test_multi_file_batch_partial_persist
-test_qa_documents.py::test_multi_file_combine_with_invalid_member
-test_qa_documents.py::test_review_metadata_only_keeps_entities
-test_qa_documents.py::test_upload_invalid_rejected[riff-wave-named-webp]
-test_qa_documents.py::test_upload_invalid_rejected[jpeg-bytes-named-pdf]
-test_qa_documents.py::test_upload_invalid_rejected[pdf-bytes-named-jpg]
-test_qa_queue.py::test_call_next_order_and_single_called
-test_qa_queue.py::test_concurrent_token_assignment_simulated
-test_qa_queue.py::test_daily_summary_unavailable_when_timestamps_missing
-test_qa_queue.py::test_doctor_finish_from_waiting
-test_qa_queue.py::test_illegal_transition_doctor_recall_done
-test_qa_queue.py::test_illegal_transitions_assistant[DONE-CALLED_IN]
-test_qa_queue.py::test_illegal_transitions_assistant[DONE-WAITING]
-test_qa_queue.py::test_illegal_transitions_assistant[NO_SHOW-IN_CHAMBER]
-test_qa_queue.py::test_illegal_transitions_assistant[WAITING-DONE]
-test_qa_queue.py::test_token_issue_notifies_patient
-test_qa_queue.py::test_undo_call_in
-test_qa_queue.py::test_wait_estimate_uses_completed_average
-test_qa_queue.py::test_walkin_phone_8801_without_plus
-test_qa_rx_appt.py::test_appointment_and_pre_summary
-test_qa_rx_appt.py::test_followup_from_notes_without_date
-test_qa_rx_appt.py::test_patient_notified_of_new_prescription
-test_qa_sharing.py::test_failure_states_are_distinct
-test_qa_sharing.py::test_scan_response_shape_and_audit
-test_qa_vitals.py::test_acknowledge_and_alert_context
-test_qa_vitals.py::test_summary_danger_count_after_ack
-test_qa_vitals.py::test_vitals_summary_math

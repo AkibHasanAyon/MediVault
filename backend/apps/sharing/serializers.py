@@ -26,6 +26,7 @@ class ShareAuditLogSerializer(serializers.ModelSerializer):
             'ip_address',
             'user_agent',
             'action_summary',
+            'accessed_document_ids',
             'created_at',
         ]
 

@@ -47,6 +47,8 @@ export interface VitalsSummary {
   active_danger_alerts?: any[];
   glucose: {
     latest: GlucoseLog | null;
+    avg_7_days?: number | null;
+    avg_30_days?: number | null;
     avg_90_days: number | null;
     danger_count_30_days: number;
   };

@@ -66,9 +66,12 @@ export interface DailyQueueSummary {
     total_in_chamber: number;
     total_skipped: number;
     total_no_show: number;
-    avg_wait_minutes: number;
-    avg_consultation_minutes: number;
-    no_show_rate_percent: number;
+    // null = "Unavailable": no usable timestamps yet (PRD AS-8).
+    avg_wait_minutes: number | null;
+    avg_consultation_minutes: number | null;
+    consultation_samples?: number;
+    completed_with_incomplete_timestamps?: number;
+    no_show_rate_percent: number | null;
   };
 }
 
@@ -80,7 +83,12 @@ export const queueApi = {
     doctor_id: string;
     clinic_id?: string;
     gender?: string;
-  }): Promise<{ data: QueueEntry; position_in_queue: number; estimated_wait_minutes: number }> => {
+  }): Promise<{
+    data: QueueEntry;
+    position_in_queue: number;
+    estimated_wait_minutes: number;
+    notification_status?: 'SUBMITTED' | 'FAILED' | 'NO_CONTACT';
+  }> => {
     const { data } = await apiClient.post('/assistant/queue/assign-token/', payload);
     return data;
   },

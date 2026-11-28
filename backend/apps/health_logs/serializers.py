@@ -336,6 +336,8 @@ class SymptomNoteSerializer(serializers.ModelSerializer):
 
 class DangerAlertSerializer(serializers.ModelSerializer):
     family_member_name = serializers.CharField(source='family_member.full_name', read_only=True)
+    # The rule that fired, e.g. "Hypoglycemia (<3.9 mmol/L)", so the patient sees why (PRD ALR-2).
+    threshold_rule = serializers.CharField(source='get_alert_type_display', read_only=True)
 
     class Meta:
         model = DangerAlert
@@ -345,6 +347,7 @@ class DangerAlertSerializer(serializers.ModelSerializer):
             'family_member',
             'family_member_name',
             'alert_type',
+            'threshold_rule',
             'trigger_value',
             'instruction_text',
             'is_acknowledged',

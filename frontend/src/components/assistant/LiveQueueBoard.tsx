@@ -9,7 +9,12 @@ interface LiveQueueBoardProps {
 
 export const LiveQueueBoard: React.FC<LiveQueueBoardProps> = ({ entries, onRefresh }) => {
   const handleStatusChange = async (entryId: string, newState: QueueEntry['state']) => {
-    await queueApi.updateStatus(entryId, newState);
+    try {
+      await queueApi.updateStatus(entryId, newState);
+    } catch (err: any) {
+      // The server refuses illegal queue moves (e.g. a second patient called in) with a reason.
+      alert(err.response?.data?.error || 'Could not update this token. Please refresh and try again.');
+    }
     onRefresh();
   };
 

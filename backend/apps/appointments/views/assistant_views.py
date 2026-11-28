@@ -1,6 +1,8 @@
+import logging
 from datetime import datetime, date
+from django.db import IntegrityError, transaction
 from django.utils import timezone
-from django.db.models import Max, Avg, F, ExpressionWrapper, fields, Count
+from django.db.models import Max
 from rest_framework import status, permissions
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -17,8 +19,36 @@ from apps.appointments.consumers import broadcast_queue_event
 from apps.clinics.models import Clinic
 from apps.doctors.models import DoctorProfile
 from apps.patients.models import PatientProfile, FamilyMember
+from apps.appointments.services.queue_state import (
+    QueueTransitionError, transition_entry, estimate_wait_minutes,
+)
+from apps.notifications.services import MessagingService
 
 User = get_user_model()
+logger = logging.getLogger('medivault.appointments')
+
+TOKEN_ISSUE_ATTEMPTS = 3
+
+
+def notify_token_issued(entry, patient_user, estimated_wait_minutes) -> str:
+    if not (patient_user.phone_number or patient_user.email):
+        return "NO_CONTACT"
+    body = (
+        f"Your serial token is {entry.token_display} for Dr. {entry.doctor.user.full_name} at "
+        f"{entry.clinic.name}. Estimated wait: about {estimated_wait_minutes} minutes. "
+        f"We will notify you when it is nearly your turn."
+    )
+    try:
+        sent = MessagingService.send_notification(
+            recipient_phone=patient_user.phone_number,
+            recipient_email=patient_user.email,
+            subject=f"MediVault serial token {entry.token_display}",
+            body=body,
+        )
+    except Exception:
+        logger.exception("Token notification failed for queue entry %s", entry.id)
+        sent = False
+    return "SUBMITTED" if sent else "FAILED"
 
 
 def resolve_scoped_clinic_id(request, requested_clinic_id=None):
@@ -113,42 +143,54 @@ class AssignQueueTokenView(APIView):
             ).first()
             if appointment is None:
                 return Response({"error": "Appointment not found for this patient, doctor and clinic."}, status=status.HTTP_400_BAD_REQUEST)
-            appointment.status = Appointment.Status.ARRIVED
-            appointment.save(update_fields=['status'])
+            if QueueEntry.objects.filter(appointment=appointment).exists():
+                return Response({"error": "This appointment has already been checked in."}, status=status.HTTP_409_CONFLICT)
 
-        # 6. Generate sequential daily serial token
+        # 6. Wait estimate from completed-visit averages (PRD AS-4)
         today = timezone.localdate()
-        max_token = QueueEntry.objects.filter(
-            clinic=clinic,
-            doctor=doctor,
-            queue_date=today,
-        ).aggregate(Max('token_number'))['token_number__max'] or 0
-
-        next_token_number = max_token + 1
-
-        # Calculate estimated wait time (7 mins per preceding waiting patient)
         waiting_count = QueueEntry.objects.filter(
-            clinic=clinic,
-            doctor=doctor,
-            queue_date=today,
-            state=QueueEntry.State.WAITING,
+            clinic=clinic, doctor=doctor, queue_date=today, state=QueueEntry.State.WAITING,
         ).count()
-        estimated_wait_minutes = waiting_count * 7
+        estimated_wait_minutes = estimate_wait_minutes(clinic.id, doctor.id, today)
 
-        # 7. Create QueueEntry
-        entry = QueueEntry.objects.create(
-            clinic=clinic,
-            doctor=doctor,
-            patient=patient_profile,
-            family_member=family_member,
-            appointment=appointment,
-            token_number=next_token_number,
-            queue_date=today,
-            state=QueueEntry.State.WAITING,
-            estimated_wait_minutes=estimated_wait_minutes,
-        )
+        # 7. Issue the next daily serial. Issuance is serialised on the doctor row and retried
+        #    if two desks still race for the same number (unique clinic/doctor/date/token).
+        entry = None
+        for _attempt in range(TOKEN_ISSUE_ATTEMPTS):
+            try:
+                with transaction.atomic():
+                    DoctorProfile.objects.select_for_update().filter(id=doctor.id).first()
+                    max_token = QueueEntry.objects.filter(
+                        clinic=clinic, doctor=doctor, queue_date=today,
+                    ).aggregate(Max('token_number'))['token_number__max'] or 0
+                    entry = QueueEntry.objects.create(
+                        clinic=clinic,
+                        doctor=doctor,
+                        patient=patient_profile,
+                        family_member=family_member,
+                        appointment=appointment,
+                        token_number=max_token + 1,
+                        queue_date=today,
+                        state=QueueEntry.State.WAITING,
+                        estimated_wait_minutes=estimated_wait_minutes,
+                    )
+                    if appointment is not None:
+                        appointment.status = Appointment.Status.ARRIVED
+                        appointment.save(update_fields=['status'])
+                break
+            except IntegrityError:
+                entry = None
+        if entry is None:
+            return Response(
+                {"error": "Another token was issued at the same moment. Please try again."},
+                status=status.HTTP_409_CONFLICT,
+            )
 
         entry_data = QueueEntrySerializer(entry).data
+
+        # Token slip notification with the wait estimate (PRD AS-7). Delivery is not confirmed,
+        # so the honest states are SUBMITTED / FAILED / NO_CONTACT.
+        notification_status = notify_token_issued(entry, patient_user, estimated_wait_minutes)
 
         # 8. Broadcast TOKEN_ISSUED event via WebSocket
         broadcast_queue_event(
@@ -164,6 +206,7 @@ class AssignQueueTokenView(APIView):
             "data": entry_data,
             "position_in_queue": waiting_count + 1,
             "estimated_wait_minutes": estimated_wait_minutes,
+            "notification_status": notification_status,
         }, status=status.HTTP_201_CREATED)
 
 
@@ -233,17 +276,21 @@ class UpdateQueueStatusView(APIView):
         serializer = QueueStatusUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         new_state = serializer.validated_data['state']
+        old_state = entry.state
 
-        entry.state = new_state
-        if new_state == QueueEntry.State.CALLED_IN and not entry.called_at:
-            entry.called_at = timezone.now()
-        elif new_state == QueueEntry.State.DONE and not entry.completed_at:
-            entry.completed_at = timezone.now()
-        entry.save()
+        try:
+            transition_entry(entry, new_state, user=request.user)
+        except QueueTransitionError as exc:
+            return Response({"error": exc.message, "current_state": entry.state}, status=exc.status_code)
 
         entry_data = QueueEntrySerializer(entry).data
 
-        event_name = 'PATIENT_SKIPPED' if new_state == QueueEntry.State.SKIPPED else 'QUEUE_STATUS_UPDATED'
+        if old_state == QueueEntry.State.CALLED_IN and new_state == QueueEntry.State.WAITING:
+            event_name = 'CALL_IN_UNDONE'
+        elif new_state == QueueEntry.State.SKIPPED:
+            event_name = 'PATIENT_SKIPPED'
+        else:
+            event_name = 'QUEUE_STATUS_UPDATED'
         broadcast_queue_event(
             clinic_id=entry.clinic_id,
             event_type=event_name,
@@ -298,30 +345,29 @@ class DailyQueueSummaryView(APIView):
         total_skipped = qs.filter(state=QueueEntry.State.SKIPPED).count()
         total_no_show = qs.filter(state=QueueEntry.State.NO_SHOW).count()
 
-        # Calculate average wait time (created_at -> called_at) in minutes
-        called_entries = qs.filter(called_at__isnull=False)
-        total_wait_seconds = 0
-        wait_count = 0
-        for e in called_entries:
-            if e.called_at and e.created_at:
-                diff = (e.called_at - e.created_at).total_seconds()
-                if diff > 0:
-                    total_wait_seconds += diff
-                    wait_count += 1
-        avg_wait_minutes = round((total_wait_seconds / wait_count) / 60, 1) if wait_count > 0 else 0.0
+        # Average wait (created_at -> called_at) in minutes, over entries that were called in.
+        wait_samples = [
+            (called - created).total_seconds()
+            for created, called in qs.filter(called_at__isnull=False).values_list('created_at', 'called_at')
+            if (called - created).total_seconds() > 0
+        ]
+        # Average consultation (called_at -> completed_at), over completed visits only.
+        done_qs = qs.filter(state=QueueEntry.State.DONE)
+        consult_samples = [
+            (completed - called).total_seconds()
+            for called, completed in done_qs.filter(
+                called_at__isnull=False, completed_at__isnull=False
+            ).values_list('called_at', 'completed_at')
+            if (completed - called).total_seconds() > 0
+        ]
+        incomplete_timestamps = total_completed - len(consult_samples)
 
-        # Calculate average consultation time (called_at -> completed_at) in minutes
-        done_entries = qs.filter(called_at__isnull=False, completed_at__isnull=False)
-        total_consult_seconds = 0
-        consult_count = 0
-        for e in done_entries:
-            diff = (e.completed_at - e.called_at).total_seconds()
-            if diff > 0:
-                total_consult_seconds += diff
-                consult_count += 1
-        avg_consult_minutes = round((total_consult_seconds / consult_count) / 60, 1) if consult_count > 0 else 0.0
+        # PRD AS-8: never invent a number. With no usable timestamps the metric is null and the
+        # desk shows "Unavailable".
+        avg_wait_minutes = round(sum(wait_samples) / len(wait_samples) / 60, 1) if wait_samples else None
+        avg_consult_minutes = round(sum(consult_samples) / len(consult_samples) / 60, 1) if consult_samples else None
 
-        no_show_rate = round((total_no_show / total_registered * 100), 1) if total_registered > 0 else 0.0
+        no_show_rate = round((total_no_show / total_registered * 100), 1) if total_registered > 0 else None
 
         return Response({
             "success": True,
@@ -337,6 +383,8 @@ class DailyQueueSummaryView(APIView):
                 "total_no_show": total_no_show,
                 "avg_wait_minutes": avg_wait_minutes,
                 "avg_consultation_minutes": avg_consult_minutes,
+                "consultation_samples": len(consult_samples),
+                "completed_with_incomplete_timestamps": incomplete_timestamps,
                 "no_show_rate_percent": no_show_rate,
             }
         }, status=status.HTTP_200_OK)

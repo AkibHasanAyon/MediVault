@@ -133,6 +133,12 @@ class PrescriptionCreateSerializer(serializers.ModelSerializer):
         if request and hasattr(request.user, 'doctor_profile'):
             validated_data['doctor'] = request.user.doctor_profile
 
+        # APT-2: "Review after 3 months" in the notes sets the follow-up target when the doctor
+        # did not pick a date explicitly.
+        if not validated_data.get('follow_up_date') and validated_data.get('follow_up_notes'):
+            from apps.prescriptions.services.follow_up_service import parse_follow_up_date
+            validated_data['follow_up_date'] = parse_follow_up_date(validated_data['follow_up_notes'])
+
         prescription = Prescription.objects.create(**validated_data)
 
         # Create nested medications

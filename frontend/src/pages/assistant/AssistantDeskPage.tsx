@@ -104,7 +104,13 @@ export const AssistantDeskPage: React.FC = () => {
               Avg. Patient Wait
             </span>
             <span className="text-2xl font-black text-slate-900 mt-1 block">
-              {summary?.metrics?.avg_wait_minutes ?? 0} <span className="text-xs font-normal text-slate-400">mins</span>
+              {summary?.metrics?.avg_wait_minutes != null ? (
+                <>
+                  {summary.metrics.avg_wait_minutes} <span className="text-xs font-normal text-slate-400">mins</span>
+                </>
+              ) : (
+                <span className="text-base font-bold text-slate-400">Unavailable</span>
+              )}
             </span>
             <span className="text-[11px] text-slate-400">Lobby Arrival to Call</span>
           </div>
@@ -114,7 +120,7 @@ export const AssistantDeskPage: React.FC = () => {
               No-Show Rate
             </span>
             <span className="text-2xl font-black text-rose-600 mt-1 block">
-              {summary?.metrics?.no_show_rate_percent ?? 0}%
+              {summary?.metrics?.no_show_rate_percent != null ? `${summary.metrics.no_show_rate_percent}%` : '--'}
             </span>
             <span className="text-[11px] text-slate-400">Absence Rate Today</span>
           </div>
