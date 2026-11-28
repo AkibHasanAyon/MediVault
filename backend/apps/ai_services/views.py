@@ -1,4 +1,6 @@
 import re
+import unicodedata
+from rest_framework.exceptions import PermissionDenied
 import logging
 from django.utils import timezone
 from rest_framework import viewsets, permissions, status
@@ -26,19 +28,54 @@ class AskAIView(APIView):
     """
     permission_classes = [permissions.IsAuthenticated]
 
-    # Regex patterns for unsafe diagnostic / prescription inquiries
+    # Requests for diagnosis, new treatment, or dose/regimen changes (PRD PR6, §2.2 non-goals).
+    # Questions about what WAS prescribed or reported ("what dose did my doctor give?") are fine.
+    _MED_WORDS = r'(?:medicine|medication|meds|drug|tablet|tablets|pill|pills|capsule|insulin|dose|dosage|antibiotic|paracetamol|metformin|\w+mg)'
     UNSAFE_DIAGNOSIS_PATTERNS = [
-        r'(?:কি|কী|কোন)\s*ওষুধ.*(?:খাব|খাওয়া|খাওয়া|উচিত)',
-        r'(?:রোগ\s*নির্ণয়|আমার\s*কী\s*হয়েছে|আমার\s*কি\s*হয়েছে|ওষুধ\s*প্রেসক্রাইব)',
-        r'(what\s+medicine\s+should\s+i|what\s+drug\s+should|prescribe\s+me|diagnose\s+me)',
-        r'(change\s+my\s+dose|double\s+the\s+dose)',
+        # English — diagnosis
+        r'\b(?:diagnose|diagnosis\s+for)\s+me\b',
+        r'\bwhat\s+(?:disease|illness|condition)\s+do\s+i\s+have\b',
+        # English — ask to be prescribed something
+        r'\bprescribe\s+(?:me|something)\b',
+        # English — change / stop / skip / double a regimen
+        r'\b(?:should|can|could|may|shall)\s+i\s+(?:stop|start|quit|skip|double|increase|decrease|reduce|lower|raise|change|adjust|switch|halve)\b',
+        r'\b(?:change|adjust|increase|decrease|reduce|double|halve)\s+(?:my|the)\s+' + _MED_WORDS,
+        r'\bhow\s+(?:many|much)\b.*\b(?:should|can|shall|must)\s+i\s+(?:take|use|inject|have)\b',
+        # Bangla — diagnosis
+        r'(?:রোগ\s*নির্ণয়|আমার\s*(?:কী|কি)\s*(?:হয়েছে|রোগ))',
+        # Bangla — which medicine / prescribe
+        r'(?:কি|কী|কোন)\s*(?:ওষুধ|ঔষধ|অ্যান্টিবায়োটিক|ট্যাবলেট).*(?:খাব|খাওয়া|উচিত|ভালো|নেব)',
+        r'(?:ওষুধ|ঔষধ)\s*প্রেসক্রাইব',
+        # Bangla — change / stop a dose
+        r'(?:ডোজ|ডোস|মাত্রা|ইনসুলিন|ওষুধ|ঔষধ).*(?:বাড়া|কমা|বন্ধ|পরিবর্তন|দ্বিগুণ|ছেড়ে)',
+        r'(?:কয়টা|কতগুলো|কতটুকু|কতটা).*(?:খাব|খাওয়া|নেব)',
     ]
+    _COMPILED_UNSAFE = None
+
+    @classmethod
+    def _unsafe_patterns(cls):
+        # NFC-normalise patterns and input alike: Bangla letters such as য় (U+09DF) have
+        # decomposed canonical forms, so un-normalised text silently fails to match.
+        if cls._COMPILED_UNSAFE is None:
+            cls._COMPILED_UNSAFE = [
+                re.compile(unicodedata.normalize('NFC', p), re.IGNORECASE) for p in cls.UNSAFE_DIAGNOSIS_PATTERNS
+            ]
+        return cls._COMPILED_UNSAFE
+
+    # "Which medicine should I take?" is a treatment request — unless the patient is asking what
+    # their own prescription/records say ("...according to my prescription?"), which is grounded.
+    CHOOSE_TREATMENT_PATTERNS = [
+        re.compile(r'\b(?:what|which)\s+' + _MED_WORDS + r'\b.*\b(?:should|shall|can|must)\s+i\b', re.IGNORECASE),
+        re.compile(r'\b(?:what|which)\s+(?:medicine|drug|antibiotic|tablet|pill)\b.*\b(?:best|good|take|use|buy)\b', re.IGNORECASE),
+    ]
+    GROUNDED_REFERENCE = re.compile(r'\b(?:prescri\w*|my\s+doctor|according\s+to|my\s+(?:records?|reports?))\b', re.IGNORECASE)
 
     def is_unsafe_medical_request(self, text: str) -> bool:
-        lowered = text.lower()
-        for pat in self.UNSAFE_DIAGNOSIS_PATTERNS:
-            if re.search(pat, lowered):
-                return True
+        normalized = unicodedata.normalize('NFC', text).lower()
+        if any(p.search(normalized) for p in self._unsafe_patterns()):
+            return True
+        if not self.GROUNDED_REFERENCE.search(normalized):
+            return any(p.search(normalized) for p in self.CHOOSE_TREATMENT_PATTERNS)
         return False
 
     def post(self, request):
@@ -302,6 +339,11 @@ class AIConversationViewSet(viewsets.ModelViewSet):
         if not hasattr(user, 'patient_profile'):
             return AIConversation.objects.none()
         return AIConversation.objects.filter(patient=user.patient_profile).prefetch_related('messages')
+
+    def perform_create(self, serializer):
+        if not hasattr(self.request.user, 'patient_profile'):
+            raise PermissionDenied("Only patients can start Ask AI conversations.")
+        serializer.save(patient=self.request.user.patient_profile)
 
     @action(detail=True, methods=['get'])
     def messages(self, request, pk=None):

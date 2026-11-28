@@ -1,4 +1,5 @@
 import logging
+from datetime import timedelta
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.utils import timezone
@@ -25,24 +26,35 @@ def sync_prescription_to_patient_roster(prescription: Prescription):
     med_items = prescription.medications.all()
     created_meds = []
     for item in med_items:
-        # Check if already synced
+        start = timezone.localdate()
+        duration = item.duration_days or 0
+        daily_slots = ScheduleBuilder.parse_dosage_pattern(item.frequency)
+        defaults = {
+            "family_member": prescription.family_member,
+            "generic_name": item.generic_name,
+            "strength": item.strength,
+            "dosage_pattern": item.frequency,
+            "start_date": start,
+            # Last day of the course (inclusive), e.g. 30 days from today ends on day 30.
+            "end_date": start + timedelta(days=duration - 1) if duration > 0 else None,
+            # The prescription is clinically active, but reminders wait for patient review (§7.4).
+            "is_active": True,
+            "review_status": Medication.ReviewStatus.PENDING_REVIEW,
+            "provenance": Medication.Provenance.CLINICIAN_AUTHORED,
+        }
+        if duration > 0 and daily_slots:
+            # Total doses for the course: doses per day x days (e.g. 1+1+1 x 30 = 90).
+            defaults["refill_remaining_doses"] = min(len(daily_slots) * duration, 32767)
+
         active_med, created = Medication.objects.get_or_create(
             patient=patient,
             source_prescription=prescription,
             name=item.brand_name,
-            defaults={
-                "family_member": prescription.family_member,
-                "generic_name": item.generic_name,
-                "strength": item.strength,
-                "dosage_pattern": item.frequency,
-                "start_date": timezone.localdate(),
-                "refill_remaining_doses": max(item.duration_days * 2, 30),
-                "is_active": True,
-                "provenance": Medication.Provenance.CLINICIAN_AUTHORED,
-            }
+            defaults=defaults,
         )
         if created:
-            ScheduleBuilder.generate_reminders_for_medication(active_med)
+            # Not activated until the patient reviews the times (§7.4 not_activated -> activated).
+            ScheduleBuilder.generate_reminders_for_medication(active_med, enabled=False)
             created_meds.append(active_med)
 
     # 2. Schedule follow-up memory milestones

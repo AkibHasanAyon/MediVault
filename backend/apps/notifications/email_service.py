@@ -106,6 +106,22 @@ class EmailService:
             return False
 
     @staticmethod
+    def send_general_email(to_email: str, subject: str, body: str) -> bool:
+        """Routine (non-urgent) notification: follow-ups, reports, new prescriptions."""
+        try:
+            send_mail(
+                subject=f"MediVault: {subject}",
+                message=f"{body}\n\n— MediVault",
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=[to_email],
+                fail_silently=False,
+            )
+            return True
+        except Exception as e:
+            logger.error("Failed to dispatch notification email to %s: %s", to_email, str(e))
+            return False
+
+    @staticmethod
     def send_medication_reminder_email(to_email: str, patient_name: str, medication_name: str, strength: str, time_str: str) -> bool:
         subject = f"⏰ Medication Reminder: {medication_name} ({strength})"
         message = (

@@ -19,6 +19,16 @@ class DangerAlertEngine:
     CRISIS_DIASTOLIC_THRESHOLD = 120
 
     @classmethod
+    def is_glucose_danger(cls, val) -> bool:
+        return val is not None and (val < cls.HYPOGLYCEMIA_THRESHOLD_MMOL or val > cls.HYPERGLYCEMIA_THRESHOLD_MMOL)
+
+    @classmethod
+    def is_bp_crisis(cls, sys, dia) -> bool:
+        return (sys is not None and sys > cls.CRISIS_SYSTOLIC_THRESHOLD) or (
+            dia is not None and dia > cls.CRISIS_DIASTOLIC_THRESHOLD
+        )
+
+    @classmethod
     def evaluate_glucose(cls, log: BloodGlucoseLog) -> Optional[DangerAlert]:
         val = log.glucose_value_mmol
         alert_type = None
@@ -61,7 +71,7 @@ class DangerAlertEngine:
         sys = log.systolic_mmHg
         dia = log.diastolic_mmHg
 
-        if sys > cls.CRISIS_SYSTOLIC_THRESHOLD or dia > cls.CRISIS_DIASTOLIC_THRESHOLD:
+        if cls.is_bp_crisis(sys, dia):
             instruction = (
                 "Hypertensive Crisis detected! Rest calmly for 5 minutes and repeat measurement. "
                 "If reading remains above 180/120 or you experience severe headache, blurred vision, "

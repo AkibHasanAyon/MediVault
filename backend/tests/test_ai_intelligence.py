@@ -300,8 +300,8 @@ class TestPhase5AIClinicalIntelligenceAndReports:
         assert len(res_dl.getvalue()) > 500  # Non-trivial PDF size
 
     def test_celery_monthly_reports_dispatch_task(self, patient_user):
-        # Trigger periodic Celery task
-        dispatched_count = generate_monthly_health_reports()
+        # Beat runs it on the 1st only (RPT-1); force a run to exercise generation on any day.
+        dispatched_count = generate_monthly_health_reports(force=True)
         assert dispatched_count >= 1
 
     def test_ask_ai_language_matching(self, api_client, patient_user):

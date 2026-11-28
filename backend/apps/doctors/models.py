@@ -29,6 +29,15 @@ class DoctorProfile(TimeStampedUUIDModel):
         self.primary_specialty = val
 
     @property
+    def bmdc_number(self):
+        """Short alias for the BM&DC registration number (used by audit logs, PDFs, serializers)."""
+        return self.bmdc_registration_number
+
+    @bmdc_number.setter
+    def bmdc_number(self, val):
+        self.bmdc_registration_number = val
+
+    @property
     def is_verified(self):
         return self.is_verified_practitioner
 

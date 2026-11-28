@@ -81,25 +81,25 @@ class QRSharingService:
         }
 
     @classmethod
-    def validate_token(cls, raw_token: str) -> ConsultationShare | None:
+    def validate_token(cls, raw_token: str, for_update: bool = False) -> ConsultationShare | None:
         """
-        Validates the raw QR token against both fast cache and database.
-        Ensures the session is active and has not expired.
+        Validates the raw QR token against the database: active and not expired.
+        With for_update=True (inside a transaction) the share row is locked so two concurrent
+        scans cannot both bind it.
         """
         if not raw_token:
             return None
 
         token_hash = hashlib.sha256(raw_token.strip().encode('utf-8')).hexdigest()
-        cache_key = f"qr_share_{token_hash}"
 
-        # Fast path check in cache
-        _ = cache.get(cache_key)
-
-        share = ConsultationShare.objects.select_related('patient__user', 'doctor__user').filter(
+        qs = ConsultationShare.objects.filter(
             token_hash=token_hash,
             is_active=True,
             expires_at__gt=timezone.now()
-        ).first()
+        )
+        # FOR UPDATE can't span the nullable doctor join on PostgreSQL, so lock the share alone.
+        qs = qs.select_for_update() if for_update else qs.select_related('patient__user', 'doctor__user')
+        share = qs.first()
 
         if not share:
             logger.warning("Attempted to validate expired or invalid QR share token")

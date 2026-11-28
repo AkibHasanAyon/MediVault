@@ -1,4 +1,7 @@
+import ipaddress
 import logging
+from django.conf import settings
+from django.db import transaction
 from rest_framework import viewsets, permissions, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -14,6 +17,7 @@ from .serializers import (
 )
 from .services.qr_service import QRSharingService
 from .services.audit_service import AuditService
+from .services.scope import ShareScope
 from apps.common.permissions import is_verified_doctor
 from apps.doctors.services.brief_service import DoctorBriefService
 from apps.documents.models import MedicalDocument
@@ -24,10 +28,22 @@ from apps.medications.serializers import MedicationSerializer
 logger = logging.getLogger('medivault.sharing')
 
 def get_client_ip(request):
-    x_forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR')
-    if x_forwarded_for:
-        return x_forwarded_for.split(',')[0].strip()
-    return request.META.get('REMOTE_ADDR')
+    """
+    Client IP for the audit trail (QR-7). X-Forwarded-For is client-controlled, so it is only
+    trusted for the hops added by our own reverse proxies (settings.NUM_PROXIES; nginx = 1).
+    Returns None rather than storing an unparseable value.
+    """
+    ip = request.META.get('REMOTE_ADDR')
+    num_proxies = getattr(settings, 'NUM_PROXIES', 0)
+    xff = request.META.get('HTTP_X_FORWARDED_FOR')
+    if num_proxies and xff:
+        hops = [h.strip() for h in xff.split(',') if h.strip()]
+        if len(hops) >= num_proxies:
+            ip = hops[-num_proxies]
+    try:
+        return str(ipaddress.ip_address(ip)) if ip else None
+    except ValueError:
+        return None
 
 
 class GenerateQRView(APIView):
@@ -44,7 +60,33 @@ class GenerateQRView(APIView):
 
         serializer = GenerateQRInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        scope = serializer.validated_data
+        data = serializer.validated_data
+        patient = user.patient_profile
+
+        # Scope is stored as JSON: ids must be strings, and must belong to this patient (PR2, FAM-5).
+        family_member_id = data.get('family_member_id')
+        if family_member_id and not patient.family_members.filter(id=family_member_id).exists():
+            return Response({"family_member_id": ["Family member not found on your account."]}, status=status.HTTP_400_BAD_REQUEST)
+
+        doc_ids = [str(d) for d in data.get('specific_document_ids') or []]
+        if doc_ids:
+            owned = MedicalDocument.objects.filter(
+                patient=patient, id__in=doc_ids, family_member_id=family_member_id
+            ).values_list('id', flat=True)
+            missing = set(doc_ids) - {str(i) for i in owned}
+            if missing:
+                return Response(
+                    {"specific_document_ids": [f"Not found for the selected profile: {sorted(missing)}"]},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        scope = {
+            "all_documents": data['all_documents'] and not doc_ids,
+            "specific_document_ids": doc_ids,
+            "vitals_90d": data['vitals_90d'],
+            "active_medications": data['active_medications'],
+            "family_member_id": str(family_member_id) if family_member_id else None,
+        }
 
         share_result = QRSharingService.generate_qr_share(
             patient=user.patient_profile,
@@ -76,47 +118,49 @@ class DoctorScanQRView(APIView):
         serializer.is_valid(raise_exception=True)
         raw_token = serializer.validated_data['token']
 
-        share = QRSharingService.validate_token(raw_token)
-        if not share:
-            return Response({
-                "error": "Invalid, expired, or revoked consultation QR code. Please ask the patient to present a fresh QR code."
-            }, status=status.HTTP_403_FORBIDDEN)
-
         doctor = user.doctor_profile
 
-        # Bind doctor to share session
-        share.doctor = doctor
-        share.save(update_fields=['doctor'])
+        with transaction.atomic():
+            share = QRSharingService.validate_token(raw_token, for_update=True)
+            if not share:
+                return Response({
+                    "error": "Invalid, expired, or revoked consultation QR code. Please ask the patient to present a fresh QR code."
+                }, status=status.HTTP_403_FORBIDDEN)
 
-        # Write immutable audit log
-        ip_addr = get_client_ip(request)
-        user_agent = request.META.get('HTTP_USER_AGENT', '')
-        AuditService.log_access(
-            share=share,
-            doctor=doctor,
-            ip_address=ip_addr,
-            user_agent=user_agent,
-            action_summary="Authorized consultation access via QR scan"
-        )
+            # A share binds to the FIRST doctor who scans it (QR-3). Another doctor presenting the
+            # same (e.g. photographed) code is refused instead of silently taking the session over.
+            if share.doctor_id and share.doctor_id != doctor.id:
+                logger.warning("Rejected scan of share %s by doctor %s: already bound to %s", share.id, doctor.id, share.doctor_id)
+                return Response({
+                    "error": "This consultation QR code is already in use by another doctor. Ask the patient to generate a new code."
+                }, status=status.HTTP_403_FORBIDDEN)
+
+            if share.doctor_id is None:
+                share.doctor = doctor
+                share.save(update_fields=['doctor'])
+
+            AuditService.log_access(
+                share=share,
+                doctor=doctor,
+                ip_address=get_client_ip(request),
+                user_agent=request.META.get('HTTP_USER_AGENT', ''),
+                action_summary="Authorized consultation access via QR scan"
+            )
 
         patient = share.patient
         scope = share.permitted_scope or {}
+        share_scope = ShareScope(share)
 
-        # 1. 10-Second Doctor Brief
-        brief_data = DoctorBriefService.get_patient_brief(str(patient.id))
+        # 1. 10-Second Doctor Brief — computed only from what the patient chose to share
+        brief_data = DoctorBriefService.get_patient_brief(str(patient.id), scope=share_scope)
 
         # 2. Scoped Documents
-        docs_qs = MedicalDocument.objects.filter(patient=patient)
-        if not scope.get('all_documents', True):
-            specific_ids = scope.get('specific_document_ids', [])
-            docs_qs = docs_qs.filter(id__in=specific_ids)
+        docs_qs = share_scope.filter_documents(MedicalDocument.objects.all())
         documents_data = MedicalDocumentTimelineSerializer(docs_qs.order_by('-document_date')[:20], many=True).data
 
         # 3. Scoped Medications
-        meds_data = []
-        if scope.get('active_medications', True):
-            meds_qs = Medication.objects.filter(patient=patient, is_active=True)
-            meds_data = MedicationSerializer(meds_qs, many=True).data
+        meds_qs = share_scope.filter_medications(Medication.objects.filter(is_active=True))
+        meds_data = MedicationSerializer(meds_qs, many=True).data
 
         return Response({
             "success": True,

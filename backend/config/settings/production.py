@@ -47,6 +47,10 @@ SECURE_HSTS_PRELOAD = True
 CORS_ALLOW_ALL_ORIGINS = False
 ALLOWED_HOSTS = env.list('DJANGO_ALLOWED_HOSTS', default=['medivault.app', 'api.medivault.app', 'localhost'])
 
+# Production runs behind the nginx reverse proxy (one trusted hop).
+NUM_PROXIES = env.int('DJANGO_NUM_PROXIES', default=1)
+REST_FRAMEWORK['NUM_PROXIES'] = NUM_PROXIES
+
 # Production Rate Limits
 REST_FRAMEWORK['DEFAULT_THROTTLE_CLASSES'] = [
     'rest_framework.throttling.AnonRateThrottle',

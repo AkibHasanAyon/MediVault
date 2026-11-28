@@ -12,6 +12,17 @@ class MedicationReminderSerializer(serializers.ModelSerializer):
 class MedicationSerializer(serializers.ModelSerializer):
     reminders = MedicationReminderSerializer(many=True, read_only=True)
     family_member_name = serializers.CharField(source='family_member.full_name', read_only=True)
+    refill_days_remaining = serializers.SerializerMethodField()
+    refill_alert = serializers.SerializerMethodField()
+
+    def get_refill_days_remaining(self, obj):
+        from .services.adherence import AdherenceEngine
+        return AdherenceEngine.refill_days_remaining(obj)
+
+    def get_refill_alert(self, obj) -> bool:
+        from .services.adherence import AdherenceEngine
+        days = AdherenceEngine.refill_days_remaining(obj)
+        return days is not None and days <= AdherenceEngine.REFILL_ALERT_DAYS
 
     class Meta:
         model = Medication
@@ -28,12 +39,21 @@ class MedicationSerializer(serializers.ModelSerializer):
             'start_date',
             'end_date',
             'refill_remaining_doses',
+            'refill_days_remaining',
+            'refill_alert',
             'source_prescription',
+            'source_document',
             'provenance',
+            'review_status',
             'reminders',
             'created_at',
         ]
-        read_only_fields = ['id', 'patient', 'created_at']
+        # Provenance and source links are system-assigned (PRD PR1); clients must not forge
+        # "clinician authored" or link another patient's prescription/document.
+        read_only_fields = [
+            'id', 'patient', 'created_at', 'source_prescription', 'source_document',
+            'provenance', 'review_status',
+        ]
 
     def validate(self, attrs):
         request = self.context.get('request')
@@ -79,5 +99,27 @@ class RecordAdherenceInputSerializer(serializers.Serializer):
     action = serializers.ChoiceField(choices=MedicationAdherence.Action.choices)
     scheduled_time = serializers.DateTimeField(required=False, default=timezone.now)
     reminder_id = serializers.UUIDField(required=False, allow_null=True)
-    skip_reason = serializers.CharField(required=False, allow_blank=True, default="")
+    skip_reason = serializers.CharField(required=False, allow_blank=True, default="", max_length=255)
+
+    def to_internal_value(self, data):
+        # Accept 'reason' as an alias for 'skip_reason' (used by the reminder action endpoint).
+        if hasattr(data, 'copy'):
+            data = data.copy()
+        if 'skip_reason' not in data and 'reason' in data:
+            data['skip_reason'] = data.get('reason')
+        return super().to_internal_value(data)
+
+    def validate(self, attrs):
+        # PRD MED-4: a skipped dose must state why.
+        if attrs['action'] == MedicationAdherence.Action.SKIPPED and not attrs.get('skip_reason', '').strip():
+            raise serializers.ValidationError({"skip_reason": "A reason is required when skipping a dose."})
+        return attrs
+
+
+class ConfirmMedicationReviewSerializer(serializers.Serializer):
+    """Patient review of a medication's reminder schedule (PRD §7.4 / MED-3)."""
+    reminder_times = serializers.ListField(
+        child=serializers.TimeField(), required=False, allow_empty=True, max_length=8,
+        help_text="Optional custom reminder times (HH:MM). Omit to accept the suggested schedule.",
+    )
 

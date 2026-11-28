@@ -11,6 +11,7 @@ from .serializers import (
     CheckInteractionInputSerializer,
 )
 from apps.common.permissions import is_verified_doctor
+from apps.sharing.services.scope import active_share_for
 from .services.interaction_service import DrugInteractionService
 from .services.prescription_pdf import PrescriptionPDFBuilder
 
@@ -23,6 +24,9 @@ class PrescriptionViewSet(viewsets.ModelViewSet):
     - Patients view their received prescriptions and download clinic-branded PDFs.
     """
     permission_classes = [permissions.IsAuthenticated]
+    # Issued prescriptions are immutable clinical records: no edits or deletes through the API
+    # by patients or doctors. A correction is a new prescription.
+    http_method_names = ['get', 'post', 'head', 'options']
 
     def get_serializer_class(self):
         if self.action == 'create':
@@ -93,15 +97,37 @@ class PrescriptionViewSet(viewsets.ModelViewSet):
         patient_id = str(data['patient_id']) if data.get('patient_id') else None
         generics = data['generics']
 
+        # Checking against a patient's current medications reveals that roster, so it is only
+        # allowed for the patient themselves or a doctor holding an active share from them.
+        if patient_id:
+            user = request.user
+            own = hasattr(user, 'patient_profile') and str(user.patient_profile.id) == patient_id
+            shared = is_verified_doctor(user) and active_share_for(user.doctor_profile, patient_id) is not None
+            if not (own or shared):
+                return Response(
+                    {"error": "No active consultation authorization for this patient."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
         interactions = DrugInteractionService.check_interactions(generics, patient_id=patient_id)
         has_contraindicated = any(i["severity"] == DrugInteractionRule.Severity.CONTRAINDICATED for i in interactions)
         has_severe = any(i["severity"] == DrugInteractionRule.Severity.SEVERE for i in interactions)
 
-        return Response({
+        response = {
             "success": True,
             "interactions_count": len(interactions),
             "has_contraindicated": has_contraindicated,
             "has_severe": has_severe,
-            "interactions": interactions
-        }, status=status.HTTP_200_OK)
+            "interactions": interactions,
+            # PRD DR-6: MediVault only knows the pairs in its local rule table. An empty result is
+            # NOT a safety confirmation and must never be presented as "safe".
+            "coverage": "LOCAL_RULE_TABLE_ONLY",
+        }
+        if not interactions:
+            response["status"] = "NO_KNOWN_INTERACTION"
+            response["message"] = (
+                "No interaction found in MediVault's limited reference table. Comprehensive "
+                "interaction checking is unavailable — verify manually before prescribing."
+            )
+        return Response(response, status=status.HTTP_200_OK)
 

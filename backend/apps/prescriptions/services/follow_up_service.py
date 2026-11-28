@@ -10,7 +10,7 @@ logger = logging.getLogger('medivault.prescriptions')
 class FollowUpService:
     """
     Manages follow-up memory and milestone escalation reminders:
-    - Milestone 1: 2.5 months before (early notice for long-interval follow-ups)
+    - Milestone 1: early notice 2.5 months after the visit (long-interval follow-ups only)
     - Milestone 2: 1 week before
     - Milestone 3: Due date
     """
@@ -26,9 +26,12 @@ class FollowUpService:
 
         created_reminders = []
 
-        # 1. Milestone 1: 2.5 Months Before (if follow-up is at least 80 days away)
-        if days_ahead >= 80:
-            early_date = due_date - timedelta(days=75)
+        # 1. Milestone 1: early notice 2.5 months (75 days) AFTER the visit, per Feature List
+        #    "2.5 months -> 1 week -> due" (e.g. a 3-month review: +75, +83, +90 days).
+        #    Only meaningful if it lands before the 1-week reminder.
+        visit_date = timezone.localdate(prescription.created_at) if prescription.created_at else today
+        early_date = visit_date + timedelta(days=75)
+        if early_date < due_date - timedelta(days=7):
             r1, _ = FollowUpReminder.objects.get_or_create(
                 prescription=prescription,
                 milestone_stage=FollowUpReminder.Milestone.TWO_MONTHS_BEFORE,

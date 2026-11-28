@@ -9,6 +9,7 @@ from ..serializers import (
     IntakeSubmissionSerializer,
 )
 from ..services.intake_synthesis import IntakeSynthesizer
+from apps.common.permissions import is_verified_doctor
 
 class AppointmentViewSet(viewsets.ModelViewSet):
     """
@@ -21,13 +22,42 @@ class AppointmentViewSet(viewsets.ModelViewSet):
         user = self.request.user
         if hasattr(user, 'patient_profile'):
             return Appointment.objects.filter(patient=user.patient_profile).select_related('doctor__user', 'clinic', 'pre_summary')
-        elif hasattr(user, 'doctor_profile'):
+        elif is_verified_doctor(user):
             return Appointment.objects.filter(doctor=user.doctor_profile).select_related('patient__user', 'clinic', 'pre_summary')
         return Appointment.objects.none()
+
+    def _patient_only(self, request):
+        if not hasattr(request.user, 'patient_profile'):
+            return Response({"error": "Only the patient can book or change their appointments."}, status=status.HTTP_403_FORBIDDEN)
+        return None
+
+    def create(self, request, *args, **kwargs):
+        return self._patient_only(request) or super().create(request, *args, **kwargs)
+
+    def perform_create(self, serializer):
+        serializer.save(patient=self.request.user.patient_profile, status=Appointment.Status.BOOKED)
+
+    def update(self, request, *args, **kwargs):
+        return self._patient_only(request) or super().update(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        """Patients cancel (the record is kept); nobody hard-deletes appointment history."""
+        denied = self._patient_only(request)
+        if denied:
+            return denied
+        appointment = self.get_object()
+        appointment.status = Appointment.Status.CANCELLED
+        appointment.save(update_fields=['status'])
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=['get', 'post'], url_path='pre-summary')
     def pre_summary(self, request, pk=None):
         appointment = self.get_object()
+
+        if request.method == 'POST':
+            denied = self._patient_only(request)
+            if denied:
+                return denied
 
         if request.method == 'GET':
             if hasattr(appointment, 'pre_summary'):

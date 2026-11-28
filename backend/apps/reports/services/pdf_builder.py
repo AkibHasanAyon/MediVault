@@ -1,7 +1,7 @@
 import io
 import calendar
 import logging
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from django.utils import timezone
 from django.template.loader import render_to_string
@@ -42,23 +42,39 @@ class MonthlyReportBuilder:
 
         danger_count = DangerAlert.objects.filter(patient=patient, created_at__date__range=(start_date, end_date)).count()
 
-        adherence_stats = AdherenceEngine.calculate_overall_patient_adherence(patient, days=30)
-        adherence_pct = Decimal(str(adherence_stats.get('overall_adherence_percentage', 100.0)))
+        # Adherence for THIS report month (completed days only; a month in progress stops at yesterday).
+        adherence_end = min(end_date, timezone.localdate() - timedelta(days=1))
+        adherence_pct = None
+        if adherence_end >= start_date:
+            adherence_stats = AdherenceEngine.calculate_patient_adherence_for_period(patient, start_date, adherence_end)
+            if adherence_stats["adherence_percentage"] is not None:
+                adherence_pct = Decimal(str(adherence_stats["adherence_percentage"]))
+        adherence_display = f"{adherence_pct}%" if adherence_pct is not None else "Unavailable"
 
-        active_meds = list(Medication.objects.filter(patient=patient, is_active=True))
+        active_meds = list(AdherenceEngine.patient_medications_in_period(patient, start_date, end_date))
 
-        # 2. AI clinical narrative generation
+        # PRD RPT-2: never invent a summary from too little data.
+        total_readings = glucose_count + bp_count
+        insufficient = total_readings < MonthlyHealthReport.MIN_READINGS
+
+        # 2. AI clinical narrative generation (numbers are injected, never computed by the LLM)
         ai_prompt = (
             f"Patient: {patient.user.full_name}, Period: {month_name} {year}\n"
             f"Vitals: {glucose_count} glucose logs (Average: {avg_glucose or 'N/A'} mmol/L); {bp_count} BP readings.\n"
             f"Danger Alerts: {danger_count} incidents.\n"
-            f"Medication Adherence: {adherence_pct}%\n"
+            f"Medication Adherence: {adherence_display}\n"
             f"Active Medications: {[m.name + ' ' + m.strength for m in active_meds]}\n"
         )
 
         ai_narrative = ""
         ai = OpenAIService()
-        if ai.is_api_configured():
+        if insufficient:
+            ai_narrative = (
+                f"Insufficient data for {month_name} {year}: only {total_readings} reading(s) were recorded "
+                f"(at least {MonthlyHealthReport.MIN_READINGS} are needed for a summary). "
+                f"No trend summary has been generated."
+            )
+        elif ai.is_api_configured():
             try:
                 from openai import OpenAI
                 client = OpenAI(api_key=ai.api_key)
@@ -78,7 +94,7 @@ class MonthlyReportBuilder:
             ai_narrative = (
                 f"During {month_name} {year}, you recorded {glucose_count} blood glucose measurements with an average "
                 f"of {avg_glucose or 'unrecorded'} mmol/L and logged {bp_count} blood pressure readings. "
-                f"Your medication adherence rate was {adherence_pct}%. "
+                f"Your medication adherence rate was {adherence_display}. "
                 f"Continue maintaining consistent tracking and discuss these trends during your next consultation."
             )
 
@@ -96,6 +112,8 @@ class MonthlyReportBuilder:
             "glucose_readings_count": glucose_count,
             "bp_readings_count": bp_count,
             "adherence_percentage": adherence_pct,
+            "adherence_display": adherence_display,
+            "is_insufficient_data": insufficient,
             "danger_alerts_count": danger_count,
             "ai_summary_narrative": ai_narrative,
             "active_medications": active_meds,
@@ -119,9 +137,13 @@ class MonthlyReportBuilder:
                 "bp_readings_count": bp_count,
                 "danger_alerts_count": danger_count,
                 "adherence_percentage": adherence_pct,
+                "is_insufficient_data": insufficient,
                 "ai_summary_narrative": ai_narrative,
             }
         )
+        if report.pdf_file:
+            # Regeneration replaces the old PDF instead of orphaning it on disk.
+            report.pdf_file.delete(save=False)
         report.pdf_file.save(filename, ContentFile(pdf_bytes), save=True)
         logger.info("Successfully generated monthly health report for patient %s (%s-%02d)", patient.id, year, month)
         return report
@@ -170,7 +192,7 @@ class MonthlyReportBuilder:
         # Metrics Table
         metrics_data = [
             ["Avg Glucose", "Glucose Logs", "BP Readings", "Med Adherence"],
-            [f"{context['avg_glucose'] or '--'} mmol/L", str(context['glucose_readings_count']), str(context['bp_readings_count']), f"{context['adherence_percentage']}%"]
+            [f"{context['avg_glucose'] or '--'} mmol/L", str(context['glucose_readings_count']), str(context['bp_readings_count']), context['adherence_display']]
         ]
         t = Table(metrics_data, colWidths=[130, 130, 130, 130])
         t.setStyle(TableStyle([

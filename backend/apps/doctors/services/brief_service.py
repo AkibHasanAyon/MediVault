@@ -23,8 +23,12 @@ class DoctorBriefService:
     CACHE_TTL_SECONDS = 600  # 10 minutes
 
     @classmethod
-    def get_patient_brief(cls, patient_id: str, force_refresh: bool = False) -> dict:
-        cache_key = f"doctor_patient_brief_{patient_id}"
+    def get_patient_brief(cls, patient_id: str, force_refresh: bool = False, scope=None) -> dict:
+        """
+        `scope` (apps.sharing.services.scope.ShareScope) restricts the brief to what the patient
+        chose to share (PRD QR-5). Pass None only for platform staff.
+        """
+        cache_key = f"doctor_patient_brief_{patient_id}_{scope.fingerprint if scope else 'full'}"
 
         if not force_refresh:
             cached_data = cache.get(cache_key)
@@ -42,10 +46,20 @@ class DoctorBriefService:
 
         # 1. Deterministic 90-day vitals
         glucose_logs = BloodGlucoseLog.objects.filter(patient=patient, recorded_at__gte=ninety_days_ago)
+        bp_logs = BloodPressureLog.objects.filter(patient=patient, recorded_at__gte=ninety_days_ago)
+        alerts = DangerAlert.objects.filter(patient=patient, created_at__gte=ninety_days_ago)
+        meds = Medication.objects.filter(patient=patient, is_active=True)
+        docs = MedicalDocument.objects.filter(patient=patient)
+        if scope is not None:
+            glucose_logs = scope.filter_vitals(glucose_logs)
+            bp_logs = scope.filter_vitals(bp_logs)
+            alerts = scope.filter_vitals(alerts)
+            meds = scope.filter_medications(meds)
+            docs = scope.filter_documents(docs)
         avg_glucose = glucose_logs.aggregate(avg=Avg('glucose_value_mmol'))['avg']
         avg_glucose_val = round(float(avg_glucose), 1) if avg_glucose else None
 
-        latest_bp = BloodPressureLog.objects.filter(patient=patient, recorded_at__gte=ninety_days_ago).order_by('-recorded_at').first()
+        latest_bp = bp_logs.order_by('-recorded_at').first()
         bp_reading = f"{latest_bp.systolic_mmHg}/{latest_bp.diastolic_mmHg} mmHg" if latest_bp else "Not recorded"
         bp_stage = "NORMAL"
         if latest_bp:
@@ -56,10 +70,10 @@ class DoctorBriefService:
             elif latest_bp.systolic_mmHg >= 130 or latest_bp.diastolic_mmHg >= 80:
                 bp_stage = "STAGE_1_HYPERTENSION"
 
-        danger_count = DangerAlert.objects.filter(patient=patient, created_at__gte=ninety_days_ago).count()
+        danger_count = alerts.count()
 
         # 2. Active medications
-        active_meds = Medication.objects.filter(patient=patient, is_active=True)
+        active_meds = meds
         meds_summary = [
             {
                 "name": m.name,
@@ -71,7 +85,7 @@ class DoctorBriefService:
         ]
 
         # 3. Recent documents
-        recent_docs = MedicalDocument.objects.filter(patient=patient).order_by('-document_date')[:3]
+        recent_docs = docs.order_by('-document_date')[:3]
         docs_summary = [
             {"id": str(d.id), "title": d.title, "type": d.document_type, "date": str(d.document_date)}
             for d in recent_docs

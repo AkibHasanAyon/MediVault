@@ -252,16 +252,18 @@ class OpenAIService:
         )
         for match in med_matches:
             brand = match[0]
-            strength = match[1] or "Unspecified"
-            pattern = match[2] or "1+0+1"
+            # Unknown is unknown (PRD PR3 / §8): never fill in a strength, dose pattern,
+            # food relation or duration that the document does not state.
+            strength = match[1] or None
+            pattern = match[2] or None
             medications.append({
                 "brand_name": brand,
                 "generic_name": None,
                 "dosage_form": "Tablet",
                 "strength": strength,
                 "dosage_pattern": pattern,
-                "timing_relation": "After Food",
-                "duration_days": 30,
+                "timing_relation": None,
+                "duration_days": None,
                 "instructions": ""
             })
 

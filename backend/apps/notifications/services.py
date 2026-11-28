@@ -80,6 +80,17 @@ class MessagingService:
             return SMSGatewayService.send_sms(recipient_phone, sms_text)
 
     @classmethod
+    def send_notification(cls, recipient_phone: str, recipient_email: str | None, subject: str, body: str) -> bool:
+        """
+        Routine, non-urgent notification (follow-up reminders, report ready, new prescription).
+        Never use send_danger_alert for these: emergency wording is reserved for real alerts.
+        """
+        backend = cls.get_backend()
+        if backend == 'email' and recipient_email:
+            return EmailService.send_general_email(recipient_email, subject, body)
+        return SMSGatewayService.send_sms(recipient_phone, f"MediVault: {body}"[:300])
+
+    @classmethod
     def send_medication_reminder(cls, recipient_phone: str, recipient_email: str | None, patient_name: str, medication_name: str, strength: str, time_str: str) -> bool:
         backend = cls.get_backend()
         if backend == 'email' and recipient_email:

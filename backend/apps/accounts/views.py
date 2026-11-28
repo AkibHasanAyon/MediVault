@@ -14,7 +14,7 @@ from .serializers import (
     UserSerializer,
     validate_bangladeshi_phone,
 )
-from .services.otp_service import OTPService
+from .services.otp_service import OTPService, OTPCooldownActive
 from apps.notifications.services import MessagingService
 
 
@@ -111,7 +111,13 @@ class RegisterView(views.APIView):
 
         identifier = user.email or user.phone_number
         secondary = user.phone_number if identifier == user.email else user.email
-        otp_code = OTPService.generate_otp(identifier, secondary_identifier=secondary)
+        try:
+            otp_code = OTPService.generate_otp(identifier, secondary_identifier=secondary, enforce_cooldown=True)
+        except OTPCooldownActive as exc:
+            return Response(
+                {"success": False, "message": str(exc), "data": {"resend_countdown_seconds": exc.seconds_remaining}},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
 
         MessagingService.send_otp(
             recipient_phone=user.phone_number,
@@ -277,7 +283,13 @@ class RequestOTPView(views.APIView):
 
         identifier = user.email or user.phone_number
         secondary = user.phone_number if identifier == user.email else user.email
-        otp_code = OTPService.generate_otp(identifier, secondary_identifier=secondary)
+        try:
+            otp_code = OTPService.generate_otp(identifier, secondary_identifier=secondary, enforce_cooldown=True)
+        except OTPCooldownActive as exc:
+            return Response(
+                {"success": False, "message": str(exc), "data": {"resend_countdown_seconds": exc.seconds_remaining}},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
 
         MessagingService.send_otp(
             recipient_phone=user.phone_number,
@@ -290,11 +302,11 @@ class RequestOTPView(views.APIView):
         return Response(
             {
                 "success": True,
-                "message": f"Verification code dispatched to {user.email or user.phone_number}.",
+                # Never echo the account's other identifier (email <-> phone) back to the caller.
+                "message": "Verification code dispatched.",
                 "data": {
-                    "email": user.email,
-                    "phone_number": user.phone_number,
-                    "channel": delivery_channel
+                    "channel": delivery_channel,
+                    "resend_countdown_seconds": OTPService.RESEND_COOLDOWN_SECONDS,
                 }
             },
             status=status.HTTP_200_OK
@@ -331,7 +343,13 @@ class ResendOTPView(views.APIView):
 
         identifier = user.email or user.phone_number
         secondary = user.phone_number if identifier == user.email else user.email
-        otp_code = OTPService.generate_otp(identifier, secondary_identifier=secondary)
+        try:
+            otp_code = OTPService.generate_otp(identifier, secondary_identifier=secondary, enforce_cooldown=True)
+        except OTPCooldownActive as exc:
+            return Response(
+                {"success": False, "message": str(exc), "data": {"resend_countdown_seconds": exc.seconds_remaining}},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
 
         MessagingService.send_otp(
             recipient_phone=user.phone_number,
@@ -343,7 +361,7 @@ class ResendOTPView(views.APIView):
         return Response(
             {
                 "success": True,
-                "message": f"Fresh 6-digit verification code dispatched to {user.email or user.phone_number}.",
+                "message": "Fresh 6-digit verification code dispatched.",
                 "data": {
                     "resend_countdown_seconds": 60,
                     "channel": MessagingService.get_backend()

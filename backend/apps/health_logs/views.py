@@ -19,7 +19,9 @@ from .serializers import (
     SymptomNoteSerializer,
     DangerAlertSerializer,
 )
+from rest_framework.exceptions import PermissionDenied
 from apps.common.permissions import IsPatient, IsOwnerOrSharedDoctor
+from apps.common.params import uuid_param, date_param
 
 class BasePatientScopedViewSet(viewsets.ModelViewSet):
     """Base ViewSet ensuring data is scoped to the requesting patient and permitted family members."""
@@ -31,18 +33,24 @@ class BasePatientScopedViewSet(viewsets.ModelViewSet):
             return self.queryset.none()
 
         qs = self.queryset.filter(patient=user.patient_profile)
-        family_member_id = self.request.query_params.get('family_member_id')
+        family_member_id = uuid_param(self.request, 'family_member_id')
         if family_member_id:
             qs = qs.filter(family_member_id=family_member_id)
 
-        start_date = self.request.query_params.get('start_date')
-        end_date = self.request.query_params.get('end_date')
+        start_date = date_param(self.request, 'start_date')
+        end_date = date_param(self.request, 'end_date')
         if start_date:
             qs = qs.filter(recorded_at__date__gte=start_date)
         if end_date:
             qs = qs.filter(recorded_at__date__lte=end_date)
 
         return qs
+
+    def perform_create(self, serializer):
+        # Vitals are patient-recorded data; other roles get a clear 403, not a 500.
+        if not hasattr(self.request.user, 'patient_profile'):
+            raise PermissionDenied("Only patients can record their own health logs.")
+        serializer.save(patient=self.request.user.patient_profile)
 
 
 class BloodGlucoseViewSet(BasePatientScopedViewSet):
@@ -83,7 +91,7 @@ class DangerAlertViewSet(viewsets.ReadOnlyModelViewSet):
             return DangerAlert.objects.none()
 
         qs = DangerAlert.objects.filter(patient=user.patient_profile)
-        family_member_id = self.request.query_params.get('family_member_id')
+        family_member_id = uuid_param(self.request, 'family_member_id')
         if family_member_id:
             qs = qs.filter(family_member_id=family_member_id)
         return qs
@@ -113,7 +121,7 @@ class VitalsSummaryView(APIView):
             return Response({"error": "Only registered patients have health logs."}, status=status.HTTP_403_FORBIDDEN)
 
         patient = user.patient_profile
-        family_member_id = request.query_params.get('family_member_id')
+        family_member_id = uuid_param(request, 'family_member_id')
 
         glucose_qs = BloodGlucoseLog.objects.filter(patient=patient)
         bp_qs = BloodPressureLog.objects.filter(patient=patient)

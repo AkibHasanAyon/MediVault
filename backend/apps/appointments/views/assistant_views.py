@@ -6,7 +6,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from django.contrib.auth import get_user_model
 
-from apps.common.permissions import IsClinicAssistant
+from apps.common.permissions import IsClinicAssistant, is_approved_assistant
 from apps.appointments.models import QueueEntry, Appointment
 from apps.appointments.serializers import (
     QueueEntrySerializer,
@@ -19,6 +19,21 @@ from apps.doctors.models import DoctorProfile
 from apps.patients.models import PatientProfile, FamilyMember
 
 User = get_user_model()
+
+
+def resolve_scoped_clinic_id(request, requested_clinic_id=None):
+    """
+    The clinic an assistant-desk request may act on (PRD PR8 / AS-6):
+    - an approved assistant ALWAYS works in their own clinic; naming another clinic is refused;
+    - platform staff/admin may name any clinic (None = all clinics for read endpoints).
+    Returns (clinic_id, error_response).
+    """
+    if is_approved_assistant(request.user):
+        own = request.user.assistant_profile.clinic_id
+        if requested_clinic_id and str(requested_clinic_id) != str(own):
+            return None, Response({"error": "You can only manage your own clinic's queue."}, status=status.HTTP_403_FORBIDDEN)
+        return own, None
+    return requested_clinic_id, None
 
 
 class AssignQueueTokenView(APIView):
@@ -42,29 +57,23 @@ class AssignQueueTokenView(APIView):
         appointment_id = data.get('appointment_id')
         family_member_id = data.get('family_member_id')
 
-        # 1. Resolve clinic
-        if not clinic_id:
-            if hasattr(request.user, 'assistant_profile'):
-                clinic = request.user.assistant_profile.clinic
-            else:
-                # Fallback to doctor's primary clinic
-                doctor = DoctorProfile.objects.get(id=doctor_id)
-                assoc = doctor.clinic_associations.first()
-                if assoc:
-                    clinic = assoc.clinic
-                else:
-                    return Response({"error": "clinic_id is required."}, status=status.HTTP_400_BAD_REQUEST)
-        else:
-            try:
-                clinic = Clinic.objects.get(id=clinic_id)
-            except Clinic.DoesNotExist:
-                return Response({"error": "Clinic not found."}, status=status.HTTP_404_NOT_FOUND)
-
-        # 2. Resolve doctor
-        try:
-            doctor = DoctorProfile.objects.select_related('user').get(id=doctor_id)
-        except DoctorProfile.DoesNotExist:
+        # 1. Resolve doctor
+        doctor = DoctorProfile.objects.select_related('user').filter(id=doctor_id).first()
+        if doctor is None:
             return Response({"error": "Doctor not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        # 2. Resolve clinic (assistants are locked to their own clinic)
+        clinic_id, denied = resolve_scoped_clinic_id(request, clinic_id)
+        if denied:
+            return denied
+        if not clinic_id:
+            assoc = doctor.clinic_associations.first()
+            if not assoc:
+                return Response({"error": "clinic_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+            clinic_id = assoc.clinic_id
+        clinic = Clinic.objects.filter(id=clinic_id).first()
+        if clinic is None:
+            return Response({"error": "Clinic not found."}, status=status.HTTP_404_NOT_FOUND)
 
         # 3. Resolve or create Patient
         patient_user = User.objects.filter(phone_number=patient_phone).first()
@@ -79,6 +88,9 @@ class AssignQueueTokenView(APIView):
             patient_profile.gender = gender
             patient_profile.save(update_fields=['gender'])
         else:
+            if patient_user.role != User.Role.PATIENT:
+                # Never turn a doctor/assistant/admin account into a patient record.
+                return Response({"error": "This phone number belongs to a staff account, not a patient."}, status=status.HTTP_400_BAD_REQUEST)
             if not hasattr(patient_user, 'patient_profile'):
                 patient_profile = PatientProfile.objects.create(
                     user=patient_user,
@@ -95,10 +107,14 @@ class AssignQueueTokenView(APIView):
         # 5. Resolve Appointment if given
         appointment = None
         if appointment_id:
-            appointment = Appointment.objects.filter(id=appointment_id).first()
-            if appointment:
-                appointment.status = Appointment.Status.ARRIVED
-                appointment.save(update_fields=['status'])
+            # Only this patient's booking with this doctor at this clinic can be checked in.
+            appointment = Appointment.objects.filter(
+                id=appointment_id, clinic=clinic, doctor=doctor, patient=patient_profile
+            ).first()
+            if appointment is None:
+                return Response({"error": "Appointment not found for this patient, doctor and clinic."}, status=status.HTTP_400_BAD_REQUEST)
+            appointment.status = Appointment.Status.ARRIVED
+            appointment.save(update_fields=['status'])
 
         # 6. Generate sequential daily serial token
         today = timezone.localdate()
@@ -172,8 +188,9 @@ class TodayQueueRosterView(APIView):
         else:
             target_date = timezone.localdate()
 
-        if not clinic_id and hasattr(request.user, 'assistant_profile'):
-            clinic_id = request.user.assistant_profile.clinic_id
+        clinic_id, denied = resolve_scoped_clinic_id(request, clinic_id)
+        if denied:
+            return denied
 
         qs = QueueEntry.objects.filter(queue_date=target_date)
 
@@ -205,9 +222,12 @@ class UpdateQueueStatusView(APIView):
     permission_classes = [permissions.IsAuthenticated, IsClinicAssistant]
 
     def patch(self, request, pk):
-        try:
-            entry = QueueEntry.objects.select_related('clinic', 'doctor__user', 'patient__user').get(id=pk)
-        except QueueEntry.DoesNotExist:
+        entries = QueueEntry.objects.select_related('clinic', 'doctor__user', 'patient__user')
+        if is_approved_assistant(request.user):
+            # Other clinics' entries are indistinguishable from non-existent ones (no oracle).
+            entries = entries.filter(clinic_id=request.user.assistant_profile.clinic_id)
+        entry = entries.filter(id=pk).first()
+        if entry is None:
             return Response({"error": "Queue entry not found."}, status=status.HTTP_404_NOT_FOUND)
 
         serializer = QueueStatusUpdateSerializer(data=request.data)
@@ -261,8 +281,9 @@ class DailyQueueSummaryView(APIView):
         else:
             target_date = timezone.localdate()
 
-        if not clinic_id and hasattr(request.user, 'assistant_profile'):
-            clinic_id = request.user.assistant_profile.clinic_id
+        clinic_id, denied = resolve_scoped_clinic_id(request, clinic_id)
+        if denied:
+            return denied
 
         qs = QueueEntry.objects.filter(queue_date=target_date)
         if clinic_id:

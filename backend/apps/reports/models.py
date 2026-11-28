@@ -13,7 +13,12 @@ class MonthlyHealthReport(TimeStampedUUIDModel):
     glucose_average_mmol = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
     bp_readings_count = models.PositiveIntegerField(default=0)
     danger_alerts_count = models.PositiveIntegerField(default=0)
-    adherence_percentage = models.DecimalField(max_digits=5, decimal_places=2, default=0.0)
+    # Null = unavailable (no scheduled doses in the month); never defaulted (PRD PR3).
+    adherence_percentage = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    # PRD RPT-2: fewer than MIN_READINGS readings -> "Insufficient Data" layout, no AI narrative.
+    is_insufficient_data = models.BooleanField(default=False)
+
+    MIN_READINGS = 5
     
     # AI Clinical Narrative
     ai_summary_narrative = models.TextField(blank=True)

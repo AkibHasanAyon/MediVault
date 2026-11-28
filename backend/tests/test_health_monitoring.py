@@ -247,13 +247,16 @@ class TestPhase4HealthMonitoringAndDangerAlerts:
         med.refresh_from_db()
         assert med.refill_remaining_doses == 29
 
-        # 2. Log SKIPPED: returns clinical safeguard warning (Never take double dose)
+        # 2. Correcting the same slot to SKIPPED updates the one entry for that dose (no duplicate
+        #    row), restores the refill count, and returns the safeguard (never take a double dose)
         res_skipped = api_client.post(f'/api/v1/medications/{med.id}/record-adherence/', data={
             "action": "SKIPPED",
             "reminder_id": str(reminder.id),
             "skip_reason": "Forgot during travel"
         })
-        assert res_skipped.status_code == 201
+        assert res_skipped.status_code == 200
+        assert res_skipped.data["refill_remaining_doses"] == 30
+        assert MedicationAdherence.objects.filter(reminder=reminder).count() == 1
         assert "Never take a double" in res_skipped.data["clinical_safeguard"]
 
     def test_medication_today_schedule_and_adherence_analytics(self, api_client, patient_user):
@@ -293,9 +296,12 @@ class TestPhase4HealthMonitoringAndDangerAlerts:
         assert target_dose_after["status"] == "TAKEN"
 
         # GET /api/v1/medications/adherence-stats/
+        # MED-5 excludes the in-progress day: a course that started today has no completed
+        # days yet, so adherence is unavailable (None), never a default 100%.
         res_stats = api_client.get('/api/v1/medications/adherence-stats/')
         assert res_stats.status_code == 200
-        assert res_stats.data["data"]["overall_adherence_percentage"] == 100.0
+        assert res_stats.data["data"]["overall_adherence_percentage"] is None
+        assert res_stats.data["data"]["total_doses_scheduled"] == 0
 
     def test_celery_beat_reminder_dispatcher(self, patient_user):
         now_time = timezone.localtime().time()

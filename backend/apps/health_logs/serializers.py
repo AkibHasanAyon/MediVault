@@ -1,3 +1,4 @@
+import re
 from decimal import Decimal
 from django.utils import timezone
 from rest_framework import serializers
@@ -81,15 +82,24 @@ class BloodGlucoseLogSerializer(serializers.ModelSerializer):
     def get_recommendation(self, obj) -> str:
         return self.get_clinical_assessment(obj).get("recommendation", "")
 
+    # Accepted spellings for the generic `unit` field, normalised to lowercase letters only
+    # ('mg/dL', 'MG_DL', 'mg dl' -> 'mgdl'; 'mmol/L' -> 'mmoll').
+    MMOL_UNITS = {'mmol', 'mmoll'}
+    MGDL_UNITS = {'mgdl', 'mg'}
+
     def validate(self, attrs):
-        # Handle generic 'glucose_value' and 'unit'
+        # Handle generic 'glucose_value' and 'unit'. An unrecognised unit is rejected rather
+        # than assumed: storing 50 mg/dL as 50 mmol/L would invert a hypo into a hyper alert.
         generic_val = attrs.pop('glucose_value', None)
-        unit = attrs.pop('unit', 'mmol').lower()
+        raw_unit = attrs.pop('unit', 'mmol') or 'mmol'
+        unit = re.sub(r'[^a-z]', '', str(raw_unit).lower())
         if generic_val is not None:
-            if 'mgdl' in unit:
+            if unit in self.MGDL_UNITS:
                 attrs['glucose_value_mgdl'] = generic_val
-            else:
+            elif unit in self.MMOL_UNITS:
                 attrs['glucose_value_mmol'] = generic_val
+            else:
+                raise serializers.ValidationError({"unit": f"Unsupported glucose unit '{raw_unit}'. Use 'mmol/L' or 'mg/dL'."})
 
         # Handle generic 'context' -> 'reading_type'
         context_val = attrs.pop('context', None)
@@ -101,7 +111,8 @@ class BloodGlucoseLogSerializer(serializers.ModelSerializer):
         if 'glucose_value_mmol' not in attrs and mgdl is not None:
             attrs['glucose_value_mmol'] = (Decimal(mgdl) / Decimal('18.0182')).quantize(Decimal('0.1'))
 
-        if 'glucose_value_mmol' not in attrs:
+        # A partial update (e.g. editing only notes) may omit the value.
+        if 'glucose_value_mmol' not in attrs and not self.partial:
             raise serializers.ValidationError({"glucose_value_mmol": "Glucose value is required (either in mmol/L or mg/dL)."})
 
         val = attrs.get('glucose_value_mmol')

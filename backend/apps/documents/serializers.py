@@ -106,6 +106,20 @@ class MedicalDocumentDetailSerializer(serializers.ModelSerializer):
             'created_at',
             'updated_at',
         )
+        # Pipeline state and OCR output are system-owned; confirmation goes through the
+        # review/confirm actions (PRD PR4/PR5), never a plain PATCH.
+        read_only_fields = (
+            'processing_status', 'error_message', 'user_confirmed', 'raw_ocr_text',
+            'created_at', 'updated_at',
+        )
+
+    def validate_family_member(self, value):
+        # A document can only be filed under one of the owner's own family profiles.
+        if value is not None:
+            owner = self.instance.patient if self.instance else getattr(self.context.get('request').user, 'patient_profile', None)
+            if owner is None or value.primary_account_id != owner.id:
+                raise serializers.ValidationError("Family member not found on your account.")
+        return value
 
     def get_file_url(self, obj):
         request = self.context.get('request')

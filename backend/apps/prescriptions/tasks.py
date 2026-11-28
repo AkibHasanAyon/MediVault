@@ -37,13 +37,12 @@ def dispatch_scheduled_follow_up_reminders():
 
             full_msg = f"{msg_body} Please book your appointment at your earliest convenience."
 
-            # Dispatch notification
-            MessagingService.send_danger_alert(
+            # Routine reminder — not an emergency alert.
+            MessagingService.send_notification(
                 recipient_phone=patient_user.phone_number,
                 recipient_email=patient_user.email,
-                alert_type=f"Follow-Up Reminder ({subject_stage})",
-                trigger_value=str(reminder.due_date),
-                instructions=full_msg
+                subject=f"Follow-up reminder ({subject_stage})",
+                body=full_msg,
             )
 
             reminder.is_dispatched = True

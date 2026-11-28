@@ -52,6 +52,15 @@ def doctor_user():
     return user
 
 @pytest.fixture
+def consultation_share(patient_user, doctor_user):
+    """Active QR consultation share: prescribing requires the patient's authorization."""
+    from apps.sharing.models import ConsultationShare
+    return ConsultationShare.objects.create(
+        patient=patient_user.patient_profile, doctor=doctor_user.doctor_profile,
+        token_hash="test-rx-share", expires_at=timezone.now() + timedelta(minutes=30),
+    )
+
+@pytest.fixture
 def clinic():
     return Clinic.objects.create(
         name="Popular Chamber",
@@ -156,7 +165,7 @@ class TestPhase6ConsultationAndPrescriptions:
         interaction2 = next(i for i in res2.data["interactions"] if i["severity"] == DrugInteractionRule.Severity.CONTRAINDICATED)
         assert "bleeding" in interaction2["clinical_effect"].lower() or "hemorrhage" in interaction2["clinical_effect"].lower()
 
-    def test_digital_prescription_creation_and_closed_loop_sync(self, api_client, doctor_user, patient_user, clinic):
+    def test_digital_prescription_creation_and_closed_loop_sync(self, api_client, doctor_user, patient_user, clinic, consultation_share):
         api_client.force_authenticate(user=doctor_user)
         patient_id = patient_user.patient_profile.id
 
@@ -224,7 +233,7 @@ class TestPhase6ConsultationAndPrescriptions:
         assert res_pdf.headers["Content-Type"] == "application/pdf"
         assert len(res_pdf.getvalue()) > 500
 
-    def test_contraindicated_prescription_requires_override_note(self, api_client, doctor_user, patient_user):
+    def test_contraindicated_prescription_requires_override_note(self, api_client, doctor_user, patient_user, consultation_share):
         api_client.force_authenticate(user=doctor_user)
         patient_id = patient_user.patient_profile.id
 

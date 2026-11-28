@@ -2,85 +2,94 @@ import secrets
 import hashlib
 import logging
 from datetime import timedelta
-from django.conf import settings
+
+from django.db import transaction
 from django.utils import timezone
-from django.core.cache import cache
 
 logger = logging.getLogger('medivault.auth')
 
+
+class OTPCooldownActive(Exception):
+    """Raised when a new code is requested before the resend cooldown has elapsed."""
+
+    def __init__(self, seconds_remaining: int):
+        self.seconds_remaining = seconds_remaining
+        super().__init__(f"Please wait {seconds_remaining}s before requesting a new code.")
+
+
 class OTPService:
     """
-    Cryptographic OTP Generator and Validator.
-    Persists tokens securely in the database with cache acceleration.
-    Stores salt-hashed codes with 5-minute (300s) TTL and rate limits attempts.
+    6-digit OTP generation and verification (PRD AUTH-2 / AUTH-3).
+
+    - Codes are stored only as salted SHA-256 hashes in the database (single source of truth).
+    - One issued code may be registered under several identifiers (email + phone) so either can
+      verify, but all copies share ONE attempt budget: MAX_ATTEMPTS wrong guesses in total,
+      across identifiers and endpoints, invalidate the code everywhere.
+    - A new code can be requested at most once per RESEND_COOLDOWN_SECONDS per identifier.
     """
     EXPIRY_SECONDS = 300
     MAX_ATTEMPTS = 3
+    RESEND_COOLDOWN_SECONDS = 60
 
     @classmethod
     def _normalize(cls, identifier: str) -> str:
-        """Normalizes email or phone number string."""
         return identifier.strip().lower() if identifier else ""
 
+    @staticmethod
+    def _hash(salt: str, code: str) -> str:
+        return hashlib.sha256((salt + code).encode()).hexdigest()
+
     @classmethod
-    def generate_otp(cls, identifier: str, secondary_identifier: str | None = None) -> str:
-        """
-        Generates a 6-digit numeric OTP and stores its salt-hash in DB and cache.
-        identifier is typically the user's phone_number or email.
-        If secondary_identifier is provided (e.g. user has both email and phone),
-        the exact same OTP is registered for both so either can verify.
-        """
-        raw_code = f"{secrets.randbelow(1000000):06d}"
-        salt = secrets.token_hex(8)
-        hashed_code = hashlib.sha256((salt + raw_code).encode()).hexdigest()
-        expires_at = timezone.now() + timedelta(seconds=cls.EXPIRY_SECONDS)
+    def seconds_until_resend(cls, *identifiers: str) -> int:
+        """Seconds left on the resend cooldown for any of the identifiers (0 = may resend)."""
+        from apps.accounts.models import OTPToken
+        targets = [cls._normalize(i) for i in identifiers if cls._normalize(i)]
+        last = OTPToken.objects.filter(identifier__in=targets).order_by('-created_at').first()
+        if not last:
+            return 0
+        elapsed = (timezone.now() - last.created_at).total_seconds()
+        return max(0, int(cls.RESEND_COOLDOWN_SECONDS - elapsed + 0.999))
 
-        targets = set()
-        norm_primary = cls._normalize(identifier)
-        if norm_primary:
-            targets.add(norm_primary)
-        if secondary_identifier:
-            norm_secondary = cls._normalize(secondary_identifier)
-            if norm_secondary:
-                targets.add(norm_secondary)
-
+    @classmethod
+    def generate_otp(cls, identifier: str, secondary_identifier: str | None = None,
+                     enforce_cooldown: bool = False) -> str:
+        """
+        Issues a fresh 6-digit code for the identifier (and optional secondary identifier).
+        Any previous unused code for those identifiers is invalidated.
+        With enforce_cooldown=True, raises OTPCooldownActive inside the resend window.
+        """
         from apps.accounts.models import OTPToken
 
-        for target in targets:
-            # Invalidate any previously unused active tokens for this identifier
-            OTPToken.objects.filter(identifier=target, is_used=False).update(is_used=True)
+        targets = {cls._normalize(identifier), cls._normalize(secondary_identifier or "")} - {""}
+        if enforce_cooldown:
+            remaining = cls.seconds_until_resend(*targets)
+            if remaining > 0:
+                raise OTPCooldownActive(remaining)
 
-            # Persist fresh token record
-            OTPToken.objects.create(
-                identifier=target,
-                code_hash=hashed_code,
-                salt=salt,
-                attempts=0,
-                expires_at=expires_at,
-                is_used=False
-            )
+        raw_code = f"{secrets.randbelow(1000000):06d}"
+        salt = secrets.token_hex(8)
+        hashed_code = cls._hash(salt, raw_code)
+        expires_at = timezone.now() + timedelta(seconds=cls.EXPIRY_SECONDS)
 
-            # Also update cache
-            cache_key = f"otp_v2:{target}"
-            cache.set(
-                cache_key,
-                {
-                    "hash": hashed_code,
-                    "salt": salt,
-                    "attempts": 0,
-                },
-                timeout=cls.EXPIRY_SECONDS
-            )
+        with transaction.atomic():
+            OTPToken.objects.filter(identifier__in=targets, is_used=False).update(is_used=True)
+            for target in targets:
+                OTPToken.objects.create(
+                    identifier=target, code_hash=hashed_code, salt=salt,
+                    attempts=0, expires_at=expires_at, is_used=False,
+                )
 
-        logger.info("Generated persistent OTP for identifier(s) %s (TTL: %ds)", list(targets), cls.EXPIRY_SECONDS)
+        logger.info("Issued OTP for %d identifier(s) (TTL %ds)", len(targets), cls.EXPIRY_SECONDS)
         return raw_code
 
     @classmethod
     def verify_otp(cls, identifier: str, submitted_code: str) -> tuple[bool, str]:
         """
-        Verifies the submitted code against the persistent salted hash.
-        Returns (is_valid: bool, error_message: str).
+        Verifies a code for the identifier. Returns (is_valid, message).
+        Every wrong guess counts against the shared budget of that issuance.
         """
+        from apps.accounts.models import OTPToken
+
         code = submitted_code.strip() if submitted_code else ""
         if not code or len(code) != 6 or not code.isdigit():
             return False, "Please enter a valid 6-digit verification code."
@@ -89,64 +98,34 @@ class OTPService:
         if not norm:
             return False, "Identifier is required."
 
-        from apps.accounts.models import OTPToken
+        with transaction.atomic():
+            token = (
+                OTPToken.objects.select_for_update()
+                .filter(identifier=norm, is_used=False)
+                .order_by('-created_at')
+                .first()
+            )
+            if token is None:
+                return False, "Verification code has expired or was not requested. Please request a new code."
 
-        # 1. Primary lookup: check persistent OTPToken model
-        token = OTPToken.objects.filter(identifier=norm, is_used=False).order_by('-created_at').first()
+            # All copies of this issuance (same salt) share one state.
+            issuance = OTPToken.objects.select_for_update().filter(salt=token.salt, is_used=False)
 
-        if token:
-            # Check expiration
             if token.expires_at < timezone.now():
-                token.is_used = True
-                token.save(update_fields=['is_used'])
+                issuance.update(is_used=True)
                 return False, "Verification code has expired. Please request a new code."
 
-            # Check attempt limit
             if token.attempts >= cls.MAX_ATTEMPTS:
-                token.is_used = True
-                token.save(update_fields=['is_used'])
+                issuance.update(is_used=True)
                 return False, "Maximum verification attempts exceeded. Please request a new code."
 
-            # Verify cryptographic hash
-            submitted_hash = hashlib.sha256((token.salt + code).encode()).hexdigest()
-            if submitted_hash != token.code_hash:
-                token.attempts += 1
-                token.save(update_fields=['attempts'])
-                remaining = cls.MAX_ATTEMPTS - token.attempts
-                if remaining <= 0:
-                    token.is_used = True
-                    token.save(update_fields=['is_used'])
+            if cls._hash(token.salt, code) != token.code_hash:
+                attempts = token.attempts + 1
+                if attempts >= cls.MAX_ATTEMPTS:
+                    issuance.update(attempts=attempts, is_used=True)
                     return False, "Maximum verification attempts exceeded. Please request a new code."
-                return False, f"Invalid OTP code. {remaining} attempt(s) remaining."
+                issuance.update(attempts=attempts)
+                return False, f"Invalid OTP code. {cls.MAX_ATTEMPTS - attempts} attempt(s) remaining."
 
-            # Success: mark token used and clear cache
-            token.is_used = True
-            token.save(update_fields=['is_used'])
-            cache.delete(f"otp_v2:{norm}")
+            issuance.update(is_used=True)  # single use, for every identifier
             return True, "Verification successful."
-
-        # 2. Fallback lookup: check cache
-        cache_key = f"otp_v2:{norm}"
-        cached_data = cache.get(cache_key)
-
-        if not cached_data:
-            return False, "Verification code has expired or was not requested. Please request a new code."
-
-        attempts = cached_data.get("attempts", 0)
-        if attempts >= cls.MAX_ATTEMPTS:
-            cache.delete(cache_key)
-            return False, "Maximum verification attempts exceeded. Please request a new code."
-
-        salt = cached_data["salt"]
-        expected_hash = cached_data["hash"]
-        submitted_hash = hashlib.sha256((salt + code).encode()).hexdigest()
-
-        if submitted_hash != expected_hash:
-            cached_data["attempts"] = attempts + 1
-            remaining = cls.MAX_ATTEMPTS - cached_data["attempts"]
-            cache.set(cache_key, cached_data, timeout=cls.EXPIRY_SECONDS)
-            return False, f"Invalid OTP code. {remaining} attempt(s) remaining."
-
-        # Successful verification: delete used OTP to prevent replay
-        cache.delete(cache_key)
-        return True, "Verification successful."

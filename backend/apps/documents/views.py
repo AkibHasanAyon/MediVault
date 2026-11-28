@@ -13,7 +13,8 @@ from .serializers import (
 )
 from .tasks import process_document_ocr_task, dispatch_document_processing
 from .utils import merge_files_to_pdf
-from apps.common.permissions import IsPatient, IsOwnerOrSharedDoctor
+from apps.common.permissions import IsPatient, IsOwnerOrSharedDoctor, is_verified_doctor
+from apps.common.params import uuid_param, date_param
 
 class MedicalDocumentViewSet(viewsets.ModelViewSet):
     """
@@ -28,16 +29,11 @@ class MedicalDocumentViewSet(viewsets.ModelViewSet):
         user = self.request.user
         if user.role == 'PATIENT' and hasattr(user, 'patient_profile'):
             return MedicalDocument.objects.filter(patient=user.patient_profile)
-        elif user.role == 'DOCTOR' and hasattr(user, 'doctor_profile'):
-            # Scoped to patients who have active sharing handshake with this doctor
-            from apps.sharing.models import ConsultationShare
-            from django.utils import timezone
-            active_patient_ids = ConsultationShare.objects.filter(
-                doctor=user.doctor_profile,
-                is_active=True,
-                expires_at__gt=timezone.now()
-            ).values_list('patient_id', flat=True)
-            return MedicalDocument.objects.filter(patient_id__in=active_patient_ids)
+        elif is_verified_doctor(user):
+            # Exactly the documents covered by this doctor's active shares — scope, selected
+            # family profile and specific-document choices included (PRD PR2 / QR-5).
+            from apps.sharing.services.scope import documents_visible_to_doctor
+            return MedicalDocument.objects.filter(documents_visible_to_doctor(user.doctor_profile))
         return MedicalDocument.objects.none()
 
     def get_serializer_class(self):
@@ -162,15 +158,15 @@ class MedicalDocumentViewSet(viewsets.ModelViewSet):
         if doc_type:
             queryset = queryset.filter(document_type=doc_type)
 
-        family_member_id = request.query_params.get('family_member_id')
+        family_member_id = uuid_param(request, 'family_member_id')
         if family_member_id:
             queryset = queryset.filter(family_member_id=family_member_id)
 
-        start_date = request.query_params.get('start_date')
+        start_date = date_param(request, 'start_date')
         if start_date:
             queryset = queryset.filter(document_date__gte=start_date)
 
-        end_date = request.query_params.get('end_date')
+        end_date = date_param(request, 'end_date')
         if end_date:
             queryset = queryset.filter(document_date__lte=end_date)
 

@@ -14,6 +14,8 @@ class Prescription(TimeStampedUUIDModel):
     follow_up_date = models.DateField(null=True, blank=True)
     follow_up_notes = models.CharField(max_length=255, blank=True, help_text=_("e.g. Return after 3 months"))
     pdf_file = models.FileField(upload_to='digital_prescriptions/%Y/%m/', blank=True, null=True)
+    # Doctor's justification when prescribing despite a CONTRAINDICATED interaction (audit trail, DR-6).
+    clinical_override_notes = models.TextField(blank=True)
 
     class Meta:
         verbose_name = _('Digital Prescription')

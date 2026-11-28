@@ -15,7 +15,7 @@ export interface MedicationReminder {
 
 export interface TodayMedicationsResponse {
   date: string;
-  adherence_percentage?: number;
+  adherence_percentage?: number | null; // null when no doses are scheduled today
   doses_taken?: number;
   total_scheduled?: number;
   total_doses?: number;

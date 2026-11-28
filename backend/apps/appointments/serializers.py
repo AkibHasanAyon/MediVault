@@ -48,7 +48,16 @@ class AppointmentSerializer(serializers.ModelSerializer):
             'pre_summary',
             'created_at',
         ]
-        read_only_fields = ['id', 'created_at']
+        # The owner comes from the authenticated patient and status from the queue workflow;
+        # clients can never set either (no moving appointments between patients).
+        read_only_fields = ['id', 'patient', 'status', 'created_at']
+
+    def validate(self, attrs):
+        if self.instance is not None:
+            for field in ('doctor', 'clinic'):
+                if field in attrs and attrs[field] != getattr(self.instance, field):
+                    raise serializers.ValidationError({field: "Cannot be changed after booking; cancel and book again."})
+        return attrs
 
 
 class QueueEntrySerializer(serializers.ModelSerializer):

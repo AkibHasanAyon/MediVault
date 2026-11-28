@@ -30,18 +30,6 @@ def is_platform_admin(user) -> bool:
     return bool(user and user.is_authenticated and (user.is_staff or user.role == 'ADMIN'))
 
 
-def doctor_has_active_share(user, patient_id) -> bool:
-    """True if `user` is a verified doctor holding an active, unexpired QR share for this patient."""
-    if not is_verified_doctor(user):
-        return False
-    return ConsultationShare.objects.filter(
-        patient_id=patient_id,
-        doctor=user.doctor_profile,
-        is_active=True,
-        expires_at__gt=timezone.now(),
-    ).exists()
-
-
 class IsDoctor(permissions.BasePermission):
     """Allows access strictly to verified doctor accounts."""
     message = "Access restricted to verified medical doctors. Your BM&DC registration is pending verification."
@@ -66,6 +54,13 @@ class IsOwnerOrSharedDoctor(permissions.BasePermission):
     """
     message = "You do not have active clinical authorization to access this medical record."
 
+    def has_permission(self, request, view):
+        # Consultation shares are strictly read-only (PRD QR-1): doctors may never create,
+        # edit, confirm, retry or delete a patient's records through shared access.
+        if request.user and request.user.is_authenticated and request.user.role == 'DOCTOR':
+            return request.method in permissions.SAFE_METHODS
+        return True
+
     def has_object_permission(self, request, view, obj):
         if not request.user or not request.user.is_authenticated:
             return False
@@ -84,7 +79,7 @@ class IsOwnerOrSharedDoctor(permissions.BasePermission):
 
         # 2. Doctor access via active consultation handshake
         if request.user.role == 'DOCTOR':
-            if not is_verified_doctor(request.user):
+            if request.method not in permissions.SAFE_METHODS or not is_verified_doctor(request.user):
                 return False
             doctor_profile = request.user.doctor_profile
 

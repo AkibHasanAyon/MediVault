@@ -17,6 +17,7 @@ class MonthlyHealthReportSerializer(serializers.ModelSerializer):
             'bp_readings_count',
             'danger_alerts_count',
             'adherence_percentage',
+            'is_insufficient_data',
             'ai_summary_narrative',
             'pdf_url',
             'created_at',

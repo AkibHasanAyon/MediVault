@@ -91,6 +91,22 @@ class PrescriptionCreateSerializer(serializers.ModelSerializer):
         if not meds:
             raise serializers.ValidationError({"medications": "Prescription must contain at least one medication."})
 
+        # Only a verified doctor with an ACTIVE consultation share from this patient may write
+        # into their record, and only for the profile that was shared (PRD PR8, QR-5, FAM-5).
+        from apps.common.permissions import is_verified_doctor
+        from apps.sharing.services.scope import active_share_for, ShareScope
+        request = self.context.get('request')
+        patient = attrs.get('patient')
+        share = None
+        if request and is_verified_doctor(request.user) and patient:
+            share = active_share_for(request.user.doctor_profile, patient.id)
+        if share is None:
+            raise serializers.ValidationError({"patient": "No active consultation authorization for this patient."})
+        family_member = attrs.get('family_member')
+        shared_fm = ShareScope(share).family_member_id
+        if (str(family_member.id) if family_member else None) != shared_fm:
+            raise serializers.ValidationError({"family_member": "Must match the profile the patient shared for this consultation."})
+
         # Run safety interaction check on generics
         generics = [m.get('generic_name') or m.get('brand_name') for m in meds if m.get('generic_name') or m.get('brand_name')]
         patient = attrs.get('patient')
@@ -110,7 +126,8 @@ class PrescriptionCreateSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         meds_data = validated_data.pop('medications')
-        validated_data.pop('clinical_override_notes', None)
+        # Persist the override justification for the audit trail (kept even if empty).
+        validated_data['clinical_override_notes'] = validated_data.get('clinical_override_notes', '').strip()
 
         request = self.context.get('request')
         if request and hasattr(request.user, 'doctor_profile'):

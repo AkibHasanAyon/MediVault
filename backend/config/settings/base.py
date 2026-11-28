@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 from datetime import timedelta
 import environ
+from celery.schedules import crontab
 
 # Paths: BASE_DIR is 'backend', ROOT_DIR is project root
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -144,8 +145,13 @@ MAX_UPLOAD_SIZE = 10 * 1024 * 1024  # 10 MB
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
+# Number of trusted reverse proxies in front of Django (nginx = 1). X-Forwarded-For hops beyond
+# these are client-controlled and ignored, for both audit-log IPs and DRF throttling.
+NUM_PROXIES = env.int('DJANGO_NUM_PROXIES', default=0)
+
 # REST Framework
 REST_FRAMEWORK = {
+    'NUM_PROXIES': NUM_PROXIES,
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework_simplejwt.authentication.JWTAuthentication',
     ),
@@ -210,15 +216,16 @@ CELERY_TIMEZONE = TIME_ZONE
 CELERY_BEAT_SCHEDULE = {
     'dispatch-medication-reminders-every-15-mins': {
         'task': 'apps.medications.tasks.dispatch_scheduled_medication_reminders',
-        'schedule': 900.0,  # 15 minutes
+        'schedule': crontab(minute='*/15'),
     },
+    # PRD RPT-1: generated on the 1st of every month for the preceding month (Asia/Dhaka).
     'generate-monthly-health-reports-1st-of-month': {
         'task': 'apps.reports.tasks.generate_monthly_health_reports',
-        'schedule': 86400.0,  # 24 hours
+        'schedule': crontab(day_of_month='1', hour='1', minute='0'),
     },
     'dispatch-follow-up-reminders-daily': {
         'task': 'apps.prescriptions.tasks.dispatch_scheduled_follow_up_reminders',
-        'schedule': 86400.0,  # 24 hours
+        'schedule': crontab(hour='9', minute='0'),
     },
 }
 
