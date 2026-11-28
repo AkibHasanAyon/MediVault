@@ -1,6 +1,7 @@
 import React from 'react';
 import { Users, PhoneCall, Play, CheckCircle, SkipForward, Clock } from 'lucide-react';
 import { QueueEntry, DoctorLiveQueue } from '../../api/queue';
+import { queueStateLabel } from '../../utils/queueLabels';
 
 interface DoctorQueueSidebarProps {
   queueData: DoctorLiveQueue | null;
@@ -26,7 +27,7 @@ export const DoctorQueueSidebar: React.FC<DoctorQueueSidebarProps> = ({
   const nextWaiting = queueData?.next_waiting || [];
 
   return (
-    <div className="w-80 bg-white border-r border-slate-200 flex flex-col h-[calc(100vh-4rem)]">
+    <div className="w-full lg:w-80 lg:shrink-0 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col max-h-[45vh] lg:max-h-none lg:h-[calc(100vh-4rem)]">
       {/* Top Header */}
       <div className="p-4 border-b border-slate-200">
         <div className="flex items-center justify-between mb-3">
@@ -55,7 +56,7 @@ export const DoctorQueueSidebar: React.FC<DoctorQueueSidebarProps> = ({
         {currentInChamber && (
           <div className="bg-teal-50/70 border-2 border-teal-500 rounded-xl p-3 shadow-sm">
             <div className="flex items-center justify-between text-xs font-bold text-teal-900 mb-1">
-              <span>IN CONSULTATION</span>
+              <span>In consultation</span>
               <span className="text-teal-700 font-mono text-sm">{currentInChamber.token_display}</span>
             </div>
             <p className="text-sm font-semibold text-slate-900">{currentInChamber.patient_name}</p>
@@ -77,7 +78,7 @@ export const DoctorQueueSidebar: React.FC<DoctorQueueSidebarProps> = ({
         {calledPatient && !currentInChamber && (
           <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 animate-pulse">
             <div className="flex items-center justify-between text-xs font-bold text-amber-900 mb-1">
-              <span>CALLED TO CHAMBER</span>
+              <span>Called to chamber</span>
               <span className="text-amber-800 font-mono text-sm">{calledPatient.token_display}</span>
             </div>
             <p className="text-sm font-semibold text-slate-900">{calledPatient.patient_name}</p>
@@ -91,6 +92,8 @@ export const DoctorQueueSidebar: React.FC<DoctorQueueSidebarProps> = ({
               </button>
               <button
                 onClick={() => onSkipPatient(calledPatient.id)}
+                aria-label="Skip this patient"
+                title="Skip this patient"
                 className="px-2.5 py-1.5 border border-amber-300 text-amber-700 text-[11px] font-semibold rounded-lg hover:bg-amber-100"
               >
                 <SkipForward className="w-3.5 h-3.5" />
@@ -126,12 +129,12 @@ export const DoctorQueueSidebar: React.FC<DoctorQueueSidebarProps> = ({
                       <p className="font-semibold text-slate-800 leading-tight">{entry.patient_name}</p>
                       <p className="text-[10px] text-slate-400 flex items-center space-x-1 mt-0.5">
                         <Clock className="w-2.5 h-2.5" />
-                        <span>~{entry.estimated_wait_minutes}m wait</span>
+                        <span>About {entry.estimated_wait_minutes} min</span>
                       </p>
                     </div>
                   </div>
                   <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-50 text-slate-500 font-medium">
-                    {entry.state}
+                    {queueStateLabel(entry.state)}
                   </span>
                 </div>
               ))

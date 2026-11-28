@@ -14,8 +14,9 @@ export const AssistantDeskPage: React.FC = () => {
   const [summary, setSummary] = useState<DailyQueueSummary | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  const clinicId = user?.clinic_id || '3d59ae1c-4de1-43df-a4af-45613d8e0ff9';
-  const doctorId = '1449b8cf-f904-4867-86f7-b616ace4bda8';
+  // Clinic and its doctors come from the signed-in assistant's profile (no hard-coded ids).
+  const clinicId = user?.clinic_id;
+  const clinicDoctors = user?.clinic_doctors || [];
 
   const loadData = async () => {
     try {
@@ -53,11 +54,15 @@ export const AssistantDeskPage: React.FC = () => {
               <span>Clinic Assistant Queue Desk</span>
             </h1>
             <p className="text-xs text-slate-500 mt-1">
-              Popular Diagnostic Center • Desk 1 • Walk-in registration & chamber queue dispatch
+              {user?.clinic_name
+                ? `${user.clinic_name}${user.clinic_branch ? `, ${user.clinic_branch}` : ''}`
+                : 'No clinic assigned to this account'}
+              {user?.desk_serial ? ` • ${user.desk_serial}` : ''} • Walk-in registration & chamber queue
             </p>
           </div>
 
           <div className="flex items-center space-x-3">
+            {clinicId && (
             <Link
               to={`/display/${clinicId}`}
               target="_blank"
@@ -66,6 +71,7 @@ export const AssistantDeskPage: React.FC = () => {
               <Tv className="w-4 h-4 text-slate-500" />
               <span>Waiting Room TV Display</span>
             </Link>
+            )}
 
             <button
               onClick={() => setIsModalOpen(true)}
@@ -133,7 +139,7 @@ export const AssistantDeskPage: React.FC = () => {
       <WalkInRegistrationModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        doctorId={doctorId}
+        doctors={clinicDoctors}
         clinicId={clinicId}
         onSuccess={() => loadData()}
       />

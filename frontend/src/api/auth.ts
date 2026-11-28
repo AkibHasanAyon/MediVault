@@ -12,6 +12,23 @@ export interface UserProfile {
   assistant_profile_id?: string;
   clinic_id?: string;
   bmdc_number?: string;
+  // Doctor extras
+  is_verified_practitioner?: boolean;
+  specialty?: string;
+  clinics?: Array<{ id: string; name: string; branch: string; chamber_number: string }>;
+  // Assistant extras
+  desk_serial?: string;
+  clinic_name?: string;
+  clinic_branch?: string;
+  clinic_doctors?: ClinicDoctor[];
+}
+
+export interface ClinicDoctor {
+  doctor_profile_id: string;
+  name: string;
+  specialty: string;
+  chamber_number: string;
+  is_verified: boolean;
 }
 
 export interface AuthTokens {

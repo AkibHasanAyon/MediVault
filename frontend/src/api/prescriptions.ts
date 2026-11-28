@@ -1,45 +1,57 @@
 import { apiClient } from './client';
 
+/** One row of the prescription pad (backend PrescriptionMedicationSerializer). */
 export interface PrescribedMedicine {
   brand_name: string;
   generic_name: string;
   strength: string;
-  dosage_form: string;
-  schedule_pattern: string; // e.g. 1+0+1
-  instructions: string;
+  dosage_form: string; // Tablet | Capsule | Syrup | Injection
+  frequency: string; // e.g. 1+0+1
+  timing_relation: string; // Before Food | After Food | With Food | Any Time
   duration_days: number;
+  special_instructions: string;
 }
 
+export type InteractionSeverity = 'CONTRAINDICATED' | 'SEVERE' | 'MODERATE' | 'INFO';
+
+/** POST /prescriptions/check-interactions/ response. */
 export interface DrugInteractionResult {
-  has_contraindications: boolean;
-  requires_clinical_override: boolean;
-  highest_severity: 'CONTRAINDICATED' | 'SEVERE' | 'MODERATE' | 'NONE';
+  interactions_count: number;
+  has_contraindicated: boolean;
+  has_severe: boolean;
   interactions: Array<{
     drug_a: string;
     drug_b: string;
-    severity: 'CONTRAINDICATED' | 'SEVERE' | 'MODERATE' | 'INFO';
-    description: string;
-    recommendation: string;
+    severity: InteractionSeverity;
+    clinical_effect: string;
+    management_advice: string;
+    /** True when one drug is already on the patient's active list (not on this prescription). */
+    involves_existing_medication: boolean;
+    requires_doctor_override: boolean;
   }>;
+  /** MediVault only knows the pairs in its local rule table (PRD DR-6). */
+  coverage: 'LOCAL_RULE_TABLE_ONLY' | string;
+  /** Present when nothing matched: never a safety confirmation. */
+  status?: 'NO_KNOWN_INTERACTION';
+  message?: string;
 }
 
+/** POST /prescriptions/ body (backend PrescriptionCreateSerializer). */
 export interface CreatePrescriptionPayload {
-  patient_id: string;
-  clinic_id?: string;
+  patient: string; // PatientProfile id
+  family_member?: string | null;
+  clinic?: string | null;
   chief_complaints: string;
   clinical_findings?: string;
-  diagnoses: string[];
-  medications: PrescribedMedicine[];
-  general_advice?: string;
-  next_follow_up_days?: number;
+  diagnosis: string;
+  follow_up_date?: string | null; // YYYY-MM-DD
+  follow_up_notes?: string;
   clinical_override_notes?: string;
+  medications: PrescribedMedicine[];
 }
 
 export const prescriptionsApi = {
-  checkInteractions: async (payload: {
-    patient_id: string;
-    drugs: Array<{ brand_name: string; generic_name: string }>;
-  }): Promise<DrugInteractionResult> => {
+  checkInteractions: async (payload: { patient_id?: string; generics: string[] }): Promise<DrugInteractionResult> => {
     const { data } = await apiClient.post('/prescriptions/check-interactions/', payload);
     return data.data || data;
   },
@@ -49,8 +61,16 @@ export const prescriptionsApi = {
     return data.data || data;
   },
 
-  getPdfUrl: (prescriptionId: string) => {
-    return `/api/v1/prescriptions/${prescriptionId}/pdf/`;
+  /** Download the PDF with the user's token (a plain link would not send Authorization). */
+  downloadPdf: async (prescriptionId: string) => {
+    const res = await apiClient.get(`/prescriptions/${prescriptionId}/pdf/`, { responseType: 'blob' });
+    const url = URL.createObjectURL(res.data as Blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Prescription_${prescriptionId}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   },
 };
-

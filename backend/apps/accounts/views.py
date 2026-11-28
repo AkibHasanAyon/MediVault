@@ -225,16 +225,7 @@ class VerifyPhoneView(views.APIView):
 
         # Issue JWT pair
         refresh = RefreshToken.for_user(user)
-        user_data = UserSerializer(user).data
-        if hasattr(user, 'patient_profile'):
-            user_data['patient_profile_id'] = str(user.patient_profile.id)
-        if hasattr(user, 'doctor_profile'):
-            user_data['doctor_profile_id'] = str(user.doctor_profile.id)
-            user_data['bmdc_number'] = getattr(user.doctor_profile, 'bmdc_number', '')
-        if hasattr(user, 'assistant_profile'):
-            user_data['assistant_profile_id'] = str(user.assistant_profile.id)
-            if user.assistant_profile.clinic:
-                user_data['clinic_id'] = str(user.assistant_profile.clinic.id)
+        user_data = build_profile_payload(user)
 
         tokens_data = {
             "access": str(refresh.access_token),
@@ -397,6 +388,62 @@ class LogoutView(views.APIView):
         return Response({"success": True, "message": "Logged out successfully."}, status=status.HTTP_200_OK)
 
 
+
+def _clinic_doctor_rows(associations):
+    return [
+        {
+            "doctor_profile_id": str(a.doctor_id),
+            "name": a.doctor.user.full_name,
+            "specialty": a.doctor.primary_specialty,
+            "chamber_number": a.chamber_number,
+            "is_verified": a.doctor.is_verified_practitioner,
+        }
+        for a in associations
+    ]
+
+
+def build_profile_payload(user) -> dict:
+    """
+    The signed-in user's profile as the frontend needs it (login response and GET /auth/profile/).
+    Role extras let each portal work without hard-coded ids:
+    - doctor: BM&DC number, verification status and the clinics they sit at;
+    - assistant: their clinic and the doctors at that clinic (for issuing tokens).
+    """
+    data = UserSerializer(user).data
+    if hasattr(user, 'patient_profile'):
+        data['patient_profile_id'] = str(user.patient_profile.id)
+    if hasattr(user, 'doctor_profile'):
+        dp = user.doctor_profile
+        data['doctor_profile_id'] = str(dp.id)
+        data['bmdc_number'] = getattr(dp, 'bmdc_number', '')
+        data['is_verified_practitioner'] = dp.is_verified_practitioner
+        data['specialty'] = dp.primary_specialty
+        clinics = [
+            {
+                "id": str(a.clinic_id),
+                "name": a.clinic.name,
+                "branch": a.clinic.branch,
+                "chamber_number": a.chamber_number,
+            }
+            for a in dp.clinic_associations.select_related('clinic').filter(clinic__is_active=True)
+        ]
+        data['clinics'] = clinics
+        if clinics:
+            data['clinic_id'] = clinics[0]['id']
+    if hasattr(user, 'assistant_profile'):
+        ap = user.assistant_profile
+        data['assistant_profile_id'] = str(ap.id)
+        data['desk_serial'] = ap.desk_serial
+        if ap.clinic:
+            data['clinic_id'] = str(ap.clinic.id)
+            data['clinic_name'] = ap.clinic.name
+            data['clinic_branch'] = ap.clinic.branch
+            data['clinic_doctors'] = _clinic_doctor_rows(
+                ap.clinic.doctor_associations.select_related('doctor__user').order_by('doctor__user__full_name')
+            )
+    return data
+
+
 class UserProfileView(views.APIView):
     """Returns the authenticated user's profile details."""
     permission_classes = [permissions.IsAuthenticated]
@@ -404,15 +451,6 @@ class UserProfileView(views.APIView):
     @extend_schema(responses={200: UserSerializer})
     def get(self, request):
         user = request.user
-        data = UserSerializer(user).data
-        if hasattr(user, 'patient_profile'):
-            data['patient_profile_id'] = str(user.patient_profile.id)
-        if hasattr(user, 'doctor_profile'):
-            data['doctor_profile_id'] = str(user.doctor_profile.id)
-            data['bmdc_number'] = getattr(user.doctor_profile, 'bmdc_number', '')
-        if hasattr(user, 'assistant_profile'):
-            data['assistant_profile_id'] = str(user.assistant_profile.id)
-            if user.assistant_profile.clinic:
-                data['clinic_id'] = str(user.assistant_profile.clinic.id)
+        data = build_profile_payload(user)
         return Response({"success": True, "data": data, **data})
 

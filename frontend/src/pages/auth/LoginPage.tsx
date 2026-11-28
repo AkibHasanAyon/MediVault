@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -46,6 +46,19 @@ export const LoginPage: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
   const [isResending, setIsResending] = useState(false);
+  // Seconds until a new code may be requested (server: resend_countdown_seconds).
+  const [resendIn, setResendIn] = useState(0);
+
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const id = window.setTimeout(() => setResendIn((s) => s - 1), 1000);
+    return () => window.clearTimeout(id);
+  }, [resendIn]);
+
+  const startCooldown = (body: any) => {
+    const secs = Number(body?.data?.resend_countdown_seconds ?? body?.resend_countdown_seconds ?? 60);
+    setResendIn(Number.isFinite(secs) && secs > 0 ? secs : 60);
+  };
 
   const handleLoginRequest = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -58,12 +71,19 @@ export const LoginPage: React.FC = () => {
     }
 
     try {
-      await authApi.requestOtp(targetEmail);
+      const res = await authApi.requestOtp(targetEmail);
+      startCooldown(res);
       setSuccessNotice(`Verification code sent to ${targetEmail}. Please check your inbox.`);
       setStep('OTP');
       setOtp('');
     } catch (err: any) {
-      if (err?.response?.data?.code === 'USER_NOT_FOUND' || err?.response?.status === 404) {
+      if (err?.response?.status === 429) {
+        // A code was sent moments ago: go straight to entering it.
+        startCooldown(err.response.data);
+        setSuccessNotice(`A code was already sent to ${targetEmail}. Enter it below, or wait to request a new one.`);
+        setStep('OTP');
+        setOtp('');
+      } else if (err?.response?.data?.code === 'USER_NOT_FOUND' || err?.response?.status === 404) {
         setRegEmail(targetEmail);
         setMode('REGISTER');
         setErrorMsg('No registered account found with this email. Please fill in the details below to create your account.');
@@ -96,6 +116,7 @@ export const LoginPage: React.FC = () => {
         date_of_birth: role === 'PATIENT' && dob ? dob : undefined,
       });
       setEmail(targetEmail);
+      setResendIn(60);
       setSuccessNotice(`Account registered! A 6-digit verification code was sent to ${targetEmail}.`);
       setStep('OTP');
       setOtp('');
@@ -128,6 +149,7 @@ export const LoginPage: React.FC = () => {
       else if (targetRole === 'ASSISTANT') navigate('/assistant');
       else navigate('/patient');
     } catch (err: any) {
+      setSuccessNotice(null);
       setErrorMsg(err?.response?.data?.message || 'Invalid or expired verification code.');
     }
   };
@@ -136,9 +158,12 @@ export const LoginPage: React.FC = () => {
     setErrorMsg(null);
     setIsResending(true);
     try {
-      await authApi.requestOtp(email.trim().toLowerCase());
+      const res = await authApi.requestOtp(email.trim().toLowerCase());
+      startCooldown(res);
       setSuccessNotice(`A fresh verification code was sent to ${email.trim()}.`);
     } catch (err: any) {
+      setSuccessNotice(null);
+      if (err?.response?.status === 429) startCooldown(err.response.data);
       setErrorMsg(err?.response?.data?.message || 'Failed to resend verification code.');
     } finally {
       setIsResending(false);
@@ -462,69 +487,19 @@ export const LoginPage: React.FC = () => {
             <div className="pt-2 text-center">
               <button
                 type="button"
-                disabled={isResending}
+                disabled={isResending || resendIn > 0}
                 onClick={handleResendOtp}
-                className="text-xs font-semibold text-medivault-primary hover:underline disabled:opacity-50"
+                className="text-xs font-semibold text-medivault-primary hover:underline disabled:opacity-60 disabled:no-underline"
               >
-                {isResending ? 'Resending code...' : "Didn't receive code? Resend Code"}
+                {isResending
+                  ? 'Resending code...'
+                  : resendIn > 0
+                  ? `Resend code in ${Math.floor(resendIn / 60)}:${String(resendIn % 60).padStart(2, '0')}`
+                  : "Didn't receive code? Resend Code"}
               </button>
             </div>
           </form>
         )}
-
-        {/* Quick Demo Accounts */}
-        <div className="mt-8 pt-6 border-t border-slate-100">
-          <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider text-center mb-3">
-            Quick Sign-In Demo Emails
-          </p>
-          <div className="grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setMode('LOGIN');
-                setStep('INPUT');
-                setEmail('patient@medivault.app');
-                setErrorMsg(null);
-                setSuccessNotice(null);
-              }}
-              className="p-2.5 rounded-xl border border-slate-200 hover:border-teal-500 hover:bg-teal-50/50 transition flex flex-col items-center text-center text-xs"
-            >
-              <UserCheck className="w-4 h-4 text-teal-600 mb-1" />
-              <span className="font-semibold text-slate-800">Patient</span>
-              <span className="text-[10px] text-slate-400">patient@medivault.app</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('LOGIN');
-                setStep('INPUT');
-                setEmail('doctor@medivault.app');
-                setErrorMsg(null);
-                setSuccessNotice(null);
-              }}
-              className="p-2.5 rounded-xl border border-slate-200 hover:border-teal-500 hover:bg-teal-50/50 transition flex flex-col items-center text-center text-xs"
-            >
-              <Stethoscope className="w-4 h-4 text-teal-600 mb-1" />
-              <span className="font-semibold text-slate-800">Doctor</span>
-              <span className="text-[10px] text-slate-400">doctor@medivault.app</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('LOGIN');
-                setStep('INPUT');
-                setEmail('assistant@medivault.app');
-                setErrorMsg(null);
-                setSuccessNotice(null);
-              }}
-              className="p-2.5 rounded-xl border border-slate-200 hover:border-teal-500 hover:bg-teal-50/50 transition flex flex-col items-center text-center text-xs"
-            >
-              <Users className="w-4 h-4 text-teal-600 mb-1" />
-              <span className="font-semibold text-slate-800">Assistant</span>
-              <span className="text-[10px] text-slate-400">assistant@medivault.app</span>
-            </button>
-          </div>
-        </div>
 
       </div>
     </div>

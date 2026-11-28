@@ -25,6 +25,13 @@ import {
 } from 'lucide-react';
 import { vitalsApi, VitalsSummary, GlucoseLog, BloodPressureLog, WeightLog } from '../../api/vitals';
 import { Modal } from '../common/Modal';
+import { getApiErrorMessage } from '../../utils/apiError';
+
+const ALERT_LABEL: Record<string, string> = {
+  HYPOGLYCEMIA: 'Low blood glucose',
+  HYPERGLYCEMIA: 'Very high blood glucose',
+  HYPERTENSIVE_CRISIS: 'Blood pressure crisis range',
+};
 import {
   assessGlucose,
   assessBloodPressure,
@@ -139,6 +146,25 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
 
   const latestSys = summary?.blood_pressure?.latest?.systolic_mmHg;
   const latestDia = summary?.blood_pressure?.latest?.diastolic_mmHg;
+  const [ackBusyId, setAckBusyId] = useState<string | null>(null);
+  const [ackError, setAckError] = useState<string | null>(null);
+  const [acknowledgedIds, setAcknowledgedIds] = useState<string[]>([]);
+  const activeAlerts = (summary?.active_danger_alerts || []).filter((a) => !acknowledgedIds.includes(a.id));
+
+  const handleAcknowledge = async (alertId: string) => {
+    setAckBusyId(alertId);
+    setAckError(null);
+    try {
+      await vitalsApi.acknowledgeDangerAlert(alertId);
+      setAcknowledgedIds((ids) => [...ids, alertId]);
+      onRefresh();
+    } catch (err) {
+      setAckError(getApiErrorMessage(err, 'Could not save. Please try again.'));
+    } finally {
+      setAckBusyId(null);
+    }
+  };
+
   const latestPulse = summary?.blood_pressure?.latest?.pulse_bpm;
   const latestBpAssess =
     latestSys !== undefined && latestDia !== undefined && latestSys !== null && latestDia !== null
@@ -231,17 +257,6 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
 
       const points = Array.from(timelineMap.values()).sort((a, b) => a.rawTimestamp - b.rawTimestamp);
 
-      // If multiple readings occur on the same day, append time to date label so X-axis shows distinct ticks
-      const dayCounts: Record<string, number> = {};
-      points.forEach((p) => {
-        dayCounts[p.date] = (dayCounts[p.date] || 0) + 1;
-      });
-      points.forEach((p) => {
-        if (dayCounts[p.date] > 1 && p.time) {
-          p.date = `${p.date} ${p.time}`;
-        }
-      });
-
       setTrendData(points);
     } catch {
       setTrendData([]);
@@ -293,7 +308,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
         const res: any = await vitalsApi.logBP({
           systolic_mmHg: sys,
           diastolic_mmHg: dia,
-          pulse_bpm: pls || 72,
+          pulse_bpm: pls,
         });
 
         const isOut = res?.is_out_of_range ?? localAssess?.isOutOfRange;
@@ -371,28 +386,53 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
         </div>
       </div>
 
-      {/* Unacknowledged Emergency Danger Alert Banner */}
-      {summary?.unacknowledged_danger_alerts_count && summary.unacknowledged_danger_alerts_count > 0 ? (
-        <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-red-900 flex items-start justify-between space-x-3 animate-pulse">
-          <div className="flex items-start space-x-3">
-            <ShieldAlert className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
-            <div>
+      {/* Unacknowledged danger alerts: each shows what triggered it and when, and is acknowledged
+          explicitly (POST /danger-alerts/{id}/acknowledge/) so old instructions don't linger. */}
+      {activeAlerts.length > 0 ? (
+        <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-red-900">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start space-x-3">
+              <ShieldAlert className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
               <h4 className="text-xs font-bold uppercase tracking-wider text-red-800">
-                Critical Health Danger Alert ({summary.unacknowledged_danger_alerts_count} Active)
+                Danger alert{activeAlerts.length === 1 ? '' : 's'} to review ({summary?.unacknowledged_danger_alerts_count ?? activeAlerts.length})
               </h4>
-              <p className="text-xs text-red-700 mt-1 leading-relaxed">
-                {summary.active_danger_alerts?.[0]?.instruction_text ||
-                  'An urgent clinical danger alert has been triggered by recent vital readings. Immediate medical review required.'}
-              </p>
             </div>
+            <a
+              href="tel:999"
+              className="shrink-0 flex items-center space-x-1.5 px-3 py-1.5 bg-red-600 text-white rounded-lg text-xs font-bold hover:bg-red-700 shadow-sm"
+            >
+              <PhoneCall className="w-3.5 h-3.5" />
+              <span>Call 999</span>
+            </a>
           </div>
-          <a
-            href="tel:999"
-            className="shrink-0 flex items-center space-x-1.5 px-3 py-1.5 bg-red-600 text-white rounded-lg text-xs font-bold hover:bg-red-700 shadow-sm"
-          >
-            <PhoneCall className="w-3.5 h-3.5" />
-            <span>Call 999</span>
-          </a>
+          <p className="text-[11px] text-red-700 mt-1 ml-8">
+            If you feel severely unwell now, call 999 or go to the nearest hospital. Do not wait for the app.
+          </p>
+          <ul className="mt-3 space-y-2">
+            {activeAlerts.map((alert) => (
+              <li key={alert.id} className="p-3 rounded-lg bg-white/80 border border-red-100">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="text-xs">
+                    <p className="font-bold text-red-900">
+                      {ALERT_LABEL[alert.alert_type] || alert.alert_type} • {alert.trigger_value}
+                      {alert.family_member_name ? ` • ${alert.family_member_name}` : ''}
+                    </p>
+                    <p className="text-[11px] text-red-700">Recorded {new Date(alert.created_at).toLocaleString()}</p>
+                    <p className="text-red-800 mt-1 leading-relaxed">{alert.instruction_text}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleAcknowledge(alert.id)}
+                    disabled={ackBusyId === alert.id}
+                    className="shrink-0 px-3 py-1.5 rounded-lg border border-red-300 bg-white text-red-800 text-xs font-bold hover:bg-red-100 disabled:opacity-50"
+                  >
+                    {ackBusyId === alert.id ? 'Saving…' : 'I have seen this'}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {ackError && <p className="mt-2 text-xs text-red-800 font-semibold">{ackError}</p>}
         </div>
       ) : null}
 
@@ -457,9 +497,10 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                 <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                 <span>{latestGlucoseAssess.warningTitle}</span>
               </div>
-              <p className="mt-1 text-slate-600 text-[10px] leading-snug">
+              <p className="mt-1 text-slate-600 text-[11px] leading-snug">
                 {latestGlucoseAssess.recommendation}
               </p>
+              <p className="mt-1 text-slate-500 text-[11px]">General guidance — follow your doctor’s plan.</p>
             </div>
           )}
         </div>
@@ -534,9 +575,10 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                 <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
                 <span>{latestBpAssess.warningTitle}</span>
               </div>
-              <p className="mt-1 text-slate-600 text-[10px] leading-snug">
+              <p className="mt-1 text-slate-600 text-[11px] leading-snug">
                 {latestBpAssess.recommendation}
               </p>
+              <p className="mt-1 text-slate-500 text-[11px]">General guidance — follow your doctor’s plan.</p>
             </div>
           )}
         </div>
@@ -564,9 +606,11 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
             )}
           </div>
           <p className="text-[11px] text-slate-500 mt-2">
-            {summary?.weight?.latest?.height_cm
+            {!summary?.weight?.latest
+              ? 'No weight logged yet'
+              : summary.weight.latest.height_cm
               ? `Height: ${summary.weight.latest.height_cm} cm`
-              : 'No weight logged'}
+              : `Logged ${new Date(summary.weight.latest.recorded_at).toLocaleDateString()} • add height for BMI`}
           </p>
         </div>
       </div>
@@ -652,10 +696,12 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
             <LineChart data={trendData} margin={{ top: 10, right: activeChartTab === 'ALL' ? 25 : 15, left: 10, bottom: 5 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
               <XAxis
-                dataKey="date"
+                dataKey="id"
                 stroke="#94A3B8"
                 fontSize={11}
                 tickLine={false}
+                minTickGap={24}
+                tickFormatter={(id) => trendData.find((pt) => pt.id === id)?.date ?? ''}
                 padding={{ left: 35, right: 35 }}
               />
               <Tooltip content={<CustomTooltip />} />
@@ -690,7 +736,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                     label={{ value: 'Glucose (mmol/L)', angle: 90, position: 'insideRight', style: { fontSize: 10, fill: '#087E8B' } }}
                   />
 
-                  <Line
+                  <Line connectNulls
                     yAxisId="right"
                     type="monotone"
                     dataKey="glucose"
@@ -699,9 +745,8 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                     dot={{ r: 5, fill: '#087E8B', stroke: '#fff', strokeWidth: 2 }}
                     activeDot={{ r: 7 }}
                     name="Blood Glucose (mmol/L)"
-                    connectNulls
                   />
-                  <Line
+                  <Line connectNulls
                     yAxisId="left"
                     type="monotone"
                     dataKey="systolic"
@@ -710,9 +755,8 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                     dot={{ r: 4, fill: '#E76F51', stroke: '#fff', strokeWidth: 2 }}
                     activeDot={{ r: 6 }}
                     name="Systolic BP (mmHg)"
-                    connectNulls
                   />
-                  <Line
+                  <Line connectNulls
                     yAxisId="left"
                     type="monotone"
                     dataKey="diastolic"
@@ -722,9 +766,8 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                     dot={{ r: 4, fill: '#F4A261', stroke: '#fff', strokeWidth: 1.5 }}
                     activeDot={{ r: 6 }}
                     name="Diastolic BP (mmHg)"
-                    connectNulls
                   />
-                  <Line
+                  <Line connectNulls
                     yAxisId="left"
                     type="monotone"
                     dataKey="weight"
@@ -733,7 +776,6 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                     dot={{ r: 4, fill: '#0284C7', stroke: '#fff', strokeWidth: 2 }}
                     activeDot={{ r: 6 }}
                     name="Weight (kg)"
-                    connectNulls
                   />
                 </>
               )}
@@ -751,7 +793,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                   <ReferenceLine y={10.0} stroke="#F59E0B" strokeDasharray="3 3" label={{ value: 'Post-Meal Target (10.0)', position: 'insideTopLeft', fill: '#F59E0B', fontSize: 10 }} />
                   <ReferenceLine y={4.0} stroke="#3B82F6" strokeDasharray="3 3" label={{ value: 'Fasting Lower (4.0)', position: 'insideBottomLeft', fill: '#3B82F6', fontSize: 10 }} />
 
-                  <Line
+                  <Line connectNulls
                     type="monotone"
                     dataKey="glucose"
                     stroke="#087E8B"
@@ -759,7 +801,6 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                     dot={{ r: 6, fill: '#087E8B', stroke: '#fff', strokeWidth: 2 }}
                     activeDot={{ r: 8 }}
                     name="Blood Glucose (mmol/L)"
-                    connectNulls
                   />
                 </>
               )}
@@ -776,7 +817,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                   <ReferenceLine y={120} stroke="#10B981" strokeDasharray="3 3" label={{ value: 'Normal Systolic (120)', position: 'insideTopLeft', fill: '#10B981', fontSize: 10 }} />
                   <ReferenceLine y={80} stroke="#10B981" strokeDasharray="3 3" label={{ value: 'Normal Diastolic (80)', position: 'insideBottomLeft', fill: '#10B981', fontSize: 10 }} />
 
-                  <Line
+                  <Line connectNulls
                     type="monotone"
                     dataKey="systolic"
                     stroke="#E76F51"
@@ -784,9 +825,8 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                     dot={{ r: 5, fill: '#E76F51', stroke: '#fff', strokeWidth: 2 }}
                     activeDot={{ r: 7 }}
                     name="Systolic (mmHg)"
-                    connectNulls
                   />
-                  <Line
+                  <Line connectNulls
                     type="monotone"
                     dataKey="diastolic"
                     stroke="#F4A261"
@@ -795,9 +835,8 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                     dot={{ r: 5, fill: '#F4A261', stroke: '#fff', strokeWidth: 1.5 }}
                     activeDot={{ r: 7 }}
                     name="Diastolic (mmHg)"
-                    connectNulls
                   />
-                  <Line
+                  <Line connectNulls
                     type="monotone"
                     dataKey="pulse"
                     stroke="#EC4899"
@@ -806,7 +845,6 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                     dot={{ r: 4, fill: '#EC4899', stroke: '#fff', strokeWidth: 1 }}
                     activeDot={{ r: 6 }}
                     name="Pulse (bpm)"
-                    connectNulls
                   />
                 </>
               )}
@@ -820,7 +858,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                     domain={['dataMin - 5', 'dataMax + 5']}
                     tickFormatter={(v) => `${v} kg`}
                   />
-                  <Line
+                  <Line connectNulls
                     type="monotone"
                     dataKey="weight"
                     stroke="#0284C7"
@@ -828,7 +866,6 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                     dot={{ r: 6, fill: '#0284C7', stroke: '#fff', strokeWidth: 2 }}
                     activeDot={{ r: 8 }}
                     name="Body Weight (kg)"
-                    connectNulls
                   />
                 </>
               )}
@@ -1053,7 +1090,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
       <Modal
         isOpen={!!postSubmitAlert}
         onClose={() => setPostSubmitAlert(null)}
-        title="Clinical Safety Warning & Guidance"
+        title="Reading Outside the Usual Range"
       >
         {postSubmitAlert && (
           <div className="space-y-4">
@@ -1106,9 +1143,12 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
             <div className="bg-emerald-50/70 border border-emerald-200 p-3.5 rounded-xl text-xs space-y-1.5">
               <h5 className="font-bold text-emerald-900 flex items-center space-x-1.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span>Doctor-Aligned Recommendations</span>
+                <span>General guidance</span>
               </h5>
               <p className="text-slate-700 leading-relaxed font-normal">{postSubmitAlert.assessment.recommendation}</p>
+              <p className="text-[11px] text-slate-500">
+                Standard guidance for this range, not personal medical advice. Follow your own doctor’s instructions.
+              </p>
             </div>
 
             {/* Emergency Action if Critical */}
@@ -1135,7 +1175,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                 onClick={() => setPostSubmitAlert(null)}
                 className="w-full sm:w-auto px-5 py-2.5 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition"
               >
-                I Understand & Acknowledge
+                I understand
               </button>
             </div>
           </div>

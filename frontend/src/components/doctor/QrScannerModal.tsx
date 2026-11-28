@@ -1,7 +1,17 @@
 import React, { useState } from 'react';
 import { QrCode, Scan, CheckCircle, AlertCircle } from 'lucide-react';
 import { Modal } from '../common/Modal';
-import { sharingApi, DoctorScanResult } from '../../api/sharing';
+import { sharingApi, DoctorScanResult, ScanFailureCode } from '../../api/sharing';
+import { getApiErrorMessage } from '../../utils/apiError';
+
+/** Shown when the server gives a code but no message (PRD QR-4: each failure is distinct). */
+const SCAN_FAILURE_FALLBACK: Record<ScanFailureCode, string> = {
+  TOKEN_INVALID: 'This QR code is not a valid MediVault consultation pass.',
+  TOKEN_EXPIRED: 'This consultation pass has expired. Ask the patient to generate a new one.',
+  TOKEN_REVOKED: 'The patient has revoked this consultation pass.',
+  DOCTOR_NOT_AUTHORIZED: 'Only verified doctors can open consultation passes. Your BM&DC verification may be pending.',
+  SHARE_BOUND_TO_OTHER_DOCTOR: 'This pass is already in use by another doctor. Ask the patient for a new one.',
+};
 
 interface QrScannerModalProps {
   isOpen: boolean;
@@ -13,6 +23,12 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({ isOpen, onClose,
   const [tokenInput, setTokenInput] = useState('');
   const [isScanning, setIsScanning] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  const handleClose = () => {
+    setTokenInput('');
+    setErrorMsg('');
+    onClose();
+  };
 
   const handleScan = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -30,16 +46,21 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({ isOpen, onClose,
     try {
       const res = await sharingApi.scanQR(cleanToken);
       onScanSuccess(res);
-      onClose();
-    } catch {
-      setErrorMsg('Invalid or expired QR token. Please request a new pass from the patient.');
+      handleClose();
+    } catch (err: any) {
+      const code = err?.response?.data?.code as ScanFailureCode | undefined;
+      setErrorMsg(
+        err?.response?.data?.error ||
+          (code && SCAN_FAILURE_FALLBACK[code]) ||
+          getApiErrorMessage(err, 'Could not verify this consultation pass.'),
+      );
     } finally {
       setIsScanning(false);
     }
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Scan Consultation QR Code">
+    <Modal isOpen={isOpen} onClose={handleClose} title="Scan Consultation QR Code">
       <form onSubmit={handleScan} className="space-y-4">
         <div className="flex flex-col items-center justify-center p-6 border-2 border-dashed border-teal-200 bg-teal-50/40 rounded-2xl text-center">
           <Scan className="w-12 h-12 text-medivault-primary mb-2 animate-pulse" />
@@ -73,7 +94,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({ isOpen, onClose,
         <div className="flex justify-end space-x-2 pt-2">
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             className="px-4 py-2 border border-slate-200 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-50"
           >
             Cancel

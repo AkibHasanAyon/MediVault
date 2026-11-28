@@ -33,6 +33,7 @@ def assign(q, phone, name="Walk In", doctor=None):
 def test_token_sequence_and_format(q):
     toks = [assign(q, f"0171000000{i}").data["data"]["token_display"] for i in range(3)]
     d2 = make_doctor()
+    ClinicDoctorAssociation.objects.create(clinic=q["c"], doctor=d2.doctor_profile, session_days="Sat", session_start_time="17:00", session_end_time="21:00")
     other = assign(q, "01710000009", doctor=d2).data["data"]["token_display"]
     tomorrow = timezone.now() + timedelta(days=1)
     with mock.patch("django.utils.timezone.now", return_value=tomorrow):

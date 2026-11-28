@@ -61,6 +61,7 @@ export const AskAiDrawer: React.FC<AskAiDrawerProps> = ({ isOpen, onClose }) => 
         sender: 'AI',
         content: res.answer,
         citations: res.citations,
+        isRefusal: res.is_refusal,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
       setMessages((prev) => [...prev, aiMsg]);
@@ -130,11 +131,18 @@ export const AskAiDrawer: React.FC<AskAiDrawerProps> = ({ isOpen, onClose }) => 
               {m.sender === 'USER' ? (
                 <p className="whitespace-pre-wrap">{m.content}</p>
               ) : (
-                <MarkdownRenderer content={m.content} />
+                <>
+                  {m.id !== 'welcome' && (
+                    <span className="inline-block mb-1.5 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                      {m.isRefusal ? 'No matching record found' : 'AI-generated • not a diagnosis'}
+                    </span>
+                  )}
+                  <MarkdownRenderer content={m.content} />
+                </>
               )}
 
               {/* Citations pills if document was referenced */}
-              {m.citations && m.citations.length > 0 && (
+              {m.sender === 'AI' && m.citations && m.citations.length > 0 && (
                 <div className="mt-3 pt-2.5 border-t border-slate-100 space-y-1.5">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
                     Referenced Records:
@@ -163,7 +171,7 @@ export const AskAiDrawer: React.FC<AskAiDrawerProps> = ({ isOpen, onClose }) => 
               <div className="w-2 h-2 rounded-full bg-teal-600 animate-bounce [animation-delay:0.2s]" />
               <div className="w-2 h-2 rounded-full bg-teal-600 animate-bounce [animation-delay:0.4s]" />
             </div>
-            <span className="text-[11px] font-medium text-slate-600">Reviewing your health context & preparing friendly advice...</span>
+            <span className="text-[11px] font-medium text-slate-600">Checking your records…</span>
           </div>
         )}
 

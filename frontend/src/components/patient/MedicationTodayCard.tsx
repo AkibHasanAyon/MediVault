@@ -1,6 +1,10 @@
-import React from 'react';
-import { Pill, Check, X, Clock, AlertTriangle, ShieldCheck } from 'lucide-react';
+import React, { useState } from 'react';
+import { Pill, Check, Clock, AlertTriangle, ShieldCheck, AlertCircle } from 'lucide-react';
 import { TodayMedicationsResponse, medicationsApi } from '../../api/medications';
+import { getApiErrorMessage } from '../../utils/apiError';
+
+/** PRD MED-4: a skipped dose must say why. */
+const SKIP_REASONS = ['Forgot', 'Side effects', 'Ran out of medicine', 'Felt unwell / could not take it', 'Doctor advised to stop'];
 
 interface MedicationTodayCardProps {
   scheduleData: TodayMedicationsResponse | null;
@@ -8,10 +12,29 @@ interface MedicationTodayCardProps {
 }
 
 export const MedicationTodayCard: React.FC<MedicationTodayCardProps> = ({ scheduleData, onRefresh }) => {
-  const handleAction = async (reminderId: string, action: 'TAKEN' | 'SKIPPED') => {
-    await medicationsApi.logDoseStatus(reminderId, action);
-    onRefresh();
+  const [skippingId, setSkippingId] = useState<string | null>(null);
+  const [skipReason, setSkipReason] = useState('');
+  const [otherReason, setOtherReason] = useState('');
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<{ id: string; message: string } | null>(null);
+
+  const handleAction = async (reminderId: string, action: 'TAKEN' | 'SKIPPED', reason?: string) => {
+    setBusyId(reminderId);
+    setError(null);
+    try {
+      await medicationsApi.logDoseStatus(reminderId, action, reason);
+      setSkippingId(null);
+      setSkipReason('');
+      setOtherReason('');
+      onRefresh();
+    } catch (err) {
+      setError({ id: reminderId, message: getApiErrorMessage(err, 'Could not save this dose. Please try again.') });
+    } finally {
+      setBusyId(null);
+    }
   };
+
+  const finalReason = skipReason === 'Other' ? otherReason.trim() : skipReason;
 
   const allDoses: any[] = (scheduleData?.doses && scheduleData.doses.length > 0)
     ? scheduleData.doses
@@ -43,7 +66,7 @@ export const MedicationTodayCard: React.FC<MedicationTodayCardProps> = ({ schedu
       <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 mb-4 flex items-start space-x-2.5 text-xs text-amber-800">
         <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
         <p>
-          <strong>Clinical Safety Guideline:</strong> If you miss a scheduled dose, take it as soon as remembered unless it is almost time for your next dose. <em>Never take a double dose to make up for a missed pill.</em>
+          <strong>Missed a dose?</strong> Do not take extra to make up for it. Ask your doctor or pharmacist what to do for this medicine.
         </p>
       </div>
 
@@ -62,7 +85,7 @@ export const MedicationTodayCard: React.FC<MedicationTodayCardProps> = ({ schedu
             return (
               <div
                 key={doseId}
-                className={`p-3.5 rounded-xl border transition flex items-center justify-between ${
+                className={`p-3.5 rounded-xl border transition ${
                   dose.status === 'TAKEN'
                     ? 'bg-emerald-50/50 border-emerald-200'
                     : dose.status === 'SKIPPED'
@@ -70,6 +93,7 @@ export const MedicationTodayCard: React.FC<MedicationTodayCardProps> = ({ schedu
                     : 'bg-white border-slate-200 hover:border-slate-300'
                 }`}
               >
+                <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center space-x-3">
                   <div
                     className={`w-10 h-10 rounded-lg flex items-center justify-center font-bold text-xs ${
@@ -98,14 +122,20 @@ export const MedicationTodayCard: React.FC<MedicationTodayCardProps> = ({ schedu
                   {dose.status === 'PENDING' ? (
                     <>
                       <button
-                        onClick={() => handleAction(doseId, 'SKIPPED')}
-                        className="px-2.5 py-1.5 text-xs text-slate-500 hover:text-rose-600 rounded-lg hover:bg-rose-50 border border-slate-200"
+                        onClick={() => {
+                          setSkippingId(skippingId === doseId ? null : doseId);
+                          setSkipReason('');
+                          setOtherReason('');
+                        }}
+                        disabled={busyId === doseId}
+                        className="px-2.5 py-1.5 text-xs text-slate-600 hover:text-rose-600 rounded-lg hover:bg-rose-50 border border-slate-200 disabled:opacity-50"
                       >
                         Skip
                       </button>
                       <button
                         onClick={() => handleAction(doseId, 'TAKEN')}
-                        className="flex items-center space-x-1 px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700 shadow-sm"
+                        disabled={busyId === doseId}
+                        className="flex items-center space-x-1 px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700 shadow-sm disabled:opacity-50"
                       >
                         <Check className="w-3.5 h-3.5" />
                         <span>Taken</span>
@@ -117,10 +147,66 @@ export const MedicationTodayCard: React.FC<MedicationTodayCardProps> = ({ schedu
                         dose.status === 'TAKEN' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
                       }`}
                     >
-                      {dose.status}
+                      {dose.status === 'TAKEN' ? 'Taken' : dose.status === 'SKIPPED' ? 'Skipped' : dose.status}
                     </span>
                   )}
                 </div>
+                </div>
+
+                {skippingId === doseId && (
+                  <div className="mt-3 pt-3 border-t border-slate-200 space-y-2">
+                    <p className="text-xs font-semibold text-slate-700">Why are you skipping this dose?</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {[...SKIP_REASONS, 'Other'].map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          onClick={() => setSkipReason(r)}
+                          className={`px-2.5 py-1 rounded-full border text-xs ${
+                            skipReason === r
+                              ? 'bg-medivault-primary text-white border-medivault-primary'
+                              : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                          }`}
+                        >
+                          {r}
+                        </button>
+                      ))}
+                    </div>
+                    {skipReason === 'Other' && (
+                      <input
+                        type="text"
+                        maxLength={255}
+                        value={otherReason}
+                        onChange={(e) => setOtherReason(e.target.value)}
+                        placeholder="Tell us why"
+                        className="w-full p-2 text-xs border border-slate-300 rounded-lg"
+                      />
+                    )}
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={!finalReason || busyId === doseId}
+                        onClick={() => handleAction(doseId, 'SKIPPED', finalReason)}
+                        className="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 disabled:opacity-50"
+                      >
+                        {busyId === doseId ? 'Saving…' : 'Skip this dose'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSkippingId(null)}
+                        className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {error?.id === doseId && (
+                  <p className="mt-2 text-xs text-rose-700 flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5" /> {error?.message}
+                  </p>
+                )}
               </div>
             );
           })

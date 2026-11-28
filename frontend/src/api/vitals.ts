@@ -38,13 +38,24 @@ export interface WeightLog {
   recorded_at: string;
 }
 
+export interface DangerAlert {
+  id: string;
+  alert_type: 'HYPOGLYCEMIA' | 'HYPERGLYCEMIA' | 'HYPERTENSIVE_CRISIS';
+  threshold_rule: string;
+  trigger_value: string;
+  instruction_text: string;
+  family_member_name?: string | null;
+  is_acknowledged: boolean;
+  created_at: string;
+}
+
 export interface VitalsSummary {
   latest_glucose?: GlucoseLog | null;
   seven_day_avg_glucose?: number | null;
   latest_bp?: BloodPressureLog | null;
   latest_weight?: WeightLog | null;
   unacknowledged_danger_alerts_count?: number;
-  active_danger_alerts?: any[];
+  active_danger_alerts?: DangerAlert[];
   glucose: {
     latest: GlucoseLog | null;
     avg_7_days?: number | null;
@@ -127,9 +138,19 @@ export const vitalsApi = {
     return data.results || data;
   },
 
-  logBP: async (log: { systolic_mmHg: number; diastolic_mmHg: number; pulse_bpm: number; notes?: string }) => {
-    const { data } = await apiClient.post('/health-logs/blood-pressure/', log);
+  /** pulse_bpm is optional: never send a value the patient did not enter. */
+  logBP: async (log: { systolic_mmHg: number; diastolic_mmHg: number; pulse_bpm?: number; notes?: string }) => {
+    const payload: Record<string, unknown> = { systolic_mmHg: log.systolic_mmHg, diastolic_mmHg: log.diastolic_mmHg };
+    if (log.pulse_bpm != null && Number.isFinite(log.pulse_bpm)) payload.pulse_bpm = log.pulse_bpm;
+    if (log.notes) payload.notes = log.notes;
+    const { data } = await apiClient.post('/health-logs/blood-pressure/', payload);
     return data;
+  },
+
+  /** Record that the patient has seen this danger alert (POST /danger-alerts/{id}/acknowledge/). */
+  acknowledgeDangerAlert: async (alertId: string): Promise<DangerAlert> => {
+    const { data } = await apiClient.post(`/health-logs/danger-alerts/${alertId}/acknowledge/`);
+    return data.data || data;
   },
 
   logWeight: async (log: { weight_kg: number; height_cm?: number }) => {

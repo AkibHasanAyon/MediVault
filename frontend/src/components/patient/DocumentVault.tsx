@@ -32,11 +32,20 @@ import {
 } from 'lucide-react';
 import { MedicalDocument, DocumentEntity, documentsApi } from '../../api/documents';
 import { Modal } from '../common/Modal';
+import { getApiErrorMessage } from '../../utils/apiError';
 
 interface DocumentVaultProps {
   documents: MedicalDocument[];
   onRefresh: () => void;
 }
+
+/** PRD: AI extractions below 80% confidence are routed to the patient for a closer check. */
+const LOW_CONFIDENCE = 0.8;
+const lowConfidence = (ent: any, doc: any) => {
+  if (doc?.user_confirmed || doc?.is_patient_confirmed) return false;
+  const score = ent?.confidence_score == null ? null : Number(ent.confidence_score);
+  return score !== null && Number.isFinite(score) && score < LOW_CONFIDENCE;
+};
 
 export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefresh }) => {
   const [isUploadOpen, setIsUploadOpen] = useState(false);
@@ -167,11 +176,17 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
       setTimeout(() => setUploadNotice(null), 9000);
       onRefresh();
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Upload failed. Please check file format and try again.');
+      showError(getApiErrorMessage(err, 'Upload failed. Please check the file format and try again.'));
     } finally {
       setIsUploading(false);
       setUploadProgressMsg('');
     }
+  };
+
+  const [errorNotice, setErrorNotice] = useState<string | null>(null);
+  const showError = (message: string) => {
+    setErrorNotice(message);
+    window.setTimeout(() => setErrorNotice((cur) => (cur === message ? null : cur)), 10000);
   };
 
   const handleRetry = async (docId: string) => {
@@ -180,7 +195,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
       await documentsApi.retryDocument(docId);
       onRefresh();
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Failed to restart processing. Please try again.');
+      showError(getApiErrorMessage(err, 'Could not restart processing. Please try again.'));
     } finally {
       setIsRetryingId(null);
     }
@@ -195,7 +210,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
       setTimeout(() => setUploadNotice(null), 6000);
       onRefresh();
     } catch (err: any) {
-      alert('Confirmation failed. Please try again.');
+      showError(getApiErrorMessage(err, 'Confirmation failed. Please try again.'));
     }
   };
 
@@ -229,7 +244,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
       setTimeout(() => setUploadNotice(null), 6000);
       onRefresh();
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Failed to save changes. Please try again.');
+      showError(getApiErrorMessage(err, 'Could not save your changes. Please try again.'));
     } finally {
       setIsSavingReview(false);
     }
@@ -365,6 +380,19 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
           <span>Upload Documents / Photos</span>
         </button>
       </div>
+
+      {/* Error toast: fixed so it stays visible above open modals */}
+      {errorNotice && (
+        <div
+          role="alert"
+          className="fixed bottom-4 right-4 left-4 sm:left-auto sm:max-w-sm z-[60] p-3.5 bg-rose-50 border border-rose-300 rounded-xl shadow-lg flex items-start justify-between gap-2 text-xs text-rose-900 whitespace-pre-line"
+        >
+          <span className="font-semibold">{errorNotice}</span>
+          <button type="button" onClick={() => setErrorNotice(null)} aria-label="Dismiss" className="p-1 text-rose-600 hover:text-rose-800">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Upload Toast Banner */}
       {uploadNotice && (
@@ -568,7 +596,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                       {isConfirmed && (
                         <span className="flex items-center space-x-0.5 text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full font-bold">
                           <CheckCircle2 className="w-3 h-3" />
-                          <span>Verified</span>
+                          <span>User-confirmed</span>
                         </span>
                       )}
 
@@ -880,7 +908,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                       Step 3: Verify Extracted Clinical Findings
                     </h5>
                     <p className="text-[11px] text-slate-600 mt-0.5">
-                      Review the laboratory measurements, reference ranges, and medications below. Click <strong>Confirm as Accurate</strong> to verify or <strong>Edit Information</strong> to refine.
+                      Review the laboratory measurements, reference ranges, and medications below. Check each item against your original document. Items marked “low confidence” need extra care. Click <strong>Confirm these details</strong> when they match, or <strong>Edit Information</strong> to correct them.
                     </p>
                   </div>
                 </div>
@@ -890,7 +918,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                   className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold shrink-0 transition shadow-sm flex items-center space-x-1.5"
                 >
                   <Check className="w-4 h-4" />
-                  <span>Confirm as Accurate</span>
+                  <span>Confirm these details</span>
                 </button>
               </div>
             )}
@@ -904,12 +932,14 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                   </span>
                   <span className="text-[11px] text-teal-700 bg-teal-50 px-2 py-0.5 rounded-full font-semibold border border-teal-200 flex items-center space-x-1">
                     <Bot className="w-3 h-3" />
-                    <span>AI Extracted</span>
+                    <span>
+                      {selectedDoc.is_patient_confirmed || selectedDoc.user_confirmed ? 'AI-extracted' : 'AI-extracted • unverified'}
+                    </span>
                   </span>
                   {(selectedDoc.is_patient_confirmed || selectedDoc.user_confirmed) && (
                     <span className="text-[11px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full font-bold border border-emerald-200 flex items-center space-x-1">
                       <CheckCircle2 className="w-3 h-3" />
-                      <span>Verified by Patient</span>
+                      <span>User-confirmed</span>
                     </span>
                   )}
                   {isLoadingDetail && (
@@ -1177,6 +1207,11 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-semibold uppercase">
                                       {type}
                                     </span>
+                                    {lowConfidence(ent, selectedDoc) && (
+                                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold border border-amber-200">
+                                        Low confidence — check
+                                      </span>
+                                    )}
                                   </div>
                                   {ent.raw_snippet && (
                                     <p className="text-[11px] text-slate-400 mt-0.5 italic">{ent.raw_snippet}</p>
@@ -1231,6 +1266,11 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-semibold uppercase">
                                   {type}
                                 </span>
+                                {lowConfidence(ent, selectedDoc) && (
+                                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold border border-amber-200">
+                                        Low confidence — check
+                                      </span>
+                                    )}
                               </div>
                               {ent.raw_snippet && (
                                 <p className="text-[11px] text-slate-400 mt-0.5 italic">{ent.raw_snippet}</p>
@@ -1496,7 +1536,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                         className="flex items-center space-x-1.5 px-5 py-2.5 bg-emerald-600 text-white rounded-xl text-xs font-bold hover:bg-emerald-700 transition shadow-sm"
                       >
                         <CheckCircle2 className="w-4 h-4" />
-                        <span>Confirm Accuracy</span>
+                        <span>Confirm these details</span>
                       </button>
                     )}
                   </>

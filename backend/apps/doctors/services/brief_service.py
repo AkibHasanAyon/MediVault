@@ -121,8 +121,9 @@ class DoctorBriefService:
             except Exception as e:
                 logger.error("Failed to generate doctor brief AI synthesis: %s", str(e))
 
+        synthesis_source = "AI" if ai_bullets else "TEMPLATE"
         if not ai_bullets:
-            # Deterministic fallback bullets
+            # Deterministic fallback bullets (not AI-generated; labelled as such for the doctor)
             ai_bullets = [
                 f"• 90-Day Glucose Control: {avg_glucose_val or 'No recent readings'} mmol/L; BP: {bp_reading} ({bp_stage}).",
                 f"• Active Medications: {len(meds_summary)} drug(s) on file with {danger_count} danger incident(s) in last 90 days.",
@@ -136,12 +137,14 @@ class DoctorBriefService:
             "blood_group": patient.blood_group,
             "known_allergies": patient.known_allergies,
             "glucose_90_day_avg_mmol": avg_glucose_val,
+            "glucose_readings_90d": glucose_logs.count(),
             "latest_bp": bp_reading,
             "bp_stage": bp_stage,
             "danger_alerts_count_90d": danger_count,
             "active_medications": meds_summary,
             "recent_documents": docs_summary,
             "ai_three_bullet_summary": ai_bullets,
+            "synthesis_source": synthesis_source,
             "generated_at": timezone.now().isoformat(),
             "is_cached": False,
         }

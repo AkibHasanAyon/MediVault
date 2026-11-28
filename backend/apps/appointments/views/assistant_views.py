@@ -104,6 +104,12 @@ class AssignQueueTokenView(APIView):
         clinic = Clinic.objects.filter(id=clinic_id).first()
         if clinic is None:
             return Response({"error": "Clinic not found."}, status=status.HTTP_404_NOT_FOUND)
+        # A token is a slot in one doctor's chamber at this clinic; refuse doctors who don't sit here.
+        if not doctor.clinic_associations.filter(clinic_id=clinic.id).exists():
+            return Response(
+                {"error": f"{doctor.user.full_name} does not hold a chamber at {clinic.name}."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         # 3. Resolve or create Patient
         patient_user = User.objects.filter(phone_number=patient_phone).first()

@@ -8,6 +8,16 @@ export interface QueueWebSocketEvent {
   data: any;
 }
 
+const MIN_RETRY_MS = 1_000;
+const MAX_RETRY_MS = 30_000;
+
+/**
+ * Live queue updates over /ws/queue/<clinic>/[doctor/<doctor>/].
+ *
+ * One socket per (clinicId, doctorId). The callback is kept in a ref, so passing an inline
+ * function does not tear the socket down on every render. Dropped connections retry with
+ * exponential backoff (1 s → 30 s); nothing reconnects after unmount or when the ids change.
+ */
 export function useQueueWebSocket(
   clinicId?: string,
   doctorId?: string,
@@ -16,74 +26,93 @@ export function useQueueWebSocket(
   const [isConnected, setIsConnected] = useState<boolean>(false);
   const [lastEvent, setLastEvent] = useState<QueueWebSocketEvent | null>(null);
   const socketRef = useRef<WebSocket | null>(null);
-  const reconnectTimeoutRef = useRef<number | null>(null);
+  const onEventRef = useRef(onEvent);
 
-  const connect = useCallback(() => {
-    if (!clinicId) return;
+  useEffect(() => {
+    onEventRef.current = onEvent;
+  }, [onEvent]);
 
-    // Build URL with JWT token if available
-    const token = localStorage.getItem('access_token');
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const host = window.location.host;
-
-    let wsUrl = `${protocol}//${host}/ws/queue/${clinicId}/`;
-    if (doctorId) {
-      wsUrl = `${protocol}//${host}/ws/queue/${clinicId}/doctor/${doctorId}/`;
-    }
-    if (token) {
-      wsUrl += `?token=${encodeURIComponent(token)}`;
+  useEffect(() => {
+    if (!clinicId) {
+      setIsConnected(false);
+      return;
     }
 
-    try {
-      const socket = new WebSocket(wsUrl);
+    let disposed = false;
+    let retryMs = MIN_RETRY_MS;
+    let retryTimer: number | null = null;
+
+    const connect = () => {
+      if (disposed) return;
+      const token = localStorage.getItem('access_token');
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      let url = `${protocol}//${window.location.host}/ws/queue/${encodeURIComponent(clinicId)}/`;
+      if (doctorId) url += `doctor/${encodeURIComponent(doctorId)}/`;
+      if (token) url += `?token=${encodeURIComponent(token)}`;
+
+      let socket: WebSocket;
+      try {
+        socket = new WebSocket(url);
+      } catch {
+        scheduleRetry();
+        return;
+      }
       socketRef.current = socket;
 
       socket.onopen = () => {
+        if (disposed || socketRef.current !== socket) return;
+        retryMs = MIN_RETRY_MS;
         setIsConnected(true);
       };
 
-      socket.onmessage = (event) => {
+      socket.onmessage = (message) => {
         try {
-          const payload = JSON.parse(event.data);
+          const payload = JSON.parse(message.data);
           if (payload.event) {
             setLastEvent(payload);
-            if (onEvent) {
-              onEvent(payload);
-            }
+            onEventRef.current?.(payload);
           }
         } catch {
-          // Non-JSON message or ping response
+          // Non-JSON frame (e.g. ping) — ignore.
         }
       };
 
       socket.onclose = () => {
+        if (socketRef.current !== socket) return; // an older socket closing late
+        socketRef.current = null;
         setIsConnected(false);
-        // Exponential reconnect attempt
-        reconnectTimeoutRef.current = window.setTimeout(() => {
-          connect();
-        }, 3000);
+        scheduleRetry();
       };
 
       socket.onerror = () => {
         socket.close();
       };
-    } catch {
-      setIsConnected(false);
-    }
-  }, [clinicId, doctorId, onEvent]);
+    };
 
-  useEffect(() => {
+    const scheduleRetry = () => {
+      if (disposed || retryTimer !== null) return;
+      const delay = retryMs;
+      retryMs = Math.min(retryMs * 2, MAX_RETRY_MS);
+      retryTimer = window.setTimeout(() => {
+        retryTimer = null;
+        connect();
+      }, delay);
+    };
+
     connect();
 
     return () => {
-      if (reconnectTimeoutRef.current) {
-        clearTimeout(reconnectTimeoutRef.current);
+      disposed = true;
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
+      const socket = socketRef.current;
+      socketRef.current = null;
+      if (socket) {
+        socket.onclose = null;
+        socket.close();
       }
-      if (socketRef.current) {
-        socketRef.current.close();
-      }
+      setIsConnected(false);
     };
-  }, [connect]);
+  }, [clinicId, doctorId]);
 
   const sendAction = useCallback((action: string, payload: Record<string, any> = {}) => {
     if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
@@ -93,4 +122,3 @@ export function useQueueWebSocket(
 
   return { isConnected, lastEvent, sendAction };
 }
-

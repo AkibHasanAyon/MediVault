@@ -8,16 +8,21 @@ interface AuthContextType {
   isLoading: boolean;
   loginWithOtp: (identifier: string, otp: string) => Promise<void>;
   register: (payload: RegisterPayload) => Promise<void>;
-  devLoginAs: (role: 'PATIENT' | 'DOCTOR' | 'ASSISTANT') => Promise<void>;
   logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  // A cached profile only counts when there is also a token; the profile is re-fetched on load.
   const [user, setUser] = useState<UserProfile | null>(() => {
     const saved = localStorage.getItem('user');
-    return saved ? JSON.parse(saved) : null;
+    if (!saved || !localStorage.getItem('access_token')) return null;
+    try {
+      return JSON.parse(saved);
+    } catch {
+      return null;
+    }
   });
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
@@ -35,6 +40,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           localStorage.removeItem('user');
           setUser(null);
         }
+      } else {
+        localStorage.removeItem('user');
+        setUser(null);
       }
       setIsLoading(false);
     };
@@ -70,35 +78,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const devLoginAs = async (targetRole: 'PATIENT' | 'DOCTOR' | 'ASSISTANT') => {
-    setIsLoading(true);
-    try {
-      const emailMap = {
-        PATIENT: 'patient@medivault.app',
-        DOCTOR: 'doctor@medivault.app',
-        ASSISTANT: 'assistant@medivault.app',
-      };
-      const email = emailMap[targetRole];
-
-      await authApi.requestOtp(email);
-      await loginWithOtp(email, '123456');
-    } catch {
-      // Fallback simulated profile if offline dev without db otp
-      const simulated: UserProfile = {
-        id: 'dev-user-id',
-        phone_number: targetRole === 'DOCTOR' ? '+8801711000002' : targetRole === 'ASSISTANT' ? '+8801711000003' : '+8801711000011',
-        full_name: targetRole === 'DOCTOR' ? 'Prof. Dr. M. A. Hasan' : targetRole === 'ASSISTANT' ? 'Fatima Akter' : 'Abdul Karim',
-        email: `${targetRole.toLowerCase()}@medivault.app`,
-        role: targetRole,
-        is_phone_verified: true,
-      };
-      localStorage.setItem('user', JSON.stringify(simulated));
-      setUser(simulated);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   const logout = async () => {
     setIsLoading(true);
     try {
@@ -118,7 +97,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isLoading,
         loginWithOtp,
         register,
-        devLoginAs,
         logout,
       }}
     >

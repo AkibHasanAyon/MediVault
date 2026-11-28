@@ -11,10 +11,10 @@
 
 | Metric | Status |
 |---|---|
-| **Overall Project Completion** | **100%** (`9 / 9 Phases Complete` · `64 / 64 Tasks Done`) |
-| **Current Active Phase** | **All 9 Phases Complete & Fully Audited** |
+| **Overall Project Completion** | Phases 1–9 complete (`64 / 64`) · **Phase 10 open: `21 / 77` gap-closure tasks done** |
+| **Current Active Phase** | **Phase 10 — Design Gap Closure (web app first; mobile app later)** |
 | **Messaging Channel Mode** | `MESSAGING_BACKEND=email` (Zero-cost SMTP dev mode) |
-| **Next Actionable Task** | `None — Ready for Production Deployment` |
+| **Next Actionable Task** | `T10.22` — per-role web app shell & navigation (see Phase 10.C) |
 
 ### 🗺️ 9-Phase Roadmap Alignment
 
@@ -31,6 +31,7 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
 | **7** | [Section 8](#phase-7-real-time-chamber-queue-websockets-weeks-89) | Django Channels WebSocket, Live Queue Consumer, Assistant & Doctor Desk, Multi-Channel Serial Alerts | Weeks 8–9 | 6 | `COMPLETED` ✅ |
 | **8** | [Section 9](#phase-8-reactjs-prototype-frontend-weeks-912) | React 18 + Vite + Tailwind, 3 Role Portals (Patient, Doctor, Assistant), WebSockets | Weeks 9–12 | 6 | `COMPLETED` ✅ |
 | **9** | [Section 10 & 11](#phase-9-testing-security-hardening--quality-gates-weeks-1314) | Pytest Suite (84% Coverage), Celery/Channels Tests, Security Audit, Quality Gates | Weeks 13–14 | 7 | `COMPLETED` ✅ |
+| **10** | [Phase 10](#phase-10-design-gap-closure--web-app-opened-2026-11-29) | Design-vs-implementation gaps: broken contracts, safety cleanups, missing screens & APIs, web layout | Open | 77 | `IN PROGRESS` (21/77) |
 
 ---
 
@@ -592,6 +593,155 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
 
 ---
 
+## Phase 10: Design Gap Closure — Web App (opened 2026-11-29)
+
+**Why this phase exists:** On 2026-11-29 the frontend was compared screen by screen against `Designs/` (10 SVG files, 200 screens, 144 audited requirements) and click-tested in a browser for every role. The result: 42 requirements done, 53 partial, 23 with a working backend but no screen, 26 missing in both frontend and backend. Several core flows were broken because the frontend and backend disagreed on field names. Phases 1–9 above remain valid; this phase tracks what is still open.
+
+**Scope note:** MediVault is being built as a **web app first**; the native mobile app comes after. `Designs/` is drawn as 393 px mobile frames — use it for features, content, states, labels and flows. Mobile-only chrome (bottom tab bar, camera capture UX, bottom sheets, touch-target sizing) is tracked separately in 10.I.
+
+**Tags:** `FE` frontend only · `BE` backend only · `FE+BE` both · design ids such as `P33` (patient), `D05` (doctor) or `A03` (assistant) refer to frames in `Designs/`.
+
+### 10.A Broken frontend↔backend contracts (Step 1) — `COMPLETED` ✅
+
+- [x] **T10.1 Prescription save** `FE` — the canvas now sends `patient`, `diagnosis`, `frequency`, `timing_relation`, `special_instructions`, `follow_up_date`/`follow_up_notes`. Field errors are shown. The PDF downloads with the user's token. The footer no longer claims reminders start automatically.
+- [x] **T10.2 Drug-interaction check** `FE` — sends `generics`, reads `has_contraindicated`/`has_severe`/`clinical_effect`/`management_advice`, and shows "no known interaction ≠ safe". It re-checks automatically on finalize, and the override note is enforced inside the form.
+- [x] **T10.3 Doctor brief** `FE+BE` — built from the real scan payload (`patient`, `ten_second_brief`, `active_medications`, `permitted_documents`):
+  - shows allergies, reading counts (the mean is withheld below 3 readings), the AI/automated label, and what was not shared;
+  - shows a share countdown and locks the record once the share expires;
+  - the prescription writer is locked until a QR scan, and a wrong-patient guard compares the queue patient with the scanned patient;
+  - backend: the brief now returns `glucose_readings_90d` and `synthesis_source`.
+- [x] **T10.4 QR pass** `FE` — sends the backend's scope keys, with a basic chooser (vitals / medicines / records):
+  - revoke is by `share_id`, with a confirmation step and error handling;
+  - the countdown comes from the server's `expires_at`, with expired and revoked states;
+  - the shared / not-shared list comes from `permitted_scope`;
+  - the doctor sees a specific reason for an invalid, expired, revoked, unauthorized or already-bound pass.
+- [x] **T10.5 Token refresh** `FE` — now calls `/auth/refresh/` (was `/auth/token/refresh/`, which returned 404) and stores the rotated refresh token.
+- [x] **T10.6 Dose skip** `FE` — a reason picker sends `reason` (the backend requires one), and errors are shown. The catch-up dose advice was removed (P21b).
+- [x] **T10.7 Danger alerts & vitals** `FE` — each alert shows its trigger, value and time, and has "I have seen this" → `POST /danger-alerts/{id}/acknowledge/`. A missing pulse is no longer saved as 72.
+- [x] **T10.8 Walk-in token** `FE+BE` — doctor picker from the profile, no hard-coded doctor/clinic ids, no pre-filled demo patient, honest SMS status:
+  - backend: the profile returns `clinics`, `is_verified_practitioner` (doctor) and `clinic_name`, `clinic_doctors` (assistant);
+  - backend: assign-token refuses doctors who don't hold a chamber at the clinic.
+- [x] **T10.9 Contract tests** `BE` — `backend/tests/test_frontend_contract.py` (12 tests) pins every request/response shape above.
+
+### 10.B Safety & honesty cleanups (Step 2) — `COMPLETED` ✅
+
+- [x] **T10.10 Remove the demo role switcher** `FE` — removed the header "Switch" control, `devLoginAs` (hard-coded OTP `123456`) and the fake-profile fallback, plus the "Quick sign-in demo emails" on the login page. A cached profile with no token no longer counts as signed in.
+- [x] **T10.11 Role-scoped navigation** `FE` — the header shows only the signed-in role's portal. Wrong-role URLs land on a new `/unauthorized` page ("Access not available", P04g) instead of a silent redirect.
+- [x] **T10.12 WebSocket reconnect storm** `FE` — `useQueueWebSocket` keeps `onEvent` in a ref, opens one socket per clinic/doctor, retries with backoff (1 s → 30 s) and never reconnects after unmount. Measured: about 150 connects in 2.5 s before, 1 after (2 in dev because of StrictMode). The TV dot shows the real state, and the TV falls back to a 30 s refresh.
+- [x] **T10.13 Hard-coded values** `FE` — removed the TV default clinic `popular-dhanmondi-id`, the "Popular Diagnostic Center" / "Dhanmondi Branch" fallbacks and the bare `/display` route. A clinic that can't be loaded shows "Display unavailable". A sweep found no literal UUIDs or demo names/phones left in `src/`.
+- [x] **T10.14 Clinical wording** `FE` — "Doctor-Aligned Recommendations" became "General guidance — not personal medical advice; follow your doctor's instructions". The vitals-card guidance carries the same note, and the modal title is now "Reading Outside the Usual Range". *The guidance texts still need clinician review — see T10.95.*
+- [x] **T10.15 Vitals display** `FE` — the weight card no longer says "No weight logged" next to a weight. The x-axis uses one key per reading with date-only labels (time is in the tooltip). *`connectNulls` was kept on purpose: the chart puts all metrics on one category axis, so removing it breaks every line into dots. Real gap display needs a time-scaled axis — moved to T10.33.*
+- [x] **T10.16 Ask AI labels** `FE+BE` — fixed another contract mismatch: the backend returns `cited_documents`, not `citations`, so citation pills had never appeared. Each answer is now labelled "AI-generated • not a diagnosis" or "No matching record found". Removed the call to the non-existent `/ai/conversations/current/` (`aiApi` now has `listConversations` / `getMessages`). Contract test added.
+- [x] **T10.17 Provenance labels** `FE` — "Verified" became "User-confirmed", and the review modal says "AI-extracted • unverified". Items under 80 % `confidence_score` are flagged "Low confidence — check".
+- [x] **T10.18 Login polish** `FE` — a resend countdown comes from `resend_countdown_seconds`. Within the cooldown window the user goes straight to code entry. The stale green notice is cleared when an error appears.
+- [x] **T10.19 Human-readable states** `FE` — shared `utils/queueLabels.ts` (EN + BN) is used by the queue board, the doctor sidebar and the TV.
+- [x] **T10.20 No silent failures** `FE` — no `alert()` remains:
+  - the queue board, the doctor page and the document vault show inline or toast errors;
+  - the patient dashboard shows "Some information could not be loaded … Try again" and keeps the last data.
+- [x] **T10.21 Doctor page on small screens** `FE` — the queue sidebar stacks above the content below `lg`. Measured: the brief card is now the full 393 px on a phone, instead of a sliver.
+- [ ] **T10.95 Clinician review of guidance text** `FE+BE` — have a clinician approve or rewrite the rule-based advice in `frontend/src/utils/clinicalVitals.ts` and the backend `DangerAlert.instruction_text`. The design (P31) treats thresholds and guidance as "proposed — requires clinical approval".
+
+### 10.C Web layout, navigation & design system — `NOT STARTED`
+
+- [ ] **T10.22 Per-role app shell** `FE` — responsive web navigation (sidebar on desktop, collapsible on small screens) with nested routes:
+  - patient: `home`, `records`, `medications`, `ask`, `more`;
+  - doctor: `dashboard`, `patients`, `queue`, `prescriptions`, `settings`;
+  - assistant: `today`, `appointments`, `queue`, `patients`, `settings`.
+- [ ] **T10.23 Split `PatientDashboard`** `FE` — one page per route instead of one long scroll.
+- [ ] **T10.24 Shared state components** `FE` — `EmptyState`, `ErrorRetry`, `OfflineBanner`, `Toast`, `ConfirmDialog`, provenance `Badge` (07 Components and States).
+- [ ] **T10.25 Design tokens** `FE` — add the missing 01 Design System colors to `tailwind.config.js`:
+  - add `primaryDark`, `text` #172B3A, `success`, `info`, `disabled`, `disabledText`;
+  - change danger to #C53D43, warning to #B7791F and the background to #F6F9FB;
+  - set the type scale with an 11 px minimum;
+  - replace about 570 raw `slate-*`/`rose-*` classes;
+  - update `docs/Design.md` §1/§3, which disagrees with the SVGs.
+- [ ] **T10.26 Real bilingual UI** `FE` — move all copy into `t()` keys (today only `Header` uses them). Set `<html lang>`. Respect the profile's `preferred_language`.
+
+### 10.D Patient screens — backend already exists — `NOT STARTED`
+
+- [ ] **T10.27 Medications page** `FE` (P20–P21d) — `/medications/`, `/medications/adherence-stats/`, `/medications/{id}/confirm-review/`:
+  - active list, details (prescriber, source, provenance), history, adherence with denominators, reminder settings;
+  - a review flow for new medicines: PENDING_REVIEW medicines, including every new prescription, are currently invisible to the patient, so their reminders never start.
+- [ ] **T10.28 Refill alerts** `FE` (F019, G06) — show `refill_remaining_doses` / `refill_alert`.
+- [ ] **T10.29 Appointments + pre-visit intake** `FE` (P22, P24, P25) — `/appointments/` and `/appointments/{id}/pre-summary/` (3-question intake, visit brief).
+- [ ] **T10.30 Monthly reports** `FE` (P29) — library, preview, generate, download (`/reports/`, `/reports/generate/`, `/reports/{id}/download/`).
+- [ ] **T10.31 Alert history & thresholds** `FE` (P31b–c) — `/health-logs/danger-alerts/`.
+- [ ] **T10.32 Logging completeness** `FE` (P07–P11):
+  - a symptom notes form (`/health-logs/symptoms/`; `vitalsApi.logSymptom` exists but is unused);
+  - date/time and notes on every entry;
+  - bedtime glucose context;
+  - heart rate as its own entry.
+- [ ] **T10.33 Trends** `FE` (P28) — date range, pulse metric, list of individual readings with their source. Use a time-scaled x-axis so days without a reading show as gaps rather than interpolated lines (moved from T10.15).
+- [ ] **T10.34 Records** `FE` (P12–P19):
+  - search and type filters; detail tabs (original / structured / metadata); delete (`DELETE /documents/{id}/`);
+  - member / type / date fields before upload; staged processing view;
+  - original-vs-extraction review with an unsaved-changes guard and a "record saved" provenance screen; a unified timeline.
+- [ ] **T10.35 Ask AI** `FE` (P26–P27) — conversation history (`/ai/conversations/`, `/messages/`), a record picker vs "General education" mode, and "Explain this report" from a record.
+- [ ] **T10.36 Sharing management** `FE` (P33–P33f):
+  - a per-record picker (`specific_document_ids`);
+  - a list of active and past shares (`/sharing/sessions/active/`);
+  - "who viewed what" history from `ShareAuditLog`.
+- [ ] **T10.37 More / settings** `FE` (P34–P34g) — profile edit (`/auth/me/`), language screen, privacy, help, and a logout confirmation with an active-share warning.
+
+### 10.E Doctor screens — `NOT STARTED`
+
+- [ ] **T10.38 Doctor dashboard** `FE` (D01) — counts, next patient, quick actions (partial data in `/doctor/queue/live/`).
+- [ ] **T10.39 QR scanning UX** `FE` (D04, D04a–b) — webcam QR reading (today the token is typed or pasted), a validating state, identity + scope confirmation.
+- [ ] **T10.40 Consultation workspace** `FE` (D03, D07) — open the shared documents, past prescriptions and current medicines in tabs; patient overview via `/doctor/patients/{id}/brief/`.
+- [ ] **T10.41 Prescription review & outcomes** `FE` (D10, D10a–b) — a review screen before signing; after saving, separate notification / extraction / reminder states.
+- [ ] **T10.42 Prescription history** `FE` (D14) — `GET /prescriptions/` + PDF.
+- [ ] **T10.43 Queue No-show / Undo** `FE` (D06) — the backend state machine already allows both; add confirmations.
+
+### 10.F Assistant screens — `NOT STARTED`
+
+- [ ] **T10.44 Walk-in lookup first** `FE+BE` (A03a–b) — look up the phone number before registering, with an explicit "possible existing patient" confirmation (needs T10.67).
+- [ ] **T10.45 Queue board actions** `FE` (A05) — No-show, Undo call, confirmation before transitions, outcome timestamps.
+- [ ] **T10.46 Wait estimate wording** `FE+BE` (A04, A06) — show "estimate, not a promise" with its basis, or "Estimate unavailable" (needs T10.68).
+- [ ] **T10.47 End-of-day panel** `FE` (A08) — `avg_consultation_minutes` and sample counts are returned but not shown.
+- [ ] **T10.48 Assistant settings / More / logout** `FE` (A09).
+
+### 10.G Auth & onboarding — `NOT STARTED`
+
+- [ ] **T10.49 Phone-first sign-in** `FE` (P03–P03f) — +880 phone as the main identifier (the backend already supports it), 6-box OTP, distinct expired / mismatch / incomplete states.
+- [ ] **T10.50 Consent** `FE+BE` (P03b, P03g) — required Terms & Privacy checkbox and screen (needs T10.69).
+- [ ] **T10.51 Intro / landing** `FE` (P01–P02) — optional on web.
+- [ ] **T10.52 Staff enrollment & verification** `FE+BE` (P04–P04e) — clinic invitation/affiliation for doctors and assistants; a verification-pending flow (a basic "BM&DC verification pending" screen exists on `/doctor`).
+
+### 10.H Backend — missing APIs, models and bugs — `NOT STARTED`
+
+- [ ] **T10.60 Family members API** `BE` (P06, FAM) — the `FamilyMember` model exists but has no CRUD endpoint; then per-member switching in the UI.
+- [ ] **T10.61 Notifications** `BE` (P32) — an in-app notification model + API (only SMS/email dispatch exists).
+- [ ] **T10.62 Follow-ups** `BE` (P23, D12) — an endpoint over `FollowUpReminder` (escalation milestones) and a doctor follow-up-due list.
+- [ ] **T10.63 Report share links** `BE` (P30).
+- [ ] **T10.64 Lab orders** `BE` (D07a, D11, FLOW5) — model + API, lab result notifications, "reviewed" state.
+- [ ] **T10.65 Doctor patient registry** `BE` (D02) — search the patients who shared with or visited the doctor; consultation history.
+- [ ] **T10.66 Doctor-built patient report** `BE` (D13) — the reports viewset is patient-only.
+- [ ] **T10.67 Assistant APIs** `BE` (A02, A03, A09) — patient lookup by phone; one active token per patient/doctor/day; appointments list for the assistant's clinic; clinic patient registry.
+- [ ] **T10.68 Honest wait estimate** `BE` — return "unavailable" plus the sample count instead of the default 7 min when there is no data.
+- [ ] **T10.69 Consent fields** `BE` — consent timestamp + terms version on `User`.
+- [ ] **T10.70 SMS preview / resend** `BE` (A07).
+- [ ] **T10.71 Private data export** `BE` (P34).
+- [ ] **T10.72 Unverified doctors** `BE` — assign-token should refuse unverified doctors (the UI already filters them out).
+- [ ] **T10.73 Alert audit** `BE` — store `acknowledged_at` / `acknowledged_by` on `DangerAlert`.
+- [ ] **T10.74 Upload date timezone bug** `BE` — `documents/serializers.py:70` uses `timezone.now().date()` (UTC), so uploads between 00:00 and 06:00 Dhaka get yesterday's date. Use `timezone.localdate()`.
+
+### 10.I Mobile app — after the web app — `DEFERRED`
+
+- [ ] **T10.80 Mobile navigation** — 5-tab bottom bar per role (01 Design System), 393 px layouts, 48 px touch targets, safe areas.
+- [ ] **T10.81 Camera capture** (P14, G03) — preview, retake / crop / rotate, page order, camera-permission states.
+- [ ] **T10.82 Native patterns** — bottom sheets, push notifications for dose reminders and danger alerts.
+- [ ] **T10.83 Offline-first states** (07 Components and States).
+
+### 10.J Tooling & quality — `NOT STARTED`
+
+- [ ] **T10.90 Lint** — `npm run lint` is defined but ESLint is not installed.
+- [ ] **T10.91 Bundle size** — the build emits a single 1 MB JS chunk; code-split per role.
+- [ ] **T10.92 Frontend tests** — there are none. Add a Playwright smoke suite for login, the patient flows, QR → brief → prescription, and walk-in → queue.
+- [ ] **T10.93 CI** — bump `actions/checkout`, `setup-python`, `setup-node` to their Node 24 versions (deprecation warning).
+- [ ] **T10.94 React Router v7 warnings** — opt into the `v7_startTransition` / `v7_relativeSplatPath` future flags.
+
+---
+
 ## 📝 Change Log & Task Tracking History
 
 | Date & Time | Phase | Task ID | Action Taken | Engineer / Agent |
@@ -606,6 +756,9 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
 | 2026-10-30 11:30 | 7 | T7.1–T7.6 | Completed Phase 7: Django Channels ASGI WebSockets, Live Chamber Queue Consumer, Assistant & Doctor Desks (8/8 tests passing) | Antigravity AI |
 | 2026-10-30 14:15 | 8 | T8.1–T8.6 | Completed Phase 8: Full React 18 + Vite + Tailwind Portals (Patient, Doctor, Assistant, Waiting Room TV) | Antigravity AI |
 | 2026-10-30 16:20 | 9 | T9.1–T9.7 | Completed Phase 9: Pytest Suite (67/67 passing, 84% coverage), Security Hardening, Multi-Stage Docker & Quality Gates (100% Complete) | Antigravity AI |
+| 2026-11-29 | 10 | — | Opened Phase 10 after a design-vs-implementation audit of `Designs/` and a browser QA of all three roles (144 requirements: 42 done, 53 partial, 23 UI-missing with backend ready, 26 missing in both) | Claude Code |
+| 2026-11-29 | 10 | T10.1–T10.9 | Fixed broken frontend↔backend contracts (prescription save, interaction check, doctor brief, QR scope/revoke, token refresh, dose skip, alert acknowledge, walk-in doctor picker); added 12 contract tests (backend 1256 passed) | Claude Code |
+| 2026-11-29 | 10 | T10.10–T10.21 | Step 2 safety & honesty cleanups: removed demo role switcher & fake profile, role-scoped nav + /unauthorized, WebSocket storm fixed (≈150→1 connects), hard-coded demo values removed, honest labels (guidance, AI answers, provenance, queue states), Ask AI citations contract fixed, inline errors instead of alert(); backend 1257 passed | Claude Code |
 
 ---
 

@@ -21,20 +21,31 @@ export const PatientDashboard: React.FC = () => {
   const [isQrOpen, setIsQrOpen] = useState(false);
   const [isAiOpen, setIsAiOpen] = useState(false);
 
+  // Sections that failed to load on the last attempt; previous data is kept, never wiped.
+  const [failed, setFailed] = useState<string[]>([]);
+  const [isRetrying, setIsRetrying] = useState(false);
+
   const loadAllData = useCallback(async () => {
-    try {
-      const [sumRes, docsRes, schedRes] = await Promise.all([
-        vitalsApi.getSummary().catch(() => null),
-        documentsApi.getTimeline().catch(() => []),
-        medicationsApi.getTodaySchedule().catch(() => null),
-      ]);
-      setSummary(sumRes);
-      setDocuments(docsRes);
-      setSchedule(schedRes);
-    } catch {
-      // Ignore initial offline load
-    }
+    const [sumRes, docsRes, schedRes] = await Promise.allSettled([
+      vitalsApi.getSummary(),
+      documentsApi.getTimeline(),
+      medicationsApi.getTodaySchedule(),
+    ]);
+    const nowFailed: string[] = [];
+    if (sumRes.status === 'fulfilled') setSummary(sumRes.value);
+    else nowFailed.push('health readings');
+    if (docsRes.status === 'fulfilled') setDocuments(docsRes.value);
+    else nowFailed.push('records');
+    if (schedRes.status === 'fulfilled') setSchedule(schedRes.value);
+    else nowFailed.push("today's medicines");
+    setFailed(nowFailed);
   }, []);
+
+  const retry = async () => {
+    setIsRetrying(true);
+    await loadAllData();
+    setIsRetrying(false);
+  };
 
   useEffect(() => {
     loadAllData();
@@ -69,6 +80,21 @@ export const PatientDashboard: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {failed.length > 0 && (
+          <div role="alert" className="p-4 rounded-2xl border border-amber-300 bg-amber-50 text-amber-900 text-sm flex flex-wrap items-center justify-between gap-3">
+            <span>
+              Some information could not be loaded: <strong>{failed.join(', ')}</strong>. What you see may be out of date.
+            </span>
+            <button
+              onClick={retry}
+              disabled={isRetrying}
+              className="px-3 py-1.5 rounded-lg bg-amber-600 text-white text-xs font-bold hover:bg-amber-700 disabled:opacity-50"
+            >
+              {isRetrying ? 'Retrying…' : 'Try again'}
+            </button>
+          </div>
+        )}
 
         {/* Top Grid: Vitals & Today's Meds */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">

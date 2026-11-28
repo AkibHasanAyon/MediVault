@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { QueueEntry, queueApi } from '../../api/queue';
-import { Clock, CheckCircle2, PhoneCall, SkipForward, UserCheck } from 'lucide-react';
+import { AlertCircle, X } from 'lucide-react';
+import { queueStateLabel } from '../../utils/queueLabels';
+import { getApiErrorMessage } from '../../utils/apiError';
 
 interface LiveQueueBoardProps {
   entries: QueueEntry[];
@@ -8,12 +10,19 @@ interface LiveQueueBoardProps {
 }
 
 export const LiveQueueBoard: React.FC<LiveQueueBoardProps> = ({ entries, onRefresh }) => {
-  const handleStatusChange = async (entryId: string, newState: QueueEntry['state']) => {
+  const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const handleStatusChange = async (entry: QueueEntry, newState: QueueEntry['state']) => {
+    setError(null);
+    setBusyId(entry.id);
     try {
-      await queueApi.updateStatus(entryId, newState);
-    } catch (err: any) {
+      await queueApi.updateStatus(entry.id, newState);
+    } catch (err) {
       // The server refuses illegal queue moves (e.g. a second patient called in) with a reason.
-      alert(err.response?.data?.error || 'Could not update this token. Please refresh and try again.');
+      setError(`${entry.token_display}: ${getApiErrorMessage(err, 'Could not update this token. Please refresh and try again.')}`);
+    } finally {
+      setBusyId(null);
     }
     onRefresh();
   };
@@ -29,6 +38,18 @@ export const LiveQueueBoard: React.FC<LiveQueueBoardProps> = ({ entries, onRefre
           {entries.length} Total Patients
         </span>
       </div>
+
+      {error && (
+        <div className="mx-6 mt-4 p-3 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 text-xs flex items-start justify-between gap-2">
+          <span className="flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
+          </span>
+          <button onClick={() => setError(null)} aria-label="Dismiss" className="text-rose-500 hover:text-rose-700">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs">
@@ -68,7 +89,7 @@ export const LiveQueueBoard: React.FC<LiveQueueBoardProps> = ({ entries, onRefre
                     {entry.doctor_name}
                   </td>
                   <td className="px-6 py-4 text-slate-500 font-medium">
-                    {entry.state === 'DONE' ? '--' : `~${entry.estimated_wait_minutes} mins`}
+                    {['WAITING', 'CALLED_IN'].includes(entry.state) ? `About ${entry.estimated_wait_minutes} min` : '—'}
                   </td>
                   <td className="px-6 py-4">
                     <span
@@ -84,13 +105,13 @@ export const LiveQueueBoard: React.FC<LiveQueueBoardProps> = ({ entries, onRefre
                           : 'bg-rose-100 text-rose-800'
                       }`}
                     >
-                      {entry.state}
+                      {queueStateLabel(entry.state)}
                     </span>
                   </td>
-                  <td className="px-6 py-4 text-right space-x-1">
+                  <td className={`px-6 py-4 text-right space-x-1 ${busyId === entry.id ? 'opacity-50 pointer-events-none' : ''}`}>
                     {entry.state === 'WAITING' && (
                       <button
-                        onClick={() => handleStatusChange(entry.id, 'CALLED_IN')}
+                        onClick={() => handleStatusChange(entry, 'CALLED_IN')}
                         className="px-2.5 py-1 rounded bg-amber-500 text-white hover:bg-amber-600 font-bold text-[11px]"
                       >
                         Call
@@ -98,7 +119,7 @@ export const LiveQueueBoard: React.FC<LiveQueueBoardProps> = ({ entries, onRefre
                     )}
                     {entry.state === 'CALLED_IN' && (
                       <button
-                        onClick={() => handleStatusChange(entry.id, 'IN_CHAMBER')}
+                        onClick={() => handleStatusChange(entry, 'IN_CHAMBER')}
                         className="px-2.5 py-1 rounded bg-teal-600 text-white hover:bg-teal-700 font-bold text-[11px]"
                       >
                         In Chamber
@@ -106,7 +127,7 @@ export const LiveQueueBoard: React.FC<LiveQueueBoardProps> = ({ entries, onRefre
                     )}
                     {entry.state === 'IN_CHAMBER' && (
                       <button
-                        onClick={() => handleStatusChange(entry.id, 'DONE')}
+                        onClick={() => handleStatusChange(entry, 'DONE')}
                         className="px-2.5 py-1 rounded bg-emerald-600 text-white hover:bg-emerald-700 font-bold text-[11px]"
                       >
                         Done
@@ -114,7 +135,7 @@ export const LiveQueueBoard: React.FC<LiveQueueBoardProps> = ({ entries, onRefre
                     )}
                     {['WAITING', 'CALLED_IN'].includes(entry.state) && (
                       <button
-                        onClick={() => handleStatusChange(entry.id, 'SKIPPED')}
+                        onClick={() => handleStatusChange(entry, 'SKIPPED')}
                         className="px-2 py-1 rounded border border-slate-200 text-slate-500 hover:bg-slate-100 text-[11px]"
                       >
                         Skip

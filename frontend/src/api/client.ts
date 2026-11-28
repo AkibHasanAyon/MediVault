@@ -45,7 +45,7 @@ apiClient.interceptors.response.use(
     const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
 
     if (error.response?.status === 401 && !originalRequest._retry) {
-      if (originalRequest.url?.includes('/auth/token/refresh/') || originalRequest.url?.includes('/auth/login/')) {
+      if (originalRequest.url?.includes('/auth/refresh/') || originalRequest.url?.includes('/auth/otp/')) {
         return Promise.reject(error);
       }
 
@@ -74,12 +74,18 @@ apiClient.interceptors.response.use(
       }
 
       try {
-        const { data } = await axios.post(`${API_BASE_URL}/auth/token/refresh/`, {
+        // Backend route: POST /api/v1/auth/refresh/ (SimpleJWT TokenRefreshView).
+        const { data } = await axios.post(`${API_BASE_URL}/auth/refresh/`, {
           refresh: refreshToken,
         });
 
         const newAccessToken = data.access;
         localStorage.setItem('access_token', newAccessToken);
+        // ROTATE_REFRESH_TOKENS + BLACKLIST_AFTER_ROTATION: the old refresh token is now dead,
+        // so keep the rotated one or the next refresh logs the user out.
+        if (data.refresh) {
+          localStorage.setItem('refresh_token', data.refresh);
+        }
 
         if (originalRequest.headers) {
           originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;

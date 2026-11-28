@@ -7,6 +7,7 @@ import { PatientDashboard } from '../pages/patient/PatientDashboard';
 import { DoctorChamberPage } from '../pages/doctor/DoctorChamberPage';
 import { AssistantDeskPage } from '../pages/assistant/AssistantDeskPage';
 import { WaitingRoomTvPage } from '../pages/display/WaitingRoomTvPage';
+import { UnauthorizedPage } from '../pages/common/UnauthorizedPage';
 
 export const AppRoutes: React.FC = () => {
   const { user, isAuthenticated } = useAuth();
@@ -16,7 +17,7 @@ export const AppRoutes: React.FC = () => {
       {/* Public Routes */}
       <Route path="/login" element={<LoginPage />} />
       <Route path="/display/:clinicId" element={<WaitingRoomTvPage />} />
-      <Route path="/display" element={<WaitingRoomTvPage />} />
+      <Route path="/unauthorized" element={<UnauthorizedPage />} />
 
       {/* Patient Portal */}
       <Route element={<ProtectedRoute allowedRoles={['PATIENT']} />}>

@@ -2,32 +2,42 @@ import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { queueApi, ClinicDisplayResponse } from '../../api/queue';
 import { useQueueWebSocket } from '../../hooks/useQueueWebSocket';
-import { Shield, Clock, Users, Tv } from 'lucide-react';
+import { Shield, Clock, Tv } from 'lucide-react';
+import { queueStateLabel } from '../../utils/queueLabels';
+
+const FALLBACK_REFRESH_MS = 30_000;
 
 export const WaitingRoomTvPage: React.FC = () => {
-  const { clinicId = 'popular-dhanmondi-id' } = useParams();
+  const { clinicId } = useParams();
   const [displayData, setDisplayData] = useState<ClinicDisplayResponse | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [currentTime, setCurrentTime] = useState<string>(new Date().toLocaleTimeString());
 
   const loadDisplay = async () => {
+    if (!clinicId) return;
     try {
       const data = await queueApi.getClinicDisplay(clinicId);
       setDisplayData(data);
+      setLoadFailed(false);
     } catch {
-      setDisplayData(null);
+      setLoadFailed(true);
     }
   };
 
   useEffect(() => {
     loadDisplay();
-    const timer = setInterval(() => {
-      setCurrentTime(new Date().toLocaleTimeString());
-    }, 1000);
-    return () => clearInterval(timer);
+    const clock = setInterval(() => setCurrentTime(new Date().toLocaleTimeString()), 1000);
+    // Safety net: refresh periodically even if the live connection is down.
+    const refresh = setInterval(loadDisplay, FALLBACK_REFRESH_MS);
+    return () => {
+      clearInterval(clock);
+      clearInterval(refresh);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clinicId]);
 
   // Real-time WebSocket hook to update TV display instantly
-  useQueueWebSocket(clinicId, undefined, () => {
+  const { isConnected } = useQueueWebSocket(clinicId, undefined, () => {
     loadDisplay();
   });
 
@@ -41,10 +51,10 @@ export const WaitingRoomTvPage: React.FC = () => {
           </div>
           <div>
             <h1 className="text-3xl font-black tracking-tight text-white">
-              {displayData?.clinic_name || 'Popular Diagnostic Center'}
+              {displayData?.clinic_name || 'MediVault Clinic'}
             </h1>
             <p className="text-sm font-semibold text-teal-400 mt-0.5">
-              {displayData?.branch || 'Dhanmondi Branch'} • Live Chamber Serial Monitor
+              {displayData?.branch ? `${displayData.branch} • ` : ''}Live Chamber Serial Monitor
             </p>
           </div>
         </div>
@@ -58,13 +68,24 @@ export const WaitingRoomTvPage: React.FC = () => {
               {displayData?.date || new Date().toDateString()} (Dhaka)
             </span>
           </div>
-          <div className="w-3 h-3 rounded-full bg-emerald-500 animate-ping" title="Live Synced" />
+          <div
+            className={`w-3 h-3 rounded-full ${isConnected ? 'bg-emerald-500 animate-ping' : 'bg-amber-500'}`}
+            title={isConnected ? 'Live updates connected' : 'Reconnecting — refreshing every 30 seconds'}
+          />
         </div>
       </header>
 
       {/* Main Display Grid: Large Chamber Cards or Empty Waiting Room */}
       <main className="flex-1 my-8 flex items-center justify-center">
-        {!displayData?.chambers || displayData.chambers.length === 0 ? (
+        {loadFailed && !displayData ? (
+          <div className="bg-slate-900/60 rounded-3xl border border-slate-800 p-12 text-center max-w-lg mx-auto">
+            <Tv className="w-16 h-16 text-slate-600 mx-auto mb-4" />
+            <h2 className="text-2xl font-bold text-slate-300">Display unavailable</h2>
+            <p className="text-sm text-slate-500 mt-2">
+              This clinic display could not be loaded. Check the display link with the clinic assistant desk.
+            </p>
+          </div>
+        ) : !displayData?.chambers || displayData.chambers.length === 0 ? (
           <div className="bg-slate-900/60 rounded-3xl border border-slate-800 p-12 text-center max-w-lg mx-auto">
             <Tv className="w-16 h-16 text-slate-600 mx-auto mb-4 animate-pulse" />
             <h2 className="text-2xl font-bold text-slate-300">No Active Chamber Consultations</h2>
@@ -104,7 +125,7 @@ export const WaitingRoomTvPage: React.FC = () => {
                     {chamber.current_token}
                   </div>
                   <span className="text-xs font-bold mt-2 text-teal-300 uppercase tracking-widest">
-                    {chamber.current_state}
+                    {queueStateLabel(chamber.current_state)} / {queueStateLabel(chamber.current_state, 'bn')}
                   </span>
                 </div>
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Navigate, Outlet } from 'react-router-dom';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 interface ProtectedRouteProps {
@@ -8,6 +8,7 @@ interface ProtectedRouteProps {
 
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ allowedRoles }) => {
   const { user, isAuthenticated, isLoading } = useAuth();
+  const location = useLocation();
 
   if (isLoading) {
     return (
@@ -22,11 +23,8 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ allowedRoles }) 
   }
 
   if (allowedRoles && !allowedRoles.includes(user.role)) {
-    // Redirect to matching role page
-    if (user.role === 'PATIENT') return <Navigate to="/patient" replace />;
-    if (user.role === 'DOCTOR') return <Navigate to="/doctor" replace />;
-    if (user.role === 'ASSISTANT') return <Navigate to="/assistant" replace />;
-    return <Navigate to="/login" replace />;
+    // Explain instead of silently bouncing the user somewhere else (design P04g).
+    return <Navigate to="/unauthorized" replace state={{ from: location.pathname }} />;
   }
 
   return <Outlet />;
