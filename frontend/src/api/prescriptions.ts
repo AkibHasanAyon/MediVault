@@ -50,7 +50,27 @@ export interface CreatePrescriptionPayload {
   medications: PrescribedMedicine[];
 }
 
+/** GET /prescriptions/ row (backend PrescriptionDetailSerializer). */
+export interface PrescriptionSummary {
+  id: string;
+  patient: string;
+  patient_name: string;
+  family_member_name?: string | null;
+  clinic_name?: string | null;
+  diagnosis: string;
+  chief_complaints: string;
+  follow_up_date: string | null;
+  follow_up_notes: string;
+  medications: Array<PrescribedMedicine & { id: string }>;
+  created_at: string;
+}
+
 export const prescriptionsApi = {
+  listPrescriptions: async (): Promise<PrescriptionSummary[]> => {
+    const { data } = await apiClient.get('/prescriptions/');
+    return data.results || data.data || data;
+  },
+
   checkInteractions: async (payload: { patient_id?: string; generics: string[] }): Promise<DrugInteractionResult> => {
     const { data } = await apiClient.post('/prescriptions/check-interactions/', payload);
     return data.data || data;

@@ -1,4 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { useAuth } from './AuthContext';
+import { apiClient } from '../api/client';
 
 type Language = 'en' | 'bn';
 
@@ -54,26 +56,77 @@ const translations: Record<string, Record<Language, string>> = {
   waiting_in_lobby: { en: 'Waiting in Lobby', bn: 'লবিতে অপেক্ষমাণ' },
   assign_token: { en: 'Issue Serial Token', bn: 'নতুন সিরিয়াল দিন' },
   daily_summary: { en: 'Daily Summary', bn: 'দৈনিক সারসংক্ষেপ' },
+
+  // App shell navigation (per role)
+  nav_home: { en: 'Home', bn: 'হোম' },
+  nav_records: { en: 'Records', bn: 'রেকর্ড' },
+  nav_medications: { en: 'Medications', bn: 'ঔষধ' },
+  nav_ask_ai: { en: 'Ask AI', bn: 'এআই-কে জিজ্ঞাসা' },
+  nav_more: { en: 'More', bn: 'আরও' },
+  nav_queue: { en: 'Chamber', bn: 'চেম্বার' },
+  nav_prescriptions: { en: 'Prescriptions', bn: 'প্রেসক্রিপশন' },
+  nav_desk: { en: 'Queue desk', bn: 'সিরিয়াল ডেস্ক' },
+  nav_tv: { en: 'TV display', bn: 'টিভি ডিসপ্লে' },
+  main_navigation: { en: 'Main navigation', bn: 'প্রধান নেভিগেশন' },
+  offline_banner: {
+    en: 'You are offline. Changes will not be saved until your connection returns.',
+    bn: 'আপনি অফলাইনে আছেন। সংযোগ ফিরে না আসা পর্যন্ত পরিবর্তন সংরক্ষণ হবে না।',
+  },
+
+  // More / settings
+  more_title: { en: 'Account & settings', bn: 'অ্যাকাউন্ট ও সেটিংস' },
+  profile: { en: 'Profile', bn: 'প্রোফাইল' },
+  language_label: { en: 'Language', bn: 'ভাষা' },
+  language_help: {
+    en: 'Menus and labels. Your records keep their original wording.',
+    bn: 'মেনু ও লেবেল। আপনার রেকর্ড মূল ভাষাতেই থাকবে।',
+  },
+  active_sharing: { en: 'Active sharing', bn: 'চলমান শেয়ারিং' },
+  no_active_shares: { en: 'No doctor currently has access to your records.', bn: 'বর্তমানে কোনো ডাক্তার আপনার রেকর্ড দেখতে পারছেন না।' },
+  emergency_note: {
+    en: 'MediVault is not an emergency service. If symptoms are severe, seek urgent help — in Bangladesh call 999.',
+    bn: 'মেডিভল্ট জরুরি সেবা নয়। উপসর্গ গুরুতর হলে দ্রুত সাহায্য নিন — বাংলাদেশে ৯৯৯-এ কল করুন।',
+  },
+  logout_title: { en: 'Log out of MediVault?', bn: 'মেডিভল্ট থেকে লগ আউট করবেন?' },
+  logout_body: { en: 'This closes your workspace on this device.', bn: 'এই ডিভাইসে আপনার ওয়ার্কস্পেস বন্ধ হবে।' },
+  stay_signed_in: { en: 'Stay signed in', bn: 'সাইন ইন থাকুন' },
 };
 
 const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
 
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user } = useAuth();
   const [language, setLanguageState] = useState<Language>(() => {
-    return (localStorage.getItem('medivault_lang') as Language) || 'en';
+    try {
+      return (localStorage.getItem('medivault_lang') as Language) || 'en';
+    } catch {
+      return 'en';
+    }
   });
 
+  // Persist locally and tell assistive tech / the browser which language the page is in.
   useEffect(() => {
-    localStorage.setItem('medivault_lang', language);
+    try {
+      localStorage.setItem('medivault_lang', language);
+    } catch {
+      /* storage unavailable */
+    }
+    document.documentElement.lang = language;
   }, [language]);
 
-  const toggleLanguage = () => {
-    setLanguageState((prev) => (prev === 'en' ? 'bn' : 'en'));
-  };
+  // The device's choice wins. The account's preferred_language is only *written* (below), not
+  // adopted on sign-in yet: new accounts default to 'bn' server-side while most screens are still
+  // English-only, which would give a half-translated UI. Adopt it once T10.26 is complete.
 
   const setLanguage = (lang: Language) => {
     setLanguageState(lang);
+    if (user && lang !== language) {
+      // Best effort: the local choice applies immediately even if saving fails.
+      apiClient.patch('/auth/profile/', { preferred_language: lang }).catch(() => undefined);
+    }
   };
+
+  const toggleLanguage = () => setLanguage(language === 'en' ? 'bn' : 'en');
 
   const t = (key: string, defaultText?: string): string => {
     if (translations[key] && translations[key][language]) {

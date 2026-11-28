@@ -6,6 +6,8 @@ import { MarkdownRenderer } from '../common/MarkdownRenderer';
 interface AskAiDrawerProps {
   isOpen: boolean;
   onClose: () => void;
+  /** 'page' renders inline (the /patient/ask route) instead of a slide-over drawer. */
+  variant?: 'drawer' | 'page';
 }
 
 const QUICK_STARTERS = [
@@ -15,7 +17,7 @@ const QUICK_STARTERS = [
   { label: '💧 Daily wellness & hydration tips', query: 'What are good daily hydration and exercise tips for maintaining energy and health?' },
 ];
 
-export const AskAiDrawer: React.FC<AskAiDrawerProps> = ({ isOpen, onClose }) => {
+export const AskAiDrawer: React.FC<AskAiDrawerProps> = ({ isOpen, onClose, variant = 'drawer' }) => {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',
@@ -85,10 +87,16 @@ export const AskAiDrawer: React.FC<AskAiDrawerProps> = ({ isOpen, onClose }) => 
     sendMessage(input);
   };
 
-  if (!isOpen) return null;
+  if (variant === 'drawer' && !isOpen) return null;
 
   return (
-    <div className="fixed inset-y-0 right-0 w-full sm:w-[500px] bg-white shadow-2xl z-50 flex flex-col border-l border-slate-200 animate-in slide-in-from-right duration-200">
+    <div
+      className={
+        variant === 'page'
+          ? 'w-full h-[calc(100vh-9.5rem)] min-h-[480px] bg-white rounded-card border border-slate-200 flex flex-col overflow-hidden'
+          : 'fixed inset-y-0 right-0 w-full sm:w-[500px] bg-white shadow-2xl z-50 flex flex-col border-l border-slate-200 animate-in slide-in-from-right duration-200'
+      }
+    >
       {/* Header */}
       <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-gradient-to-r from-teal-50 via-white to-teal-50/40">
         <div className="flex items-center space-x-3">
@@ -106,12 +114,15 @@ export const AskAiDrawer: React.FC<AskAiDrawerProps> = ({ isOpen, onClose }) => 
             </p>
           </div>
         </div>
-        <button
-          onClick={onClose}
-          className="p-1.5 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-100 transition"
-        >
-          <X className="w-5 h-5" />
-        </button>
+        {variant === 'drawer' && (
+          <button
+            onClick={onClose}
+            aria-label="Close"
+            className="p-1.5 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-100 transition"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        )}
       </div>
 
       {/* Messages Feed */}
@@ -133,7 +144,7 @@ export const AskAiDrawer: React.FC<AskAiDrawerProps> = ({ isOpen, onClose }) => 
               ) : (
                 <>
                   {m.id !== 'welcome' && (
-                    <span className="inline-block mb-1.5 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                    <span className="inline-block mb-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
                       {m.isRefusal ? 'No matching record found' : 'AI-generated • not a diagnosis'}
                     </span>
                   )}
@@ -144,7 +155,7 @@ export const AskAiDrawer: React.FC<AskAiDrawerProps> = ({ isOpen, onClose }) => 
               {/* Citations pills if document was referenced */}
               {m.sender === 'AI' && m.citations && m.citations.length > 0 && (
                 <div className="mt-3 pt-2.5 border-t border-slate-100 space-y-1.5">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                  <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
                     Referenced Records:
                   </span>
                   {m.citations.map((cite, idx) => (
@@ -160,7 +171,7 @@ export const AskAiDrawer: React.FC<AskAiDrawerProps> = ({ isOpen, onClose }) => 
                 </div>
               )}
             </div>
-            <span className="text-[10px] text-slate-400 mt-1 px-1">{m.timestamp}</span>
+            <span className="text-[11px] text-slate-400 mt-1 px-1">{m.timestamp}</span>
           </div>
         ))}
 
@@ -201,7 +212,7 @@ export const AskAiDrawer: React.FC<AskAiDrawerProps> = ({ isOpen, onClose }) => 
       </div>
 
       {/* Safety Disclaimer Banner */}
-      <div className="px-4 py-2 bg-teal-50/60 border-t border-teal-100/70 text-[10px] text-slate-600 flex items-center space-x-2">
+      <div className="px-4 py-2 bg-teal-50/60 border-t border-teal-100/70 text-[11px] text-slate-600 flex items-center space-x-2">
         <ShieldCheck className="w-4 h-4 shrink-0 text-teal-600" />
         <span>Personal health companion & assistant. MediVault AI shares educational advice and does not prescribe new prescription drugs.</span>
       </div>

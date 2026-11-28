@@ -454,3 +454,23 @@ class UserProfileView(views.APIView):
         data = build_profile_payload(user)
         return Response({"success": True, "data": data, **data})
 
+    def patch(self, request):
+        """
+        Self-service profile settings. Only the UI language can be changed here; identity fields
+        (name, phone, email, role) are not self-editable through this endpoint.
+        """
+        user = request.user
+        unknown = set(request.data) - {'preferred_language'}
+        if unknown:
+            return Response({"error": f"These fields cannot be changed here: {', '.join(sorted(unknown))}."},
+                            status=status.HTTP_403_FORBIDDEN)
+        lang = request.data.get('preferred_language')
+        valid = {c[0] for c in User.Language.choices}
+        if lang not in valid:
+            return Response({"preferred_language": [f"Choose one of: {', '.join(sorted(valid))}."]},
+                            status=status.HTTP_400_BAD_REQUEST)
+        user.preferred_language = lang
+        user.save(update_fields=['preferred_language'])
+        data = build_profile_payload(user)
+        return Response({"success": True, "data": data, **data})
+

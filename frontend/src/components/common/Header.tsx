@@ -1,16 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { LogoutDialog } from './LogoutDialog';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { Shield, Globe, LogOut, User as UserIcon, Activity, Stethoscope, Users } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
-
-/** Each signed-in user sees only their own portal; there is no role switching in the UI. */
-const PORTAL = {
-  PATIENT: { to: '/patient', labelKey: 'patient_portal', Icon: Activity },
-  DOCTOR: { to: '/doctor', labelKey: 'doctor_chamber', Icon: Stethoscope },
-  ASSISTANT: { to: '/assistant', labelKey: 'assistant_desk', Icon: Users },
-  ADMIN: { to: '/assistant', labelKey: 'assistant_desk', Icon: Users },
-} as const;
+import { Shield, Globe, LogOut, User as UserIcon } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
 const ROLE_LABEL: Record<string, string> = {
   PATIENT: 'Patient',
@@ -20,15 +13,10 @@ const ROLE_LABEL: Record<string, string> = {
 };
 
 export const Header: React.FC = () => {
-  const { user, role, logout, isAuthenticated } = useAuth();
+  const { user, logout, isAuthenticated } = useAuth();
   const { language, toggleLanguage, t } = useLanguage();
-  const navigate = useNavigate();
-  const portal = role ? PORTAL[role] : null;
 
-  const handleLogout = async () => {
-    await logout();
-    navigate('/login', { replace: true });
-  };
+  const [confirmLogout, setConfirmLogout] = useState(false);
 
   return (
     <header className="bg-white border-b border-slate-200 sticky top-0 z-40">
@@ -40,19 +28,6 @@ export const Header: React.FC = () => {
           </div>
           <span className="text-xl font-bold tracking-tight text-medivault-navy">MediVault</span>
         </Link>
-
-        {/* The signed-in role's portal only */}
-        {isAuthenticated && portal && (
-          <nav className="hidden sm:flex items-center">
-            <Link
-              to={portal.to}
-              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-sm font-medium bg-teal-50 text-medivault-primary"
-            >
-              <portal.Icon className="w-4 h-4" />
-              <span>{t(portal.labelKey)}</span>
-            </Link>
-          </nav>
-        )}
 
         <div className="flex items-center space-x-2 sm:space-x-3">
           {/* Bilingual Language Switcher */}
@@ -75,7 +50,7 @@ export const Header: React.FC = () => {
                 <p className="text-[11px] text-slate-500">{ROLE_LABEL[user?.role || ''] || user?.role}</p>
               </div>
               <button
-                onClick={handleLogout}
+                onClick={() => setConfirmLogout(true)}
                 className="p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition"
                 title={t('logout')}
                 aria-label={t('logout')}
@@ -93,6 +68,7 @@ export const Header: React.FC = () => {
           )}
         </div>
       </div>
+      <LogoutDialog isOpen={confirmLogout} onClose={() => setConfirmLogout(false)} />
     </header>
   );
 };

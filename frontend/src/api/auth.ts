@@ -6,6 +6,7 @@ export interface UserProfile {
   full_name: string;
   email: string | null;
   role: 'PATIENT' | 'DOCTOR' | 'ASSISTANT' | 'ADMIN';
+  preferred_language?: 'en' | 'bn';
   is_phone_verified: boolean;
   patient_profile_id?: string;
   doctor_profile_id?: string;

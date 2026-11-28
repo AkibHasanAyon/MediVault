@@ -229,3 +229,16 @@ def test_ask_ai_response_shape_matches_drawer():
     cited = [c for c in r.data["cited_documents"] if c.get("document_id")]
     assert cited and cited[0]["document_id"] == str(doc.id)
     assert {"document_id", "title", "date"} <= set(cited[0])
+
+
+def test_profile_patch_language_only():
+    """LanguageContext saves the choice with PATCH /auth/profile/ {preferred_language}."""
+    user = make_patient()
+    c = auth(APIClient(), user)
+    r = c.patch("/api/v1/auth/profile/", {"preferred_language": "en"}, format="json")
+    assert r.status_code == 200 and r.data["data"]["preferred_language"] == "en"
+    assert c.patch("/api/v1/auth/profile/", {"preferred_language": "fr"}, format="json").status_code == 400
+    r = c.patch("/api/v1/auth/profile/", {"role": "DOCTOR", "preferred_language": "bn"}, format="json")
+    assert r.status_code == 403  # mass-assignment of identity/role fields is refused outright
+    user.refresh_from_db()
+    assert user.role == "PATIENT" and user.preferred_language == "en"

@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Header } from '../../components/common/Header';
 import { DoctorQueueSidebar } from '../../components/doctor/DoctorQueueSidebar';
 import { PatientBriefCard } from '../../components/doctor/PatientBriefCard';
 import { PrescriptionCanvas } from '../../components/doctor/PrescriptionCanvas';
@@ -90,8 +89,7 @@ export const DoctorChamberPage: React.FC = () => {
     selectedEntry && scan && selectedEntry.patient === scan.patient.id ? selectedEntry.clinic : clinicId;
 
   return (
-    <div className="min-h-screen bg-medivault-bg flex flex-col">
-      <Header />
+    <div className="flex-1 flex flex-col">
 
       {/* Doctor Action Bar */}
       <div className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex flex-wrap gap-3 items-center justify-between">
@@ -152,7 +150,7 @@ export const DoctorChamberPage: React.FC = () => {
         </div>
       ) : (
         /* Main Chamber Layout: Sidebar + Canvas */
-        <div className="flex-1 flex flex-col lg:flex-row lg:overflow-hidden">
+        <div className="flex-1 flex flex-col lg:flex-row lg:items-start">
           {/* Left: Queue Sidebar */}
           <DoctorQueueSidebar
             queueData={queueData}
@@ -165,7 +163,7 @@ export const DoctorChamberPage: React.FC = () => {
           />
 
           {/* Right: Brief + Prescription Canvas */}
-          <div className="flex-1 min-w-0 lg:overflow-y-auto p-4 sm:p-6 space-y-6">
+          <div className="flex-1 min-w-0 p-4 sm:p-6 space-y-6">
             {queueError && (
               <div className="p-3 rounded-xl border border-rose-200 bg-rose-50 text-xs text-rose-800">{queueError}</div>
             )}

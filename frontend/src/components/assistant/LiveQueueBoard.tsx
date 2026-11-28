@@ -93,7 +93,7 @@ export const LiveQueueBoard: React.FC<LiveQueueBoardProps> = ({ entries, onRefre
                   </td>
                   <td className="px-6 py-4">
                     <span
-                      className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold ${
+                      className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold ${
                         entry.state === 'WAITING'
                           ? 'bg-slate-100 text-slate-700'
                           : entry.state === 'CALLED_IN'

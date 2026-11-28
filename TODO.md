@@ -11,10 +11,10 @@
 
 | Metric | Status |
 |---|---|
-| **Overall Project Completion** | Phases 1–9 complete (`64 / 64`) · **Phase 10 open: `21 / 77` gap-closure tasks done** |
+| **Overall Project Completion** | Phases 1–9 complete (`64 / 64`) · **Phase 10 open: `25 / 78` gap-closure tasks done** |
 | **Current Active Phase** | **Phase 10 — Design Gap Closure (web app first; mobile app later)** |
 | **Messaging Channel Mode** | `MESSAGING_BACKEND=email` (Zero-cost SMTP dev mode) |
-| **Next Actionable Task** | `T10.22` — per-role web app shell & navigation (see Phase 10.C) |
+| **Next Actionable Task** | Finish `T10.25`/`T10.26`, then `10.D` patient screens (appointments + intake `T10.29`, reports `T10.30`) |
 
 ### 🗺️ 9-Phase Roadmap Alignment
 
@@ -31,7 +31,7 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
 | **7** | [Section 8](#phase-7-real-time-chamber-queue-websockets-weeks-89) | Django Channels WebSocket, Live Queue Consumer, Assistant & Doctor Desk, Multi-Channel Serial Alerts | Weeks 8–9 | 6 | `COMPLETED` ✅ |
 | **8** | [Section 9](#phase-8-reactjs-prototype-frontend-weeks-912) | React 18 + Vite + Tailwind, 3 Role Portals (Patient, Doctor, Assistant), WebSockets | Weeks 9–12 | 6 | `COMPLETED` ✅ |
 | **9** | [Section 10 & 11](#phase-9-testing-security-hardening--quality-gates-weeks-1314) | Pytest Suite (84% Coverage), Celery/Channels Tests, Security Audit, Quality Gates | Weeks 13–14 | 7 | `COMPLETED` ✅ |
-| **10** | [Phase 10](#phase-10-design-gap-closure--web-app-opened-2026-11-29) | Design-vs-implementation gaps: broken contracts, safety cleanups, missing screens & APIs, web layout | Open | 77 | `IN PROGRESS` (21/77) |
+| **10** | [Phase 10](#phase-10-design-gap-closure--web-app-opened-2026-11-29) | Design-vs-implementation gaps: broken contracts, safety cleanups, missing screens & APIs, web layout | Open | 78 | `IN PROGRESS` (25/78) |
 
 ---
 
@@ -641,27 +641,33 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
 - [x] **T10.21 Doctor page on small screens** `FE` — the queue sidebar stacks above the content below `lg`. Measured: the brief card is now the full 393 px on a phone, instead of a sliver.
 - [ ] **T10.95 Clinician review of guidance text** `FE+BE` — have a clinician approve or rewrite the rule-based advice in `frontend/src/utils/clinicalVitals.ts` and the backend `DangerAlert.instruction_text`. The design (P31) treats thresholds and guidance as "proposed — requires clinical approval".
 
-### 10.C Web layout, navigation & design system — `NOT STARTED`
+### 10.C Web layout, navigation & design system (Step 3) — `IN PROGRESS` (shell, pages and shared states done; tokens and full translation partly done)
 
-- [ ] **T10.22 Per-role app shell** `FE` — responsive web navigation (sidebar on desktop, collapsible on small screens) with nested routes:
-  - patient: `home`, `records`, `medications`, `ask`, `more`;
-  - doctor: `dashboard`, `patients`, `queue`, `prescriptions`, `settings`;
-  - assistant: `today`, `appointments`, `queue`, `patients`, `settings`.
-- [ ] **T10.23 Split `PatientDashboard`** `FE` — one page per route instead of one long scroll.
-- [ ] **T10.24 Shared state components** `FE` — `EmptyState`, `ErrorRetry`, `OfflineBanner`, `Toast`, `ConfirmDialog`, provenance `Badge` (07 Components and States).
-- [ ] **T10.25 Design tokens** `FE` — add the missing 01 Design System colors to `tailwind.config.js`:
-  - add `primaryDark`, `text` #172B3A, `success`, `info`, `disabled`, `disabledText`;
-  - change danger to #C53D43, warning to #B7791F and the background to #F6F9FB;
-  - set the type scale with an 11 px minimum;
-  - replace about 570 raw `slate-*`/`rose-*` classes;
-  - update `docs/Design.md` §1/§3, which disagrees with the SVGs.
-- [ ] **T10.26 Real bilingual UI** `FE` — move all copy into `t()` keys (today only `Header` uses them). Set `<html lang>`. Respect the profile's `preferred_language`.
+- [x] **T10.22 Per-role app shell** `FE` — `components/common/AppShell.tsx` is the layout route for every role: the header, an offline banner, and a role navigation bar under the header (scrolls sideways on phones and keeps the active tab in view).
+  - patient: Home, Records, Medications, Ask AI, More (`/patient`, `/patient/records`, `/patient/medications`, `/patient/ask`, `/patient/more`);
+  - doctor: Chamber, Prescriptions, More;
+  - assistant: Queue desk, TV display, More.
+  - Sections with no backend yet (doctor Dashboard/Patients, assistant Appointments/Patients) are deliberately not shown as dead links.
+- [x] **T10.23 Split `PatientDashboard`** `FE` — replaced by `PatientHomePage` (readings, today's doses, QR pass, shortcuts), `PatientRecordsPage`, `PatientMedicationsPage` and `PatientAskPage` (Ask AI as a full page; the floating button is gone). Each page loads its own data and has its own error/retry state.
+- [x] **T10.24 Shared state components** `FE` — `States.tsx` (`LoadingBlock`, `EmptyState`, `ErrorRetry`, `ProvenanceBadge`), `ConfirmDialog`, `ToastProvider`/`useToast`, `OfflineBanner`, `LogoutDialog`. Used by all the new pages. *Older components (DocumentVault, VitalsDashboard) still have their own banners — migrate them as they are reworked.*
+- [-] **T10.25 Design tokens** `FE` — *partly done:*
+  - done: all 14 colors from 01 Design System are in `tailwind.config.js` (`medivault-*`; danger #C53D43, warning #B7791F, background #F6F9FB);
+  - done: the type scale (`text-display` … `text-caption`, 11 px minimum), `rounded-card`, `min-h-touch`, a global focus ring;
+  - done: the default `slate` ramp is mapped to the text / secondary / border / disabled tokens, so existing screens pick up the palette;
+  - done: all 55 `text-[10px]` uses are now 11 px.
+  - **Remaining:** replace raw `rose-*`/`emerald-*`/`amber-*`/`indigo-*` classes with semantic tokens; update `docs/Design.md` §1/§3, which still disagrees with the SVGs.
+- [-] **T10.26 Real bilingual UI** `FE+BE` — *partly done:*
+  - done: `<html lang>` follows the chosen language;
+  - done: the choice is saved to the account (new `PATCH /auth/profile/` that accepts only `preferred_language`; any other field gets 403);
+  - done: navigation, header, offline banner, More page and logout dialog are translated.
+  - **Remaining:** move all other copy into `t()` keys. Then adopt the account's language on sign-in — deliberately off for now, because new accounts default to `bn` while most screens are still English.
 
 ### 10.D Patient screens — backend already exists — `NOT STARTED`
 
-- [ ] **T10.27 Medications page** `FE` (P20–P21d) — `/medications/`, `/medications/adherence-stats/`, `/medications/{id}/confirm-review/`:
-  - active list, details (prescriber, source, provenance), history, adherence with denominators, reminder settings;
-  - a review flow for new medicines: PENDING_REVIEW medicines, including every new prescription, are currently invisible to the patient, so their reminders never start.
+- [-] **T10.27 Medications page** `FE` (P20–P21d) — *partly done:*
+  - done: "Waiting for your review" lists PENDING_REVIEW medicines (previously invisible) with provenance badges, and "Review & confirm" → `confirm-review` starts reminders;
+  - done: the active list shows provenance, reminder times and doses left / refill warning.
+  - **Remaining:** details screen, history, adherence stats, reminder-time settings.
 - [ ] **T10.28 Refill alerts** `FE` (F019, G06) — show `refill_remaining_doses` / `refill_alert`.
 - [ ] **T10.29 Appointments + pre-visit intake** `FE` (P22, P24, P25) — `/appointments/` and `/appointments/{id}/pre-summary/` (3-question intake, visit brief).
 - [ ] **T10.30 Monthly reports** `FE` (P29) — library, preview, generate, download (`/reports/`, `/reports/generate/`, `/reports/{id}/download/`).
@@ -677,11 +683,8 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
   - member / type / date fields before upload; staged processing view;
   - original-vs-extraction review with an unsaved-changes guard and a "record saved" provenance screen; a unified timeline.
 - [ ] **T10.35 Ask AI** `FE` (P26–P27) — conversation history (`/ai/conversations/`, `/messages/`), a record picker vs "General education" mode, and "Explain this report" from a record.
-- [ ] **T10.36 Sharing management** `FE` (P33–P33f):
-  - a per-record picker (`specific_document_ids`);
-  - a list of active and past shares (`/sharing/sessions/active/`);
-  - "who viewed what" history from `ShareAuditLog`.
-- [ ] **T10.37 More / settings** `FE` (P34–P34g) — profile edit (`/auth/me/`), language screen, privacy, help, and a logout confirmation with an active-share warning.
+- [-] **T10.36 Sharing management** `FE` (P33–P33f) — *partly done:* the More page lists active shares (`/sharing/sessions/active/`) with "Revoke access". **Remaining:** per-record picker (`specific_document_ids`), past shares, "who viewed what" from `ShareAuditLog`.
+- [-] **T10.37 More / settings** `FE` (P34–P34g) — *partly done:* profile summary, language selector, active sharing, emergency note, and a logout confirmation that warns while a doctor still has access (header and More). **Remaining:** profile edit, privacy and help screens.
 
 ### 10.E Doctor screens — `NOT STARTED`
 
@@ -689,7 +692,7 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
 - [ ] **T10.39 QR scanning UX** `FE` (D04, D04a–b) — webcam QR reading (today the token is typed or pasted), a validating state, identity + scope confirmation.
 - [ ] **T10.40 Consultation workspace** `FE` (D03, D07) — open the shared documents, past prescriptions and current medicines in tabs; patient overview via `/doctor/patients/{id}/brief/`.
 - [ ] **T10.41 Prescription review & outcomes** `FE` (D10, D10a–b) — a review screen before signing; after saving, separate notification / extraction / reminder states.
-- [ ] **T10.42 Prescription history** `FE` (D14) — `GET /prescriptions/` + PDF.
+- [x] **T10.42 Prescription history** `FE` (D14) — `/doctor/prescriptions`: every prescription the doctor signed, newest first, with search (patient / diagnosis / medicine) and authenticated PDF download.
 - [ ] **T10.43 Queue No-show / Undo** `FE` (D06) — the backend state machine already allows both; add confirmations.
 
 ### 10.F Assistant screens — `NOT STARTED`
@@ -698,7 +701,7 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
 - [ ] **T10.45 Queue board actions** `FE` (A05) — No-show, Undo call, confirmation before transitions, outcome timestamps.
 - [ ] **T10.46 Wait estimate wording** `FE+BE` (A04, A06) — show "estimate, not a promise" with its basis, or "Estimate unavailable" (needs T10.68).
 - [ ] **T10.47 End-of-day panel** `FE` (A08) — `avg_consultation_minutes` and sample counts are returned but not shown.
-- [ ] **T10.48 Assistant settings / More / logout** `FE` (A09).
+- [-] **T10.48 Assistant settings / More / logout** `FE` (A09) — *partly done:* `/assistant/more` shows clinic and desk, language, and logout with confirmation. **Remaining:** assistant-specific settings.
 
 ### 10.G Auth & onboarding — `NOT STARTED`
 
@@ -724,6 +727,7 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
 - [ ] **T10.72 Unverified doctors** `BE` — assign-token should refuse unverified doctors (the UI already filters them out).
 - [ ] **T10.73 Alert audit** `BE` — store `acknowledged_at` / `acknowledged_by` on `DangerAlert`.
 - [ ] **T10.74 Upload date timezone bug** `BE` — `documents/serializers.py:70` uses `timezone.now().date()` (UTC), so uploads between 00:00 and 06:00 Dhaka get yesterday's date. Use `timezone.localdate()`.
+- [ ] **T10.75 Family scoping on list endpoints** `BE` (FAM-5) — `GET /medications/` (and other per-patient lists) return family members' rows too unless `family_member_id` is passed. The own-profile view should default to `family_member IS NULL`, as the vitals summary already does. The Medications page filters client-side for now.
 
 ### 10.I Mobile app — after the web app — `DEFERRED`
 
@@ -759,6 +763,7 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
 | 2026-11-29 | 10 | — | Opened Phase 10 after a design-vs-implementation audit of `Designs/` and a browser QA of all three roles (144 requirements: 42 done, 53 partial, 23 UI-missing with backend ready, 26 missing in both) | Claude Code |
 | 2026-11-29 | 10 | T10.1–T10.9 | Fixed broken frontend↔backend contracts (prescription save, interaction check, doctor brief, QR scope/revoke, token refresh, dose skip, alert acknowledge, walk-in doctor picker); added 12 contract tests (backend 1256 passed) | Claude Code |
 | 2026-11-29 | 10 | T10.10–T10.21 | Step 2 safety & honesty cleanups: removed demo role switcher & fake profile, role-scoped nav + /unauthorized, WebSocket storm fixed (≈150→1 connects), hard-coded demo values removed, honest labels (guidance, AI answers, provenance, queue states), Ask AI citations contract fixed, inline errors instead of alert(); backend 1257 passed | Claude Code |
+| 2026-11-29 | 10 | T10.22–T10.26 (+T10.27/36/37/42/48 partial) | Step 3: per-role web app shell & nested routes, patient Home/Records/Medications/Ask AI/More pages, doctor prescription history, shared state components & toasts, design tokens + type scale, language saved to profile (`PATCH /auth/profile/`); medicines awaiting review now visible and confirmable; backend 1258 passed | Claude Code |
 
 ---
 

@@ -27,17 +27,26 @@ export interface TodayMedicationsResponse {
   };
 }
 
+/** GET /medications/ row (backend MedicationSerializer). */
 export interface Medication {
   id: string;
-  brand_name: string;
+  family_member: string | null;
+  name: string;
   generic_name: string;
   strength: string;
-  dosage_form: string;
-  schedule_pattern: string;
-  instructions: string;
+  dosage_pattern: string;
   is_active: boolean;
-  provenance: 'PATIENT_ENTERED' | 'OCR_EXTRACTED' | 'CLINICIAN_AUTHORED';
   start_date: string;
+  end_date: string | null;
+  refill_remaining_doses: number;
+  refill_days_remaining?: number | null;
+  refill_alert?: boolean;
+  source_prescription: string | null;
+  source_document: string | null;
+  provenance: 'CLINICIAN_AUTHORED' | 'OCR_EXTRACTED' | 'MANUAL_ENTRY';
+  /** PENDING_REVIEW medicines have no active reminders until the patient confirms them. */
+  review_status: 'PENDING_REVIEW' | 'CONFIRMED';
+  reminders?: Array<{ id: string; reminder_time: string; label: string; is_enabled: boolean }>;
 }
 
 export const medicationsApi = {
@@ -56,7 +65,16 @@ export const medicationsApi = {
 
   getActiveMedications: async (): Promise<Medication[]> => {
     const { data } = await apiClient.get('/medications/');
-    return data.results || data;
+    return data.results || data.data || data;
+  },
+
+  /** Patient confirms a new (prescribed or extracted) medicine; its reminders start (PRD §7.4). */
+  confirmReview: async (medicationId: string, reminderTimes?: string[]) => {
+    const { data } = await apiClient.post(
+      `/medications/${medicationId}/confirm-review/`,
+      reminderTimes ? { reminder_times: reminderTimes } : {},
+    );
+    return data;
   },
 };
 

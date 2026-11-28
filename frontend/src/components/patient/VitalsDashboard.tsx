@@ -65,7 +65,7 @@ const CustomTooltip = ({ active, payload, label }: any) => {
     <div className="bg-slate-900/95 backdrop-blur-xs text-white p-3 rounded-xl shadow-xl border border-slate-700 text-xs min-w-[190px] space-y-1.5">
       <div className="font-bold border-b border-slate-700/80 pb-1 flex items-center justify-between text-slate-300">
         <span>{point?.fullDate || label}</span>
-        {point?.time && <span className="text-[10px] text-slate-400 font-normal">{point.time}</span>}
+        {point?.time && <span className="text-[11px] text-slate-400 font-normal">{point.time}</span>}
       </div>
 
       {point?.glucose !== undefined && (
@@ -450,13 +450,13 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
             <span>Blood Glucose</span>
             <div className="flex items-center space-x-1.5">
               {summary?.glucose?.latest && (
-                <span className="text-[10px] bg-slate-200/80 text-slate-700 px-2 py-0.5 rounded-full font-medium">
+                <span className="text-[11px] bg-slate-200/80 text-slate-700 px-2 py-0.5 rounded-full font-medium">
                   {summary.glucose.latest.context}
                 </span>
               )}
               {latestGlucoseAssess && (
                 <span
-                  className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                  className={`text-[11px] px-2 py-0.5 rounded-full font-bold ${
                     !latestGlucoseAssess.isOutOfRange
                       ? 'bg-emerald-100 text-emerald-800'
                       : latestGlucoseAssess.severity === 'CRITICAL'
@@ -520,13 +520,13 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
             </span>
             <div className="flex items-center space-x-1.5">
               {summary?.blood_pressure?.latest?.pulse_bpm && (
-                <span className="text-[10px] bg-slate-200/80 text-slate-700 px-2 py-0.5 rounded-full font-medium">
+                <span className="text-[11px] bg-slate-200/80 text-slate-700 px-2 py-0.5 rounded-full font-medium">
                   {summary.blood_pressure.latest.pulse_bpm} bpm
                 </span>
               )}
               {latestBpAssess && (
                 <span
-                  className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                  className={`text-[11px] px-2 py-0.5 rounded-full font-bold ${
                     !latestBpAssess.isOutOfRange
                       ? 'bg-emerald-100 text-emerald-800'
                       : latestBpAssess.severity === 'CRITICAL'
@@ -591,7 +591,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
               <span>Weight & BMI</span>
             </span>
             {summary?.weight?.latest?.bmi_category && (
-              <span className="text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
+              <span className="text-[11px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
                 {summary.weight.latest.bmi_category}
               </span>
             )}
@@ -934,7 +934,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                     )}
                     <span className="font-semibold">{liveGlucoseAssessment.warningTitle}</span>
                     {liveGlucoseAssessment.isOutOfRange && (
-                      <span className="ml-auto text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider bg-white/80 border border-current">
+                      <span className="ml-auto text-[11px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider bg-white/80 border border-current">
                         Warning
                       </span>
                     )}
@@ -1011,7 +1011,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                     )}
                     <span className="font-semibold">{liveBpAssessment.warningTitle}</span>
                     {liveBpAssessment.isOutOfRange && (
-                      <span className="ml-auto text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider bg-white/80 border border-current">
+                      <span className="ml-auto text-[11px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider bg-white/80 border border-current">
                         Warning
                       </span>
                     )}
@@ -1114,7 +1114,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                 </div>
                 <div>
                   <div className="flex items-center space-x-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-white/90 border border-current">
+                    <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-white/90 border border-current">
                       {postSubmitAlert.assessment.severity === 'CRITICAL'
                         ? 'Immediate Action Required'
                         : 'Out of Normal Range'}

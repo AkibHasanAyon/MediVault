@@ -424,7 +424,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                   <h4 className="text-xs font-black text-slate-900 uppercase tracking-wider">
                     Background OCR & AI Processing ({activeProcessingDocs.length} {activeProcessingDocs.length === 1 ? 'document' : 'documents'})
                   </h4>
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-teal-800">
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-teal-100 text-teal-800">
                     <span className="w-1.5 h-1.5 rounded-full bg-teal-600 mr-1 animate-pulse" />
                     Live
                   </span>
@@ -558,50 +558,50 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <h4 className="text-sm font-bold text-slate-900">{doc.title || badge.label}</h4>
-                      <span className={`text-[10px] px-2 py-0.5 rounded-full border font-semibold ${badge.color}`}>
+                      <span className={`text-[11px] px-2 py-0.5 rounded-full border font-semibold ${badge.color}`}>
                         {badge.label}
                       </span>
 
                       {/* Real-time Status Badges */}
                       {doc.processing_status === 'PENDING' && (
-                        <span className="flex items-center space-x-1 text-[10px] text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full font-bold">
+                        <span className="flex items-center space-x-1 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full font-bold">
                           <Clock className="w-3 h-3 animate-pulse" />
                           <span>Queued in Background</span>
                         </span>
                       )}
                       {doc.processing_status === 'PROCESSING_OCR' && (
-                        <span className="flex items-center space-x-1 text-[10px] text-sky-800 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-full font-bold">
+                        <span className="flex items-center space-x-1 text-[11px] text-sky-800 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-full font-bold">
                           <RefreshCw className="w-3 h-3 animate-spin text-sky-600" />
                           <span>Scanning OCR...</span>
                         </span>
                       )}
                       {doc.processing_status === 'EXTRACTING_AI' && (
-                        <span className="flex items-center space-x-1 text-[10px] text-indigo-800 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-full font-bold">
+                        <span className="flex items-center space-x-1 text-[11px] text-indigo-800 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-full font-bold">
                           <Sparkles className="w-3 h-3 text-indigo-600 animate-pulse" />
                           <span>AI Extracting Entities...</span>
                         </span>
                       )}
                       {isFailed && (
-                        <span className="flex items-center space-x-1 text-[10px] text-rose-800 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full font-bold">
+                        <span className="flex items-center space-x-1 text-[11px] text-rose-800 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full font-bold">
                           <AlertTriangle className="w-3 h-3" />
                           <span>Processing Failed</span>
                         </span>
                       )}
                       {isCompleted && !isConfirmed && (
-                        <span className="flex items-center space-x-1 text-[10px] text-emerald-800 bg-emerald-50 border border-emerald-300 px-2 py-0.5 rounded-full font-extrabold animate-pulse">
+                        <span className="flex items-center space-x-1 text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-300 px-2 py-0.5 rounded-full font-extrabold animate-pulse">
                           <Sparkles className="w-3 h-3 text-emerald-600" />
                           <span>Ready to Verify</span>
                         </span>
                       )}
                       {isConfirmed && (
-                        <span className="flex items-center space-x-0.5 text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full font-bold">
+                        <span className="flex items-center space-x-0.5 text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full font-bold">
                           <CheckCircle2 className="w-3 h-3" />
                           <span>User-confirmed</span>
                         </span>
                       )}
 
                       {totalEntities > 0 && (
-                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold border border-slate-200">
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold border border-slate-200">
                           {totalEntities} clinical {totalEntities === 1 ? 'item' : 'items'}
                         </span>
                       )}
@@ -771,7 +771,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                     <div className="flex items-center space-x-2.5 truncate">
                       <FileImage className="w-4 h-4 text-teal-600 shrink-0" />
                       <span className="font-semibold text-slate-800 truncate">{f.name}</span>
-                      <span className="text-[10px] text-slate-400 shrink-0">
+                      <span className="text-[11px] text-slate-400 shrink-0">
                         ({(f.size / (1024 * 1024)).toFixed(2)} MB)
                       </span>
                     </div>
@@ -987,25 +987,25 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
               {!isEditing ? (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1 text-xs">
                   <div>
-                    <span className="text-slate-400 block text-[10px] font-bold uppercase tracking-wider">
+                    <span className="text-slate-400 block text-[11px] font-bold uppercase tracking-wider">
                       Title
                     </span>
                     <span className="font-bold text-slate-800">{editTitle || selectedDoc.title || 'Untitled Document'}</span>
                   </div>
                   <div>
-                    <span className="text-slate-400 block text-[10px] font-bold uppercase tracking-wider">
+                    <span className="text-slate-400 block text-[11px] font-bold uppercase tracking-wider">
                       Consultation Date
                     </span>
                     <span className="font-bold text-slate-800">{editDate || 'Not stated'}</span>
                   </div>
                   <div>
-                    <span className="text-slate-400 block text-[10px] font-bold uppercase tracking-wider">
+                    <span className="text-slate-400 block text-[11px] font-bold uppercase tracking-wider">
                       Ordering Doctor
                     </span>
                     <span className="font-bold text-slate-800">{editDoctor || 'Not stated'}</span>
                   </div>
                   <div>
-                    <span className="text-slate-400 block text-[10px] font-bold uppercase tracking-wider">
+                    <span className="text-slate-400 block text-[11px] font-bold uppercase tracking-wider">
                       Clinic / Center
                     </span>
                     <span className="font-bold text-slate-800">{editClinic || 'Not stated'}</span>
@@ -1014,7 +1014,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs">
                   <div>
-                    <label className="text-slate-500 block text-[10px] font-bold uppercase mb-1">
+                    <label className="text-slate-500 block text-[11px] font-bold uppercase mb-1">
                       Document Title
                     </label>
                     <input
@@ -1026,7 +1026,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                     />
                   </div>
                   <div>
-                    <label className="text-slate-500 block text-[10px] font-bold uppercase mb-1">
+                    <label className="text-slate-500 block text-[11px] font-bold uppercase mb-1">
                       Document Type
                     </label>
                     <select
@@ -1042,7 +1042,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                     </select>
                   </div>
                   <div>
-                    <label className="text-slate-500 block text-[10px] font-bold uppercase mb-1">
+                    <label className="text-slate-500 block text-[11px] font-bold uppercase mb-1">
                       Consultation / Test Date
                     </label>
                     <input
@@ -1053,7 +1053,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                     />
                   </div>
                   <div>
-                    <label className="text-slate-500 block text-[10px] font-bold uppercase mb-1">
+                    <label className="text-slate-500 block text-[11px] font-bold uppercase mb-1">
                       Doctor / Ordering Clinician (Referred By)
                     </label>
                     <input
@@ -1065,7 +1065,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="text-slate-500 block text-[10px] font-bold uppercase mb-1">
+                    <label className="text-slate-500 block text-[11px] font-bold uppercase mb-1">
                       Clinic / Hospital / Diagnostic Centre
                     </label>
                     <input
@@ -1134,7 +1134,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                     }`}
                   >
                     <span>All</span>
-                    <span className="text-[10px] opacity-80">({editEntities.length})</span>
+                    <span className="text-[11px] opacity-80">({editEntities.length})</span>
                   </button>
 
                   {Object.entries(categoryCounts).map(([cat, count]) => (
@@ -1149,7 +1149,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                       }`}
                     >
                       <span>{cat}</span>
-                      <span className="text-[10px] opacity-80">({count})</span>
+                      <span className="text-[11px] opacity-80">({count})</span>
                     </button>
                   ))}
                 </div>
@@ -1204,11 +1204,11 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                                 <div>
                                   <div className="flex items-center space-x-2">
                                     <span className="font-bold text-slate-900">{name || 'Unnamed Finding'}</span>
-                                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-semibold uppercase">
+                                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-semibold uppercase">
                                       {type}
                                     </span>
                                     {lowConfidence(ent, selectedDoc) && (
-                                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold border border-amber-200">
+                                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold border border-amber-200">
                                         Low confidence — check
                                       </span>
                                     )}
@@ -1219,7 +1219,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                                 </div>
                               </div>
                               {ent.is_abnormal && (
-                                <span className="text-[10px] font-bold text-rose-600 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md shrink-0">
+                                <span className="text-[11px] font-bold text-rose-600 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md shrink-0">
                                   Abnormal Finding
                                 </span>
                               )}
@@ -1263,11 +1263,11 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                             <div>
                               <div className="flex items-center space-x-2">
                                 <span className="font-bold text-slate-900">{name || 'Unnamed Item'}</span>
-                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-semibold uppercase">
+                                <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-semibold uppercase">
                                   {type}
                                 </span>
                                 {lowConfidence(ent, selectedDoc) && (
-                                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold border border-amber-200">
+                                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold border border-amber-200">
                                         Low confidence — check
                                       </span>
                                     )}
@@ -1290,7 +1290,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                                 {value} {ent.unit || ''}
                               </span>
                               {ent.reference_range && (
-                                <span className="block text-[10px] text-slate-500 mt-0.5 leading-tight font-medium">
+                                <span className="block text-[11px] text-slate-500 mt-0.5 leading-tight font-medium">
                                   Ref: {ent.reference_range}
                                 </span>
                               )}
@@ -1342,7 +1342,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                           isLongObservation ? (
                             <div className="space-y-2 pt-1">
                               <div>
-                                <label className="text-[10px] text-slate-400 font-bold uppercase block mb-0.5">
+                                <label className="text-[11px] text-slate-400 font-bold uppercase block mb-0.5">
                                   Observation Finding / Measurement
                                 </label>
                                 <textarea
@@ -1355,7 +1355,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                               </div>
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                 <div>
-                                  <label className="text-[10px] text-slate-400 font-bold uppercase block mb-0.5">Reference / Notes</label>
+                                  <label className="text-[11px] text-slate-400 font-bold uppercase block mb-0.5">Reference / Notes</label>
                                   <input
                                     type="text"
                                     value={ent.reference_range || ''}
@@ -1380,7 +1380,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                           ) : (
                             <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-1">
                               <div>
-                                <label className="text-[10px] text-slate-400 font-bold uppercase block mb-0.5">Value</label>
+                                <label className="text-[11px] text-slate-400 font-bold uppercase block mb-0.5">Value</label>
                                 <input
                                   type="text"
                                   value={value}
@@ -1390,7 +1390,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                                 />
                               </div>
                               <div>
-                                <label className="text-[10px] text-slate-400 font-bold uppercase block mb-0.5">Unit</label>
+                                <label className="text-[11px] text-slate-400 font-bold uppercase block mb-0.5">Unit</label>
                                 <input
                                   type="text"
                                   value={ent.unit || ''}
@@ -1400,7 +1400,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                                 />
                               </div>
                               <div>
-                                <label className="text-[10px] text-slate-400 font-bold uppercase block mb-0.5">Ref Range</label>
+                                <label className="text-[11px] text-slate-400 font-bold uppercase block mb-0.5">Ref Range</label>
                                 <input
                                   type="text"
                                   value={ent.reference_range || ''}
@@ -1425,7 +1425,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                         ) : type === 'MEDICATION' ? (
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                             <div>
-                              <label className="text-[10px] text-slate-400 font-bold uppercase block mb-0.5">
+                              <label className="text-[11px] text-slate-400 font-bold uppercase block mb-0.5">
                                 Dosage / Pattern
                               </label>
                               <input
@@ -1437,7 +1437,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                               />
                             </div>
                             <div>
-                              <label className="text-[10px] text-slate-400 font-bold uppercase block mb-0.5">
+                              <label className="text-[11px] text-slate-400 font-bold uppercase block mb-0.5">
                                 Notes / Instructions
                               </label>
                               <input

@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { Header } from '../../components/common/Header';
 import { LiveQueueBoard } from '../../components/assistant/LiveQueueBoard';
 import { WalkInRegistrationModal } from '../../components/assistant/WalkInRegistrationModal';
 import { queueApi, QueueEntry, DailyQueueSummary } from '../../api/queue';
@@ -42,8 +41,7 @@ export const AssistantDeskPage: React.FC = () => {
   });
 
   return (
-    <div className="min-h-screen bg-medivault-bg flex flex-col">
-      <Header />
+    <div className="flex-1 flex flex-col">
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
         {/* Top Header & Actions */}
@@ -86,7 +84,7 @@ export const AssistantDeskPage: React.FC = () => {
         {/* Analytics Summary Cards */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div className="p-4 bg-white rounded-2xl border border-slate-200 shadow-sm">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
               Total Registered
             </span>
             <span className="text-2xl font-black text-slate-900 mt-1 block">
@@ -96,7 +94,7 @@ export const AssistantDeskPage: React.FC = () => {
           </div>
 
           <div className="p-4 bg-white rounded-2xl border border-slate-200 shadow-sm">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
               Completed (Seen)
             </span>
             <span className="text-2xl font-black text-emerald-600 mt-1 block">
@@ -106,7 +104,7 @@ export const AssistantDeskPage: React.FC = () => {
           </div>
 
           <div className="p-4 bg-white rounded-2xl border border-slate-200 shadow-sm">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
               Avg. Patient Wait
             </span>
             <span className="text-2xl font-black text-slate-900 mt-1 block">
@@ -122,7 +120,7 @@ export const AssistantDeskPage: React.FC = () => {
           </div>
 
           <div className="p-4 bg-white rounded-2xl border border-slate-200 shadow-sm">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
               No-Show Rate
             </span>
             <span className="text-2xl font-black text-rose-600 mt-1 block">

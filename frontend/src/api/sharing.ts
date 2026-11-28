@@ -75,6 +75,18 @@ export interface DoctorScanResult {
   permitted_scope: ShareScope;
 }
 
+/** One open consultation share (ConsultationShareSerializer). */
+export interface ActiveShare {
+  id: string;
+  doctor: string | null;
+  doctor_name: string | null;
+  doctor_bmdc: string | null;
+  permitted_scope: ShareScope;
+  is_active: boolean;
+  expires_at: string;
+  created_at: string;
+}
+
 /** Machine-readable reasons the scan endpoint returns (PRD QR-4). */
 export type ScanFailureCode =
   | 'TOKEN_INVALID'
@@ -100,6 +112,12 @@ export const sharingApi = {
   revokeQR: async (shareId: string) => {
     const { data } = await apiClient.post(`/sharing/${shareId}/revoke/`);
     return data;
+  },
+
+  /** GET /sharing/sessions/active/ — the patient's shares that are still open. */
+  listActiveShares: async (): Promise<ActiveShare[]> => {
+    const { data } = await apiClient.get('/sharing/sessions/active/');
+    return data.data || [];
   },
 
   scanQR: async (token: string): Promise<DoctorScanResult> => {
