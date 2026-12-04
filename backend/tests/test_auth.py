@@ -17,7 +17,8 @@ class TestAuthenticationEndpoints:
             "password": "StrongPassword#2026",
             "full_name": "Rahim Ahmed",
             "role": "PATIENT",
-            "preferred_language": "bn"
+            "preferred_language": "bn",
+            "accept_terms": True,
         }
         response = api_client.post('/api/v1/auth/register/', data=payload, format='json')
         assert response.status_code == 201
@@ -92,6 +93,8 @@ class TestAuthenticationEndpoints:
         """Registration uses given information and saves to PatientProfile without dummy data."""
         payload = {
             "email": "real.patient@example.com",
+            "phone_number": "01799887700",
+            "accept_terms": True,
             "full_name": "Mustafizur Rahman",
             "role": "PATIENT",
             "gender": "MALE",

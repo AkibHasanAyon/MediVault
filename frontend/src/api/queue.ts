@@ -75,7 +75,37 @@ export interface DailyQueueSummary {
   };
 }
 
+/** Honest wait estimate returned when a token is issued (PRD AS-4, design A04/A04a). */
+export interface WaitEstimate {
+  /** null = "Estimate unavailable": no completed visits to base it on. */
+  minutes: number | null;
+  patients_ahead: number;
+  per_patient_minutes: number | null;
+  /** How many completed visits the average uses, and from when. */
+  samples: number;
+  basis: 'TODAY' | 'LAST_30_DAYS' | 'NONE';
+}
+
+/** GET /assistant/queue/patients/lookup/ — masked identity only, no health data. */
+export interface PatientLookup {
+  found: boolean;
+  phone: string;
+  patient?: {
+    display_name: string; // e.g. "Rahim A."
+    gender: string | null;
+    family_members: Array<{ id: string; first_name: string; relationship: string }>;
+  };
+  active_tokens_today?: Array<{ token: string; doctor_name: string; state: string; family_member_id: string | null }>;
+}
+
 export const queueApi = {
+  lookupPatient: async (phone: string, clinicId?: string): Promise<PatientLookup> => {
+    const params = new URLSearchParams({ phone });
+    if (clinicId) params.append('clinic_id', clinicId);
+    const { data } = await apiClient.get(`/assistant/queue/patients/lookup/?${params.toString()}`);
+    return data;
+  },
+
   // Assistant Desk
   assignToken: async (payload: {
     patient_phone: string;
@@ -83,10 +113,12 @@ export const queueApi = {
     doctor_id: string;
     clinic_id?: string;
     gender?: string;
+    family_member_id?: string;
   }): Promise<{
     data: QueueEntry;
     position_in_queue: number;
     estimated_wait_minutes: number;
+    wait_estimate?: WaitEstimate;
     notification_status?: 'SUBMITTED' | 'FAILED' | 'NO_CONTACT';
   }> => {
     const { data } = await apiClient.post('/assistant/queue/assign-token/', payload);
@@ -135,6 +167,18 @@ export const queueApi = {
 
   doctorSkipPatient: async (entryId: string) => {
     const { data } = await apiClient.post(`/doctor/queue/${entryId}/skip/`);
+    return data;
+  },
+
+  /** Patient did not come in when called. */
+  doctorNoShow: async (entryId: string) => {
+    const { data } = await apiClient.post(`/doctor/queue/${entryId}/no-show/`);
+    return data;
+  },
+
+  /** Called by mistake: back to waiting (audited). */
+  doctorUndoCall: async (entryId: string) => {
+    const { data } = await apiClient.post(`/doctor/queue/${entryId}/undo-call/`);
     return data;
   },
 

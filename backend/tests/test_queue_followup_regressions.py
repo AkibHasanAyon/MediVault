@@ -68,6 +68,10 @@ def test_assistant_cannot_call_second_patient(desk):
 def test_appointment_cannot_be_checked_in_twice(desk):
     from apps.appointments.models import Appointment
     entry = _issue(desk, "01710000004")
+    # The walk-in token above only creates the patient; finish it so the appointment check-in
+    # is not refused by the one-active-token-per-day rule (tested separately below).
+    entry.state = QueueEntry.State.DONE
+    entry.save(update_fields=["state"])
     appt = Appointment.objects.create(
         patient=entry.patient, doctor=desk["doctor"].doctor_profile, clinic=desk["clinic"],
         scheduled_date=timezone.localdate(),
@@ -102,3 +106,39 @@ def test_vitals_summary_excludes_family_members():
     assert own["glucose"]["avg_7_days"] == 6.0
     childs = client.get(f"/api/v1/health-logs/vitals/summary/?family_member_id={child.id}").data["data"]
     assert childs["glucose"]["avg_7_days"] == 14.0
+
+
+def test_patient_cannot_hold_two_active_tokens_with_same_doctor(desk):
+    first = _issue(desk, "01710000005")
+    r = desk["ac"].post(ASSIGN, {"patient_phone": "01710000005", "patient_name": "Walk In",
+                                 "doctor_id": str(desk["doctor"].doctor_profile.id), "clinic_id": str(desk["clinic"].id)}, format="json")
+    assert r.status_code == 409 and r.data["code"] == "ALREADY_IN_QUEUE" and r.data["existing_token"] == first.token_display
+    first.state = QueueEntry.State.DONE
+    first.save(update_fields=["state"])
+    assert _issue(desk, "01710000005").token_display != first.token_display
+
+
+def test_wait_estimate_is_unavailable_without_history(desk):
+    r = desk["ac"].post(ASSIGN, {"patient_phone": "01710000006", "patient_name": "Walk In",
+                                 "doctor_id": str(desk["doctor"].doctor_profile.id), "clinic_id": str(desk["clinic"].id)}, format="json")
+    est = r.data["wait_estimate"]
+    assert est["minutes"] is None and est["basis"] == "NONE" and est["samples"] == 0 and est["patients_ahead"] == 0  # first in line
+
+
+def test_doctor_no_show_and_undo_call(desk):
+    first = _issue(desk, "01710000007")
+    second = _issue(desk, "01710000008")
+    desk["dc"].post("/api/v1/doctor/queue/call-next/", {}, format="json")
+    first.refresh_from_db()
+    assert first.state == "CALLED_IN"
+    r = desk["dc"].post(f"/api/v1/doctor/queue/{first.id}/undo-call/", {}, format="json")
+    assert r.status_code == 200 and r.data["data"]["state"] == "WAITING"
+    assert QueueStateChange.objects.filter(entry=first, is_undo=True).exists()
+    # Undo only applies to a called patient.
+    assert desk["dc"].post(f"/api/v1/doctor/queue/{second.id}/undo-call/", {}, format="json").status_code == 409
+    r = desk["dc"].post(f"/api/v1/doctor/queue/{second.id}/no-show/", {}, format="json")
+    assert r.status_code == 200 and r.data["data"]["state"] == "NO_SHOW"
+    # Another doctor's entry is not reachable.
+    from tests.qa.qa_common import make_doctor
+    other = auth(APIClient(), make_doctor())
+    assert other.post(f"/api/v1/doctor/queue/{first.id}/no-show/", {}, format="json").status_code == 404

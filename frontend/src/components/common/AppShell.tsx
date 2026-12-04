@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, Link } from 'react-router-dom';
+import { ActiveProfileProvider, useActiveProfile } from '../../context/ActiveProfileContext';
 import {
   Home,
   FileText,
@@ -10,9 +11,14 @@ import {
   ClipboardList,
   Users,
   Tv,
+  CalendarDays,
+  FileBarChart,
+  LayoutDashboard,
+  UsersRound,
 } from 'lucide-react';
 import { Header } from './Header';
 import { OfflineBanner } from './OfflineBanner';
+import { ConsentGate } from './ConsentGate';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 
@@ -26,7 +32,8 @@ interface NavItem {
 
 /**
  * Per-role sections, following the role navigation in Designs/01 (Home / Records / Medications /
- * Ask AI / More for patients). Only sections that exist are listed — no dead links.
+ * Ask AI / More for patients). The web nav also lists Appointments and Reports, which the mobile
+ * design reaches from Home/More. Only sections that exist are listed — no dead links.
  * Web layout: a navigation bar under the header that scrolls horizontally on narrow screens;
  * the mobile app will use the designed bottom tab bar instead.
  */
@@ -37,12 +44,15 @@ const navFor = (role: string | null, clinicId?: string): NavItem[] => {
         { to: '/patient', labelKey: 'nav_home', Icon: Home, end: true },
         { to: '/patient/records', labelKey: 'nav_records', Icon: FileText },
         { to: '/patient/medications', labelKey: 'nav_medications', Icon: Pill },
+        { to: '/patient/appointments', labelKey: 'nav_appointments', Icon: CalendarDays },
+        { to: '/patient/reports', labelKey: 'nav_reports', Icon: FileBarChart },
         { to: '/patient/ask', labelKey: 'nav_ask_ai', Icon: Bot },
         { to: '/patient/more', labelKey: 'nav_more', Icon: MoreHorizontal },
       ];
     case 'DOCTOR':
       return [
-        { to: '/doctor', labelKey: 'nav_queue', Icon: Stethoscope, end: true },
+        { to: '/doctor', labelKey: 'nav_dashboard', Icon: LayoutDashboard, end: true },
+        { to: '/doctor/chamber', labelKey: 'nav_queue', Icon: Stethoscope },
         { to: '/doctor/prescriptions', labelKey: 'nav_prescriptions', Icon: ClipboardList },
         { to: '/doctor/more', labelKey: 'nav_more', Icon: MoreHorizontal },
       ];
@@ -58,8 +68,61 @@ const navFor = (role: string | null, clinicId?: string): NavItem[] => {
   }
 };
 
-export const AppShell: React.FC = () => {
+/** Pages that show the selected family profile; the rest are account-level. */
+const PROFILE_AWARE = ['/patient', '/patient/records', '/patient/timeline', '/patient/medications', '/patient/alerts'];
+
+const PatientProfileBar: React.FC = () => {
+  const { user } = useAuth();
+  const { members, activeId, activeMember, setActive } = useActiveProfile();
+  const location = useLocation();
+  const path = location.pathname.replace(/\/$/, '') || '/';
+  const aware = PROFILE_AWARE.some((p) => path === p || (p !== "/patient" && path.startsWith(`${p}/`)));
+  if (members.length === 0 && !activeId) {
+    return null; // no family profiles yet: nothing to switch
+  }
+  return (
+    <div className={`border-b ${activeMember ? 'bg-amber-50 border-amber-200' : 'bg-slate-50 border-slate-200'}`}>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-secondary">
+        <label className="flex items-center gap-2">
+          <UsersRound className="w-4 h-4 text-slate-500" />
+          <span className="text-slate-600">Viewing</span>
+          <select
+            value={activeId || ''}
+            onChange={(e) => setActive(e.target.value || null)}
+            className="px-2 py-1 border border-slate-300 rounded-lg bg-white text-slate-900 font-semibold"
+            aria-label="Whose health records to show"
+          >
+            <option value="">{user?.full_name} (me)</option>
+            {members.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.full_name} ({m.relationship.toLowerCase()})
+              </option>
+            ))}
+          </select>
+        </label>
+        {activeMember && aware && (
+          <span className="text-amber-900">Readings, medicines and records you add here are saved to {activeMember.full_name}'s profile.</span>
+        )}
+        {activeMember && !aware && path !== '/patient/family' && (
+          <span className="text-slate-600">This page is for your own account and is not filtered by family profile.</span>
+        )}
+        <Link to="/patient/family" className="ml-auto text-label text-medivault-primaryDark hover:underline">
+          Manage family
+        </Link>
+      </div>
+    </div>
+  );
+};
+
+export const AppShell: React.FC = () => (
+  <ActiveProfileProvider>
+    <ShellInner />
+  </ActiveProfileProvider>
+);
+
+const ShellInner: React.FC = () => {
   const { role, user } = useAuth();
+  const { activeId } = useActiveProfile();
   const { t } = useLanguage();
   const items = navFor(role, user?.clinic_id);
   const location = useLocation();
@@ -99,7 +162,13 @@ export const AppShell: React.FC = () => {
           </div>
         </nav>
       )}
-      <Outlet />
+      {role === 'PATIENT' && <PatientProfileBar />}
+      {/* Remount the page when the viewed person changes so every fetch is for that person. */}
+      <div key={role === 'PATIENT' ? activeId || 'self' : 'staff'} className="flex-1 flex flex-col">
+        <ConsentGate>
+          <Outlet />
+        </ConsentGate>
+      </div>
     </div>
   );
 };

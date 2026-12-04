@@ -97,6 +97,46 @@ def _consult_durations(qs):
     return durations
 
 
+def consult_stats(clinic_id, doctor_id, on_date=None):
+    """
+    (average minutes, number of visits it is based on, basis) for this doctor's completed visits:
+    today's first, then the last HISTORY_DAYS days. (None, 0, 'NONE') with nothing to learn from.
+    """
+    on_date = on_date or timezone.localdate()
+    base = QueueEntry.objects.filter(
+        clinic_id=clinic_id, doctor_id=doctor_id, state=S.DONE,
+        called_at__isnull=False, completed_at__isnull=False,
+    )
+    for basis, qs in (
+        ('TODAY', base.filter(queue_date=on_date)),
+        ('LAST_30_DAYS', base.filter(queue_date__gte=on_date - timedelta(days=HISTORY_DAYS), queue_date__lte=on_date)),
+    ):
+        durations = _consult_durations(qs)
+        if durations:
+            return sum(durations) / len(durations), len(durations), basis
+    return None, 0, 'NONE'
+
+
+def wait_estimate(clinic_id, doctor_id, on_date=None) -> dict:
+    """
+    Honest wait estimate for a new token (PRD AS-4, design A04/A04a): minutes is None when there
+    are no completed visits to base it on, instead of inventing a number.
+    """
+    on_date = on_date or timezone.localdate()
+    ahead = QueueEntry.objects.filter(
+        clinic_id=clinic_id, doctor_id=doctor_id, queue_date=on_date,
+    ).filter(Q(state=S.WAITING) | Q(state=S.CALLED_IN) | Q(state=S.IN_CHAMBER)).count()
+    per_patient, samples, basis = consult_stats(clinic_id, doctor_id, on_date)
+    minutes = min(int(round(ahead * per_patient)), 32767) if per_patient is not None else None
+    return {
+        "minutes": minutes,
+        "patients_ahead": ahead,
+        "per_patient_minutes": round(per_patient, 1) if per_patient is not None else None,
+        "samples": samples,
+        "basis": basis,
+    }
+
+
 def average_consult_minutes(clinic_id, doctor_id, on_date=None):
     """
     Average consultation length (called -> completed) for this doctor's completed visits:

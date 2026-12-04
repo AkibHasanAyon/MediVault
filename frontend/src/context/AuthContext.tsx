@@ -9,6 +9,8 @@ interface AuthContextType {
   loginWithOtp: (identifier: string, otp: string) => Promise<void>;
   register: (payload: RegisterPayload) => Promise<void>;
   logout: () => Promise<void>;
+  /** Replace the cached profile (e.g. after accepting the terms). */
+  updateUser: (profile: UserProfile) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -88,6 +90,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const updateUser = (profile: UserProfile) => {
+    localStorage.setItem('user', JSON.stringify(profile));
+    setUser(profile);
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -98,6 +105,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loginWithOtp,
         register,
         logout,
+        updateUser,
       }}
     >
       {children}

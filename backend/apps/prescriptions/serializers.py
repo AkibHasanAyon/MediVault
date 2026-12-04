@@ -56,12 +56,8 @@ class PrescriptionDetailSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'doctor', 'created_at']
 
     def get_pdf_url(self, obj) -> str | None:
-        if obj.pdf_file:
-            request = self.context.get('request')
-            if request:
-                return request.build_absolute_uri(obj.pdf_file.url)
-            return obj.pdf_file.url
-        return None
+        # Authenticated endpoint (generates the PDF on first request); media is not served publicly.
+        return f"/api/v1/prescriptions/{obj.id}/pdf/"
 
 
 class PrescriptionCreateSerializer(serializers.ModelSerializer):

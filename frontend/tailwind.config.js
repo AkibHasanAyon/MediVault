@@ -22,6 +22,15 @@ const tokens = {
   disabledText: '#7B8B98',
 };
 
+/** 500-900 ramps anchored on each semantic token (600 = the token itself). */
+const ramp = {
+  danger: { 500: '#D2575C', 600: tokens.danger, 700: '#A3343A', 800: '#842B30', 900: '#6B2327' },
+  warning: { 500: '#C98A2E', 600: tokens.warning, 700: '#96631A', 800: '#7A5116', 900: '#634212' },
+  success: { 500: '#1F9A6B', 600: tokens.success, 700: '#126E4C', 800: '#0F5A3E', 900: '#0C4A33' },
+  info: { 500: '#3B8BC7', 600: tokens.info, 700: '#216394', 800: '#1B5079', 900: '#164063' },
+  primary: { 500: '#12919E', 600: tokens.primary, 700: tokens.primaryDark, 800: '#064F57', 900: '#053F46' },
+};
+
 export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
@@ -34,6 +43,17 @@ export default {
           bg: tokens.background,
           card: tokens.surface,
         },
+        // Semantic ramps: the strong shades (500-900) of each raw family resolve to the design token
+        // for its meaning, so existing classes such as text-rose-700 or bg-emerald-600 render in the
+        // design palette. Light tints (50-400) keep Tailwind's values for backgrounds and borders.
+        rose: { ...defaultColors.rose, ...ramp.danger },
+        red: { ...defaultColors.red, ...ramp.danger },
+        amber: { ...defaultColors.amber, ...ramp.warning },
+        emerald: { ...defaultColors.emerald, ...ramp.success },
+        green: { ...defaultColors.green, ...ramp.success },
+        sky: { ...defaultColors.sky, ...ramp.info },
+        blue: { ...defaultColors.blue, ...ramp.info },
+        teal: { ...defaultColors.teal, ...ramp.primary },
         // Neutral ramp aligned to the design's text / secondary / border / disabled tokens so the
         // existing slate-* classes render in the design palette without touching every component.
         slate: {

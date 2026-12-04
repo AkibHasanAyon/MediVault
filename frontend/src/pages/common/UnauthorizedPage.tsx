@@ -6,7 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 
 const HOME: Record<string, { to: string; label: string }> = {
   PATIENT: { to: '/patient', label: 'Go to my health records' },
-  DOCTOR: { to: '/doctor', label: 'Go to my chamber desk' },
+  DOCTOR: { to: '/doctor', label: 'Go to my dashboard' },
   ASSISTANT: { to: '/assistant', label: 'Go to the assistant desk' },
   ADMIN: { to: '/assistant', label: 'Go to the assistant desk' },
 };

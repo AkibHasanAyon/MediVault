@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { LogoutDialog } from './LogoutDialog';
+import { NotificationBell } from './NotificationBell';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { Shield, Globe, LogOut, User as UserIcon } from 'lucide-react';
@@ -26,7 +27,8 @@ export const Header: React.FC = () => {
           <div className="w-10 h-10 shrink-0 rounded-xl bg-gradient-to-tr from-medivault-primary to-medivault-accent flex items-center justify-center text-white shadow-md">
             <Shield className="w-6 h-6" />
           </div>
-          <span className="text-xl font-bold tracking-tight text-medivault-navy">MediVault</span>
+          {/* The wordmark gives way to the controls on very narrow phones; the logo stays. */}
+          <span className="hidden min-[440px]:inline text-xl font-bold tracking-tight text-medivault-navy">MediVault</span>
         </Link>
 
         <div className="flex items-center space-x-2 sm:space-x-3">
@@ -39,6 +41,8 @@ export const Header: React.FC = () => {
             <Globe className="w-4 h-4 text-medivault-primary" />
             <span>{language === 'en' ? 'বাংলা' : 'EN'}</span>
           </button>
+
+          {isAuthenticated && <NotificationBell />}
 
           {isAuthenticated ? (
             <div className="flex items-center space-x-2 pl-2 border-l border-slate-200">

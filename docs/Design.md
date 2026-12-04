@@ -12,78 +12,59 @@ The MediVault visual language is engineered specifically for clinical clarity, a
 
 ### 1.1 Color Palette
 
-The color system is derived directly from the canonical MediVault Figma Design System (`01 Design System.svg`).
+The color system comes from `Designs/01 Design System.svg` ("Color / semantic tokens"). The same values are in `frontend/tailwind.config.js` (as `medivault-*`) and in `frontend/src/index.css`. If they ever disagree, the SVG wins.
 
-```mermaid
-graph LR
-    subgraph Primary ["Primary Palette"]
-        P1["#087E8B<br/>Medi Teal (Brand Primary)"]
-        P2["#16324F<br/>Deep Navy (Typography & Structure)"]
-    end
-    subgraph Neutral ["Neutral & Surface"]
-        N1["#EEF3F6<br/>Surface Soft (Card & Modal Fill)"]
-        N2["#F5F5F5<br/>Canvas Background"]
-        N3["#FFFFFF<br/>Pure White (Card Baselines)"]
-        N4["#6B7280<br/>Muted Slate (Secondary Text)"]
-    end
-    subgraph Semantic ["Clinical Status & Danger"]
-        S1["#EF4444<br/>Danger Red (Hypoglycemia / Crisis)"]
-        S2["#F59E0B<br/>Warning Amber (Elevated / Missed)"]
-        S3["#10B981<br/>Success Emerald (Normal / Adherent)"]
-        S4["#3B82F6<br/>Info Blue (Pending / Scheduled)"]
-    end
-```
-
-#### Detailed Color Tokens
-
-| Token Name | Hex Code | Tailwind Equivalent | Primary Application |
+| Token | Hex | Tailwind | Use |
 |---|---|---|---|
-| `color-primary` | `#087E8B` | `teal-600` | Primary buttons, active tab icons, brand accents, timeline nodes |
-| `color-primary-dark` | `#065A64` | `teal-800` | Pressed button states, high-contrast headers |
-| `color-primary-light` | `#E0F2F1` | `teal-50` | Badge backgrounds, highlighted table rows, selected chips |
-| `color-secondary` | `#16324F` | `slate-900` | Main headings, modal headers, navigation bar background |
-| `color-surface` | `#EEF3F6` | `slate-100` | Container backgrounds, inactive cards, input field backgrounds |
-| `color-canvas` | `#F5F5F5` | `gray-100` | Application root body background |
-| `color-card` | `#FFFFFF` | `white` | Elevated clinical cards, dialogue boxes, prescription sheets |
-| `color-text-main` | `#16324F` | `slate-900` | Primary body text and reading elements |
-| `color-text-muted` | `#64748B` | `slate-500` | Subtitles, timestamps, unit labels (mmol/L, mmHg) |
-| `color-danger` | `#DC2626` | `red-600` | Hypoglycemia (<3.9), Hyperglycemia (>16), BP Crisis (>180/120) |
-| `color-danger-bg` | `#FEF2F2` | `red-50` | Danger alert banner container background |
-| `color-warning` | `#D97706` | `amber-600` | Moderately elevated vitals, overdue follow-up, refill alert |
-| `color-success` | `#059669` | `emerald-600` | Normal vitals range, taken medications, verified QR status |
+| `primary` | `#087E8B` | `medivault-primary` (also `teal-600`) | Primary actions, active navigation, brand |
+| `primaryDark` | `#075E68` | `medivault-primaryDark` (also `teal-700`) | Pressed states, small teal text on light backgrounds |
+| `navy` | `#16324F` | `medivault-navy` | Headings, hero backgrounds |
+| `background` | `#F6F9FB` | `medivault-background` | App canvas |
+| `surface` | `#FFFFFF` | `medivault-surface` | Cards, dialogs |
+| `text` | `#172B3A` | `medivault-text` (also `slate-900`) | Body text |
+| `secondary` | `#617486` | `medivault-secondary` (also `slate-500`) | Secondary text, units, timestamps |
+| `border` | `#E2EAF0` | `medivault-border` (also `slate-200`) | Borders, dividers |
+| `success` | `#16865C` | `medivault-success` (also `emerald-600`) | Normal range, taken, confirmed |
+| `warning` | `#B7791F` | `medivault-warning` (also `amber-600`) | Elevated values, pending review, refill soon. Warning body copy uses the `text` token. |
+| `danger` | `#C53D43` | `medivault-danger` (also `rose-600` / `red-600`) | Critical and destructive states only (danger alerts, revoke, logout with active shares) |
+| `info` | `#2878B5` | `medivault-info` (also `sky-600` / `blue-600`) | Informational notices, "not a safety confirmation" messages |
+| `disabled` | `#EDF1F4` | `medivault-disabled` (also `slate-100`) | Disabled fills |
+| `disabledText` | `#7B8B98` | `medivault-disabledText` (also `slate-400`) | Disabled text |
+
+Rules from the design:
+- Red is reserved for critical and destructive states. Non-critical validation uses an amber border.
+- In Tailwind, shades 500–900 of `rose`/`red`, `amber`, `emerald`/`green`, `sky`/`blue` and `teal` are remapped to these tokens. Shades 50–400 stay as Tailwind's light tints for backgrounds and borders.
+- New code should prefer the `medivault-*` names.
 
 ---
 
 ### 1.2 Typography Hierarchy
 
-MediVault utilizes a dual-font configuration:
-- **Latin Characters:** `Inter`, `-apple-system`, `BlinkMacSystemFont`, `Segoe UI`, `Roboto`
-- **Bangla Characters:** `Hind Siliguri`, `Noto Sans Bengali`
+Fonts: **Inter** for Latin text and **Noto Sans Bengali** for Bangla, with English used for units. All sizes use a 1.45 line height. The smallest size is **11 px**.
 
-```
-Display Large   : 32px / Line Height 40px / Bold (700)     — Top Dashboard Greetings, Big Numbers
-Heading 1       : 24px / Line Height 32px / SemiBold (600) — Page Titles, Primary Section Headers
-Heading 2       : 20px / Line Height 28px / SemiBold (600) — Card Titles, Modal Headers
-Heading 3       : 16px / Line Height 24px / Medium (500)   — Metric Titles, Table Column Headers
-Body Regular    : 14px / Line Height 20px / Regular (400)  — Main text, doctor remarks, instructions
-Body Small      : 12px / Line Height 16px / Regular (400)  — Timestamps, secondary metadata, unit labels
-Caption / Micro : 10px / Line Height 14px / Medium (500)   — Token serial tags, status badges
-```
+| Tailwind class | Size / weight | Use |
+|---|---|---|
+| `text-display` | 32 px / 650 | Hero greeting |
+| `text-page-title` | 24 px / 650 | Page titles |
+| `text-section` | 18 px / 600 | Section headings |
+| `text-card-title` | 16 px / 600 | Card titles |
+| `text-body` | 14 px / 400 | Body text |
+| `text-secondary` | 13 px / 400 | Secondary text |
+| `text-label` | 12 px / 600 | Form labels, buttons in dense UI |
+| `text-caption` | 11 px / 400 | Captions, badges (minimum size) |
+| `text-numeric` | 28 px / 600 | Health numbers, always with explicit units and timestamps |
+| `text-critical` | 20 px / 700 | Critical messages (the only 700 weight) |
 
 ---
 
 ### 1.3 Spacing, Borders & Elevation
 
-- **Spacing Scale:** Standard 4px base (`4px`, `8px`, `12px`, `16px`, `24px`, `32px`, `48px`)
-- **Border Radii:**
-  - `radius-sm`: `4px` (Tags, badges, small buttons)
-  - `radius-md`: `8px` (Standard form inputs, action buttons)
-  - `radius-lg`: `16px` (Clinical metric cards, timeline items, modals)
-  - `radius-full`: `9999px` (Pills, user avatars, status indicators)
-- **Elevation & Shadows:**
-  - `shadow-subtle`: `0 1px 3px rgba(22, 50, 79, 0.05)` (Default card elevation)
-  - `shadow-elevated`: `0 4px 12px rgba(22, 50, 79, 0.08)` (Active cards, dropdowns)
-  - `shadow-modal`: `0 12px 32px rgba(22, 50, 79, 0.16)` (Dialogues, QR popup)
+- **Spacing:** 8 pt foundation — 8 / 16 / 24 / 32 / 48 px. Surfaces use 16 px padding.
+- **Radii:** cards and surfaces 12–16 px (`rounded-card` = 16 px); pills and avatars `rounded-full`.
+- **Touch targets:** 48 px by default, 44 px minimum (`min-h-touch` = 44 px).
+- **Focus:** a visible 2 px `primary` outline on every focusable element (`:focus-visible` in `index.css`).
+- **Icons:** one Lucide line-icon family; 20 px in navigation, 24 px for actions.
+- **Elevation:** subtle shadows only on dialogs, toasts and the hero; cards rely on borders.
 
 ---
 
@@ -146,58 +127,51 @@ graph TD
 
 ## 3. Navigation Structures by Application Role
 
-### 3.1 Patient Application Navigation
+MediVault is built **web app first**; a native mobile app follows.
+- The mobile frames in `Designs/` use a 5-tab bottom bar per role.
+- The web app (`frontend/src/components/common/AppShell.tsx`) uses the same sections, in a navigation bar under the header that scrolls sideways on narrow screens.
+- Only sections that exist are shown; planned sections are listed below with their TODO ids.
+
+### 3.1 Patient
 
 ```
-┌────────────────────────────────────────────────────────┐
-│ Top Bar: [Family Switcher Dropdown]    [Alert Bell (2)]│
-├────────────────────────────────────────────────────────┤
-│                                                        │
-│                    Active Screen View                  │
-│                                                        │
-├────────────────────────────────────────────────────────┤
-│ Bottom Nav: [Home]  [Logs]  [Docs]  [Meds]  [Ask AI]   │
-└────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────┐
+│ Header: MediVault · [বাংলা/EN] · Name · Log out              │
+│ Nav:    Home · Records · Medications · Ask AI · More         │
+├──────────────────────────────────────────────────────────────┤
+│                       Active page                            │
+└──────────────────────────────────────────────────────────────┘
 ```
 
-1. **Home Tab:** Quick vitals overview, next medication dose countdown, upcoming follow-up badge, quick "Share QR" floating button.
-2. **Logs Tab:** Fasting/Post-meal glucose cards, BP blood pressure card with 30-day sparkline charts, "+ Log Vital" primary CTA.
-3. **Docs Tab:** Filterable document timeline (Prescriptions, Diagnostic Labs, Radiology), floating camera icon for instant capture.
-4. **Meds Tab:** Morning / Afternoon / Evening dose checklist with "Taken" toggle, refill remaining counters.
-5. **Ask AI Tab:** Clean conversational messenger interface with prompt suggestions ("Analyze my last glucose trends", "ডায়াবেটিস নিয়ন্ত্রণে ডায়েট").
+| Section | Route | Contents (design frames) |
+|---|---|---|
+| Home | `/patient` | Readings and danger alerts, today's doses, consultation QR pass, shortcuts (P05) |
+| Records | `/patient/records` | Upload, processing, review and confirm extracted details, document list (P12–P19) |
+| Medications | `/patient/medications` | Medicines waiting for review, today's doses, active list with provenance and refills (P20–P21) |
+| Ask AI | `/patient/ask` | Questions answered from the patient's own records, with citations and labels (P26–P27) |
+| More | `/patient/more` | Profile, language, active sharing with revoke, emergency note, logout (P34) |
 
----
+Planned: appointments and pre-visit intake (T10.29), monthly reports (T10.30), family profiles (T10.60), notifications (T10.61).
 
-### 3.2 Doctor Application Navigation (Desktop / Tablet Optimized)
+### 3.2 Doctor
 
-```
-┌──────────────────────────────────────────────────────────────────────────┐
-│ Top Bar: Prof. Dr. Nasreen Akhter | Chamber: Green Life (Chamber #402)   │
-├───────────────────────┬──────────────────────────────────────────────────┤
-│ Left Sidebar:         │ Main Clinical Stage:                             │
-│ • [Live Queue (8)]    │  • Scanned Patient Profile & AI 10s Brief        │
-│ • [Patient Registry]  │  • 90-Day Glucose / BP Trend Graph               │
-│ • [Prescriptions]     │  • Digital Prescription Form (Drugs, Lab Orders) │
-│ • [Follow-up Due (12)]│  • [Check Drug Interactions] [Finalize & Send]   │
-│ • [Scan QR Code]      │                                                  │
-└───────────────────────┴──────────────────────────────────────────────────┘
-```
+| Section | Route | Contents |
+|---|---|---|
+| Chamber | `/doctor` | Live queue, QR scan → patient brief, prescription writer with interaction check (D04–D10) |
+| Prescriptions | `/doctor/prescriptions` | Signed prescriptions with search and PDF (D14) |
+| More | `/doctor/more` | Profile, BM&DC and verification status, chambers, language, logout |
 
----
+Planned: dashboard (T10.38), patient registry (T10.65), follow-up due list (T10.62), lab orders (T10.64).
 
-### 3.3 Clinic Assistant Navigation (Fast Desk Workflow)
+### 3.3 Clinic assistant
 
-```
-┌──────────────────────────────────────────────────────────────────────────┐
-│ Chamber: Dr. Nasreen | Session: Evening 5-9 PM | Total Seen: 14 | Left: 8│
-├────────────────────────────────────────┬─────────────────────────────────┤
-│ Left Column: Queue Manager             │ Right Column: Fast Actions      │
-│ [Token #15 - Rafiqul Islam] In Chamber │ [+ New Walk-in Registration]    │
-│ [Token #16 - Shirin Akter]  Next In Line│ [SMS Re-broadcast Token]        │
-│ [Token #17 - Abdul Jalil]   Waiting    │ [Transfer Token to Doctor]      │
-│ [Call Next] [Mark Done] [Mark No-Show] │ [Print Physical Token Slip]     │
-└────────────────────────────────────────┴─────────────────────────────────┘
-```
+| Section | Route | Contents |
+|---|---|---|
+| Queue desk | `/assistant` | Today's metrics, walk-in token issue with doctor picker and SMS status, live queue board (A01–A07) |
+| TV display | `/display/<clinic_id>` | Public waiting-room screen (opens in a new tab) |
+| More | `/assistant/more` | Clinic, desk, language, logout |
+
+Planned: appointments list (T10.67), patient lookup (T10.44).
 
 ---
 

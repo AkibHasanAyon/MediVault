@@ -15,6 +15,9 @@ class MonthlyHealthReport(TimeStampedUUIDModel):
     danger_alerts_count = models.PositiveIntegerField(default=0)
     # Null = unavailable (no scheduled doses in the month); never defaulted (PRD PR3).
     adherence_percentage = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    # Explicit denominator so "0%" is never ambiguous: doses taken out of doses scheduled.
+    doses_taken = models.PositiveIntegerField(null=True, blank=True)
+    doses_scheduled = models.PositiveIntegerField(null=True, blank=True)
     # PRD RPT-2: fewer than MIN_READINGS readings -> "Insufficient Data" layout, no AI narrative.
     is_insufficient_data = models.BooleanField(default=False)
 
@@ -22,6 +25,12 @@ class MonthlyHealthReport(TimeStampedUUIDModel):
     
     # AI Clinical Narrative
     ai_summary_narrative = models.TextField(blank=True)
+    # Where the narrative came from, so the UI can label it (AI-generated vs computed template).
+    narrative_source = models.CharField(
+        max_length=20,
+        choices=[('AI', 'AI-generated'), ('TEMPLATE', 'Computed summary'), ('INSUFFICIENT', 'Insufficient data')],
+        default='TEMPLATE',
+    )
     pdf_file = models.FileField(upload_to='monthly_reports/%Y/%m/', blank=True, null=True)
 
     class Meta:

@@ -1,4 +1,5 @@
 import { apiClient } from './client';
+import { profileQuery } from './profile';
 
 export interface MedicationReminder {
   id: string;
@@ -49,9 +50,26 @@ export interface Medication {
   reminders?: Array<{ id: string; reminder_time: string; label: string; is_enabled: boolean }>;
 }
 
+export interface DoseLog {
+  id: string;
+  action: 'TAKEN' | 'SKIPPED' | 'SNOOZED';
+  scheduled_time: string;
+  recorded_time: string;
+  skip_reason: string;
+}
+
+export interface MedicationAdherenceStats {
+  period_days: number;
+  adherence_percentage: number | null;
+  taken_count: number;
+  skipped_count: number;
+  missed_count: number;
+  scheduled_doses: number;
+}
+
 export const medicationsApi = {
   getTodaySchedule: async (): Promise<TodayMedicationsResponse> => {
-    const { data } = await apiClient.get('/medications/today/');
+    const { data } = await apiClient.get(`/medications/today/${profileQuery('?')}`);
     return data.data || data;
   },
 
@@ -64,8 +82,25 @@ export const medicationsApi = {
   },
 
   getActiveMedications: async (): Promise<Medication[]> => {
-    const { data } = await apiClient.get('/medications/');
+    const { data } = await apiClient.get(`/medications/${profileQuery('?')}`);
     return data.results || data.data || data;
+  },
+
+  getMedication: async (id: string): Promise<Medication> => {
+    const { data } = await apiClient.get(`/medications/${id}/`);
+    return data.data || data;
+  },
+
+  /** GET /medications/{id}/history/ — dose log (taken / skipped with reason / snoozed), newest first. */
+  getHistory: async (id: string, days = 30): Promise<DoseLog[]> => {
+    const { data } = await apiClient.get(`/medications/${id}/history/?days=${days}`);
+    return data.data || [];
+  },
+
+  /** GET /medications/adherence-stats/?medication_id= — completed days only (today excluded). */
+  getAdherence: async (id: string, days = 30): Promise<MedicationAdherenceStats> => {
+    const { data } = await apiClient.get(`/medications/adherence-stats/?medication_id=${id}&days=${days}`);
+    return data.data || data;
   },
 
   /** Patient confirms a new (prescribed or extracted) medicine; its reminders start (PRD §7.4). */
@@ -75,6 +110,12 @@ export const medicationsApi = {
       reminderTimes ? { reminder_times: reminderTimes } : {},
     );
     return data;
+  },
+
+  /** Replace the reminder times of a confirmed medicine; [] turns reminders off (P21c). */
+  setReminders: async (medicationId: string, reminderTimes: string[]): Promise<Medication> => {
+    const { data } = await apiClient.post(`/medications/${medicationId}/reminders/`, { reminder_times: reminderTimes });
+    return data.data || data;
   },
 };
 

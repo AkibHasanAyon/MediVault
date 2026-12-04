@@ -36,6 +36,8 @@ def dispatch_scheduled_follow_up_reminders():
                 msg_body = f"Advance Notice: Your periodic health review with {doctor_name} is approaching ({reminder.prescription.follow_up_date})."
 
             full_msg = f"{msg_body} Please book your appointment at your earliest convenience."
+            from apps.notifications.inbox import notify
+            notify(patient_user, 'FOLLOW_UP', f"Follow-up {subject_stage.lower()}: {doctor_name}", full_msg, '/patient/appointments')
 
             # Routine reminder — not an emergency alert.
             MessagingService.send_notification(

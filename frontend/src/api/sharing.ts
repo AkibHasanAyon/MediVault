@@ -1,4 +1,5 @@
 import { apiClient } from './client';
+import { profileBody } from './profile';
 
 /** What the patient chooses to release (backend GenerateQRInputSerializer). */
 export interface ShareScope {
@@ -104,7 +105,8 @@ export const DEFAULT_SHARE_SCOPE: Omit<ShareScope, 'family_member_id'> & { famil
 
 export const sharingApi = {
   generateQR: async (scope: Partial<ShareScope> = DEFAULT_SHARE_SCOPE): Promise<EphemeralQRData> => {
-    const { data } = await apiClient.post('/sharing/qr/generate/', scope);
+    // A pass always covers exactly one person: the one currently being viewed (PRD FAM-5).
+    const { data } = await apiClient.post('/sharing/qr/generate/', { ...scope, ...profileBody('family_member_id') });
     return data.data || data;
   },
 

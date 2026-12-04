@@ -34,6 +34,15 @@ urlpatterns = [
     # Appointments & Pre-Intake Summaries (Phase 5)
     path('api/v1/appointments/', include('apps.appointments.urls')),
 
+    # Clinic & doctor directory for booking
+    path('api/v1/clinics/', include('apps.clinics.urls')),
+
+    # Family profiles managed by a patient
+    path('api/v1/patients/', include('apps.patients.urls')),
+
+    # In-app notification centre
+    path('api/v1/notifications/', include('apps.notifications.urls')),
+
     # Clinic Assistant Chamber Queue Desk (Phase 7)
     path('api/v1/assistant/queue/', include('apps.appointments.assistant_urls')),
 
@@ -58,7 +67,7 @@ urlpatterns = [
     path('api/v1/redoc/', SpectacularRedocView.as_view(url_name='schema'), name='redoc'),
 ]
 
-# Serve media files in development
+# Static files in development. Media (patient uploads, PDFs) is deliberately NOT served here:
+# originals go through authenticated endpoints such as /api/v1/documents/{id}/file/.
 if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
     urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)

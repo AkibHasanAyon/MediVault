@@ -1,4 +1,5 @@
 import re
+from datetime import timedelta
 from decimal import Decimal
 from django.utils import timezone
 from rest_framework import serializers
@@ -13,7 +14,21 @@ from .models import (
 from .validators import validate_glucose_value
 from apps.patients.models import FamilyMember
 
-class BloodGlucoseLogSerializer(serializers.ModelSerializer):
+class RecordedAtMixin:
+    """Shared check for the user-supplied time of a reading (T10.32)."""
+    FUTURE_TOLERANCE = timedelta(minutes=5)
+    MAX_AGE = timedelta(days=366)
+
+    def validate_recorded_at(self, value):
+        now = timezone.now()
+        if value > now + self.FUTURE_TOLERANCE:
+            raise serializers.ValidationError("A reading cannot be dated in the future.")
+        if value < now - self.MAX_AGE:
+            raise serializers.ValidationError("Readings older than one year cannot be added here.")
+        return value
+
+
+class BloodGlucoseLogSerializer(RecordedAtMixin, serializers.ModelSerializer):
     recorded_at = serializers.DateTimeField(required=False, default=timezone.now)
     glucose_value_mmol = serializers.DecimalField(
         max_digits=4,
@@ -142,7 +157,7 @@ class BloodGlucoseLogSerializer(serializers.ModelSerializer):
         return super().create(validated_data)
 
 
-class BloodPressureLogSerializer(serializers.ModelSerializer):
+class BloodPressureLogSerializer(RecordedAtMixin, serializers.ModelSerializer):
     recorded_at = serializers.DateTimeField(required=False, default=timezone.now)
     family_member_name = serializers.CharField(source='family_member.full_name', read_only=True)
     bp_stage = serializers.SerializerMethodField()
@@ -222,7 +237,7 @@ class BloodPressureLogSerializer(serializers.ModelSerializer):
         return super().create(validated_data)
 
 
-class WeightLogSerializer(serializers.ModelSerializer):
+class WeightLogSerializer(RecordedAtMixin, serializers.ModelSerializer):
     height_cm = serializers.DecimalField(max_digits=5, decimal_places=2, required=False)
     bmi = serializers.DecimalField(source='calculated_bmi', max_digits=4, decimal_places=1, read_only=True)
     bmi_category = serializers.SerializerMethodField()
@@ -295,7 +310,7 @@ class WeightLogSerializer(serializers.ModelSerializer):
         return super().create(validated_data)
 
 
-class SymptomNoteSerializer(serializers.ModelSerializer):
+class SymptomNoteSerializer(RecordedAtMixin, serializers.ModelSerializer):
     recorded_at = serializers.DateTimeField(required=False, default=timezone.now)
     family_member_name = serializers.CharField(source='family_member.full_name', read_only=True)
 
@@ -338,6 +353,7 @@ class DangerAlertSerializer(serializers.ModelSerializer):
     family_member_name = serializers.CharField(source='family_member.full_name', read_only=True)
     # The rule that fired, e.g. "Hypoglycemia (<3.9 mmol/L)", so the patient sees why (PRD ALR-2).
     threshold_rule = serializers.CharField(source='get_alert_type_display', read_only=True)
+    acknowledged_by_name = serializers.CharField(source='acknowledged_by.full_name', read_only=True, default=None)
 
     class Meta:
         model = DangerAlert
@@ -351,6 +367,8 @@ class DangerAlertSerializer(serializers.ModelSerializer):
             'trigger_value',
             'instruction_text',
             'is_acknowledged',
+            'acknowledged_at',
+            'acknowledged_by_name',
             'notification_dispatched',
             'created_at',
         ]

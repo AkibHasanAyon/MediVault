@@ -19,7 +19,8 @@ def _code_from_outbox():
 
 
 def _register(client, email="qa1@example.com", phone="+8801711111111", password="Str0ng!Passw0rd#", **extra):
-    payload = {"phone_number": phone, "email": email, "full_name": "Rahim QA", "password": password, "role": "PATIENT"}
+    payload = {"phone_number": phone, "email": email, "full_name": "Rahim QA", "password": password, "role": "PATIENT",
+               "accept_terms": True}
     payload.update(extra)
     return client.post(REG, payload, format="json")
 
@@ -122,7 +123,7 @@ def test_phone_only_user_verify_with_local_format(client):
         captured["code"] = c
         return c
     with mock.patch.object(OTPService, "generate_otp", classmethod(spy)):
-        r = client.post(REG, {"phone_number": "01722222222", "full_name": "Phone Only", "password": "Str0ng!Passw0rd#"}, format="json")
+        r = client.post(REG, {"phone_number": "01722222222", "full_name": "Phone Only", "password": "Str0ng!Passw0rd#", "accept_terms": True}, format="json")
     assert r.status_code == 201, r.content
     r2 = client.post(VERIFY, {"phone_number": "01722222222", "otp_code": captured["code"]}, format="json")
     assert r2.status_code == 200, f"local-format verify -> {r2.status_code} {r2.data}"
@@ -130,7 +131,7 @@ def test_phone_only_user_verify_with_local_format(client):
 
 def test_doctor_verify_returns_bmdc(client):
     r = client.post(REG, {"phone_number": "+8801733333333", "email": "doc@example.com", "full_name": "Dr QA",
-                          "password": "Str0ng!Passw0rd#", "role": "DOCTOR", "bmdc_number": "A-77777"}, format="json")
+                          "password": "Str0ng!Passw0rd#", "role": "DOCTOR", "bmdc_number": "A-77777", "accept_terms": True}, format="json")
     assert r.status_code == 201
     code = _code_from_outbox()
     r2 = client.post(VERIFY, {"email": "doc@example.com", "otp_code": code}, format="json")

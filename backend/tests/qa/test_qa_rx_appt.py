@@ -24,6 +24,10 @@ def w():
     p = make_patient(name="Rahim")
     d = make_doctor(name="Nadia")
     c = make_clinic()
+    # Booking requires the doctor to hold a chamber at the clinic.
+    from apps.clinics.models import ClinicDoctorAssociation
+    ClinicDoctorAssociation.objects.create(clinic=c, doctor=d.doctor_profile, session_days="Sat",
+                                           session_start_time="17:00", session_end_time="21:00")
     # Prescribing requires an active consultation share from the patient (as after a QR scan).
     from apps.sharing.models import ConsultationShare
     ConsultationShare.objects.create(

@@ -20,7 +20,7 @@ from apps.clinics.models import Clinic
 from apps.doctors.models import DoctorProfile
 from apps.patients.models import PatientProfile, FamilyMember
 from apps.appointments.services.queue_state import (
-    QueueTransitionError, transition_entry, estimate_wait_minutes,
+    QueueTransitionError, transition_entry, estimate_wait_minutes, wait_estimate,
 )
 from apps.notifications.services import MessagingService
 
@@ -30,12 +30,21 @@ logger = logging.getLogger('medivault.appointments')
 TOKEN_ISSUE_ATTEMPTS = 3
 
 
-def notify_token_issued(entry, patient_user, estimated_wait_minutes) -> str:
+def notify_token_issued(entry, patient_user, estimate) -> str:
     if not (patient_user.phone_number or patient_user.email):
         return "NO_CONTACT"
+    # `estimate` is a wait_estimate() dict; an int is accepted for older callers.
+    if isinstance(estimate, dict):
+        if estimate.get("minutes") is None:
+            wait_text = (f"{estimate.get('patients_ahead', 0)} patient(s) are ahead of you; "
+                         f"we cannot estimate the wait yet.")
+        else:
+            wait_text = f"Estimated wait: about {estimate['minutes']} minutes (an estimate, not a promise)."
+    else:
+        wait_text = f"Estimated wait: about {estimate} minutes."
     body = (
         f"Your serial token is {entry.token_display} for Dr. {entry.doctor.user.full_name} at "
-        f"{entry.clinic.name}. Estimated wait: about {estimated_wait_minutes} minutes. "
+        f"{entry.clinic.name}. {wait_text} "
         f"We will notify you when it is nearly your turn."
     )
     try:
@@ -91,6 +100,13 @@ class AssignQueueTokenView(APIView):
         doctor = DoctorProfile.objects.select_related('user').filter(id=doctor_id).first()
         if doctor is None:
             return Response({"error": "Doctor not found."}, status=status.HTTP_404_NOT_FOUND)
+        if not doctor.is_verified_practitioner:
+            # Patients must not be queued for a doctor whose BM&DC registration is unconfirmed.
+            return Response(
+                {"code": "DOCTOR_NOT_VERIFIED",
+                 "error": f"{doctor.user.full_name}'s BM&DC registration is not verified yet, so tokens cannot be issued."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         # 2. Resolve clinic (assistants are locked to their own clinic)
         clinic_id, denied = resolve_scoped_clinic_id(request, clinic_id)
@@ -139,6 +155,10 @@ class AssignQueueTokenView(APIView):
         family_member = None
         if family_member_id:
             family_member = FamilyMember.objects.filter(id=family_member_id, primary_account=patient_profile).first()
+            if family_member is None:
+                # Never fall back to the account holder: the token would be for the wrong person.
+                return Response({"family_member_id": ["This family profile does not belong to this patient."]},
+                                status=status.HTTP_400_BAD_REQUEST)
 
         # 5. Resolve Appointment if given
         appointment = None
@@ -157,7 +177,21 @@ class AssignQueueTokenView(APIView):
         waiting_count = QueueEntry.objects.filter(
             clinic=clinic, doctor=doctor, queue_date=today, state=QueueEntry.State.WAITING,
         ).count()
-        estimated_wait_minutes = estimate_wait_minutes(clinic.id, doctor.id, today)
+        estimate = wait_estimate(clinic.id, doctor.id, today)
+        # The stored field is non-null; keep the legacy default there, but report honestly below.
+        estimated_wait_minutes = estimate["minutes"] if estimate["minutes"] is not None else estimate_wait_minutes(clinic.id, doctor.id, today)
+
+        # One active token per patient (or family member) per doctor per day (T10.67).
+        duplicate = QueueEntry.objects.filter(
+            clinic=clinic, doctor=doctor, queue_date=today, patient=patient_profile, family_member=family_member,
+            state__in=[QueueEntry.State.WAITING, QueueEntry.State.CALLED_IN, QueueEntry.State.IN_CHAMBER],
+        ).first()
+        if duplicate is not None:
+            return Response({
+                "code": "ALREADY_IN_QUEUE",
+                "error": f"{duplicate.token_display} is already active for this patient with this doctor today.",
+                "existing_token": duplicate.token_display,
+            }, status=status.HTTP_409_CONFLICT)
 
         # 7. Issue the next daily serial. Issuance is serialised on the doctor row and retried
         #    if two desks still race for the same number (unique clinic/doctor/date/token).
@@ -196,7 +230,7 @@ class AssignQueueTokenView(APIView):
 
         # Token slip notification with the wait estimate (PRD AS-7). Delivery is not confirmed,
         # so the honest states are SUBMITTED / FAILED / NO_CONTACT.
-        notification_status = notify_token_issued(entry, patient_user, estimated_wait_minutes)
+        notification_status = notify_token_issued(entry, patient_user, estimate)
 
         # 8. Broadcast TOKEN_ISSUED event via WebSocket
         broadcast_queue_event(
@@ -212,6 +246,7 @@ class AssignQueueTokenView(APIView):
             "data": entry_data,
             "position_in_queue": waiting_count + 1,
             "estimated_wait_minutes": estimated_wait_minutes,
+            "wait_estimate": estimate,
             "notification_status": notification_status,
         }, status=status.HTTP_201_CREATED)
 
@@ -395,3 +430,64 @@ class DailyQueueSummaryView(APIView):
             }
         }, status=status.HTTP_200_OK)
 
+
+
+def _masked_name(full_name: str) -> str:
+    """'Rahim Uddin Ahmed' -> 'Rahim A.' — enough to confirm identity at the desk, not to profile."""
+    parts = [p for p in (full_name or '').split() if p]
+    if not parts:
+        return "Unnamed"
+    return parts[0] if len(parts) == 1 else f"{parts[0]} {parts[-1][0]}."
+
+
+class PatientLookupView(APIView):
+    """
+    GET /api/v1/assistant/queue/patients/lookup/?phone=01712345678
+
+    Walk-in step 1 (design A03/A03a): does this mobile number already belong to a MediVault
+    patient? Returns a masked name and family-profile first names so the assistant can confirm
+    in person, plus any token already active for them at this clinic today. No health data.
+    """
+    permission_classes = [permissions.IsAuthenticated, IsClinicAssistant]
+
+    def get(self, request):
+        from rest_framework import serializers as drf_serializers
+        raw = (request.query_params.get('phone') or '').strip()
+        try:
+            phone = AssignTokenSerializer().validate_patient_phone(raw)
+        except drf_serializers.ValidationError as exc:
+            return Response({"phone": exc.detail}, status=status.HTTP_400_BAD_REQUEST)
+
+        user = User.objects.filter(phone_number=phone, role=User.Role.PATIENT).select_related('patient_profile').first()
+        if user is None or not hasattr(user, 'patient_profile'):
+            return Response({"success": True, "found": False, "phone": phone}, status=status.HTTP_200_OK)
+
+        profile = user.patient_profile
+        clinic_id, denied = resolve_scoped_clinic_id(request, request.query_params.get('clinic_id'))
+        if denied:
+            return denied
+        active = QueueEntry.objects.filter(
+            patient=profile, queue_date=timezone.localdate(),
+            state__in=[QueueEntry.State.WAITING, QueueEntry.State.CALLED_IN, QueueEntry.State.IN_CHAMBER],
+        )
+        if clinic_id:
+            active = active.filter(clinic_id=clinic_id)
+        return Response({
+            "success": True,
+            "found": True,
+            "phone": phone,
+            "patient": {
+                "display_name": _masked_name(user.full_name),
+                "gender": getattr(profile, 'gender', None),
+                "family_members": [
+                    {"id": str(fm.id), "first_name": (fm.full_name or '').split()[0] if fm.full_name else 'Member',
+                     "relationship": fm.relationship}
+                    for fm in profile.family_members.all()
+                ],
+            },
+            "active_tokens_today": [
+                {"token": e.token_display, "doctor_name": e.doctor.user.full_name, "state": e.state,
+                 "family_member_id": str(e.family_member_id) if e.family_member_id else None}
+                for e in active.select_related('doctor__user')
+            ],
+        }, status=status.HTTP_200_OK)

@@ -134,6 +134,10 @@ class DangerAlert(TimeStampedUUIDModel):
     trigger_value = models.CharField(max_length=50)
     instruction_text = models.TextField()
     is_acknowledged = models.BooleanField(default=False)
+    # Audit trail for acknowledgement (T10.73): when, and by which account.
+    acknowledged_at = models.DateTimeField(null=True, blank=True)
+    acknowledged_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True,
+                                        related_name='acknowledged_danger_alerts')
     notification_dispatched = models.BooleanField(default=False)
 
     class Meta:

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Zap, Activity, AlertTriangle, Pill, FileText, Clock, ShieldOff, Sparkles, Info } from 'lucide-react';
+import { Zap, Activity, AlertTriangle, Pill, Clock, ShieldOff, Sparkles, Info } from 'lucide-react';
 import { DoctorScanResult } from '../../api/sharing';
 
 interface PatientBriefCardProps {
@@ -195,31 +195,6 @@ export const PatientBriefCard: React.FC<PatientBriefCardProps> = ({ scan, onExpi
             </div>
           ) : (
             <p className="text-xs text-slate-500">No active medications on file.</p>
-          )}
-        </div>
-      )}
-
-      {/* Shared documents */}
-      {(scope.all_documents || scope.specific_document_ids?.length > 0) && (
-        <div className="mb-5">
-          <h4 className="text-xs font-bold text-slate-600 uppercase tracking-wider mb-2 flex items-center space-x-1">
-            <FileText className="w-3.5 h-3.5 text-slate-500" />
-            <span>Shared records ({scan.permitted_documents.length})</span>
-          </h4>
-          {scan.permitted_documents.length ? (
-            <ul className="divide-y divide-slate-100 border border-slate-100 rounded-lg text-xs">
-              {scan.permitted_documents.map((doc) => (
-                <li key={doc.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-                  <span className="font-semibold text-slate-800">{doc.title || 'Untitled record'}</span>
-                  <span className="text-[11px] text-slate-500">
-                    {doc.document_type?.replace(/_/g, ' ')} • {doc.document_date || 'Date unknown'}
-                    {doc.user_confirmed ? ' • User-confirmed' : ' • Unverified extraction'}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-xs text-slate-500">No records in this share.</p>
           )}
         </div>
       )}

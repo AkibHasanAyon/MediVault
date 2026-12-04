@@ -45,11 +45,18 @@ class MonthlyReportBuilder:
         # Adherence for THIS report month (completed days only; a month in progress stops at yesterday).
         adherence_end = min(end_date, timezone.localdate() - timedelta(days=1))
         adherence_pct = None
+        doses_taken = doses_scheduled = None
         if adherence_end >= start_date:
             adherence_stats = AdherenceEngine.calculate_patient_adherence_for_period(patient, start_date, adherence_end)
             if adherence_stats["adherence_percentage"] is not None:
                 adherence_pct = Decimal(str(adherence_stats["adherence_percentage"]))
-        adherence_display = f"{adherence_pct}%" if adherence_pct is not None else "Unavailable"
+            doses_taken = adherence_stats.get("taken_count")
+            doses_scheduled = adherence_stats.get("scheduled_doses")
+        adherence_display = (
+            f"{adherence_pct}% ({doses_taken} of {doses_scheduled} scheduled doses taken)"
+            if adherence_pct is not None and doses_scheduled
+            else "Unavailable (no scheduled doses in this period)"
+        )
 
         active_meds = list(AdherenceEngine.patient_medications_in_period(patient, start_date, end_date))
 
@@ -67,8 +74,10 @@ class MonthlyReportBuilder:
         )
 
         ai_narrative = ""
+        narrative_source = 'TEMPLATE'
         ai = OpenAIService()
         if insufficient:
+            narrative_source = 'INSUFFICIENT'
             ai_narrative = (
                 f"Insufficient data for {month_name} {year}: only {total_readings} reading(s) were recorded "
                 f"(at least {MonthlyHealthReport.MIN_READINGS} are needed for a summary). "
@@ -87,6 +96,8 @@ class MonthlyReportBuilder:
                     ]
                 )
                 ai_narrative = res.choices[0].message.content.strip()
+                if ai_narrative:
+                    narrative_source = 'AI'
             except Exception as e:
                 logger.error("Failed to generate monthly report AI narrative: %s", str(e))
 
@@ -137,8 +148,11 @@ class MonthlyReportBuilder:
                 "bp_readings_count": bp_count,
                 "danger_alerts_count": danger_count,
                 "adherence_percentage": adherence_pct,
+                "doses_taken": doses_taken,
+                "doses_scheduled": doses_scheduled,
                 "is_insufficient_data": insufficient,
                 "ai_summary_narrative": ai_narrative,
+                "narrative_source": narrative_source,
             }
         )
         if report.pdf_file:

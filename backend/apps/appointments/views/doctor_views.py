@@ -240,3 +240,33 @@ class DoctorSkipPatientView(APIView):
             "data": entry_data,
         }, status=status.HTTP_200_OK)
 
+
+
+class DoctorQueueTransitionView(APIView):
+    """
+    POST /api/v1/doctor/queue/{id}/no-show/   -> NO_SHOW   (patient did not come in)
+    POST /api/v1/doctor/queue/{id}/undo-call/ -> WAITING   (called by mistake; audit row kept)
+    Same state machine and audit trail as the assistant desk (PRD §7.2).
+    """
+    permission_classes = [permissions.IsAuthenticated, IsDoctor]
+    ACTIONS = {
+        'no-show': (QueueEntry.State.NO_SHOW, 'PATIENT_NO_SHOW'),
+        'undo-call': (QueueEntry.State.WAITING, 'CALL_IN_UNDONE'),
+    }
+
+    def post(self, request, pk, action):
+        new_state, event = self.ACTIONS[action]
+        doctor = request.user.doctor_profile
+        try:
+            entry = QueueEntry.objects.select_related('clinic', 'patient__user').get(id=pk, doctor=doctor)
+        except QueueEntry.DoesNotExist:
+            return Response({"error": "Queue entry not found."}, status=status.HTTP_404_NOT_FOUND)
+        if action == 'undo-call' and entry.state != QueueEntry.State.CALLED_IN:
+            return Response({"success": False, "error": "Only a patient who has been called (not yet in the chamber) can be returned to waiting.",
+                             "current_state": entry.state}, status=status.HTTP_409_CONFLICT)
+        denied = _transition_or_error(entry, new_state, request.user)
+        if denied:
+            return denied
+        entry_data = QueueEntrySerializer(entry).data
+        broadcast_queue_event(clinic_id=entry.clinic_id, event_type=event, data=entry_data, doctor_id=doctor.id)
+        return Response({"success": True, "data": entry_data}, status=status.HTTP_200_OK)

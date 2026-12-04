@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { LogOut, Globe, User as UserIcon, ShieldCheck, Siren, Clock } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -122,6 +123,13 @@ export const MorePage: React.FC = () => {
           ))}
         </div>
       </section>
+
+      {isPatient && (
+        <Link to="/patient/family" className="block bg-white rounded-card border border-slate-200 p-5 hover:bg-slate-50">
+          <span className="text-card-title text-slate-900">Family profiles</span>
+          <span className="block text-secondary text-slate-500">Keep records for children, parents or a spouse separate from yours.</span>
+        </Link>
+      )}
 
       {isPatient && (
         <section className="bg-white rounded-card border border-slate-200 p-5">

@@ -1,6 +1,6 @@
 import logging
 import uuid
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 
 from django.db import transaction
 from django.db.models import Q
@@ -18,7 +18,7 @@ from .serializers import (
 )
 from .services.adherence import AdherenceEngine
 from .services.schedule_builder import ScheduleBuilder
-from apps.common.params import uuid_param as _uuid_param, int_param as _int_param
+from apps.common.params import uuid_param as _uuid_param, int_param as _int_param, scope_to_profile
 from apps.notifications.services import MessagingService
 
 logger = logging.getLogger('medivault.medications')
@@ -113,9 +113,8 @@ class MedicationViewSet(viewsets.ModelViewSet):
             return Medication.objects.none()
 
         qs = Medication.objects.filter(patient=user.patient_profile).prefetch_related('reminders')
-        family_member_id = _uuid_param(self.request, 'family_member_id')
-        if family_member_id:
-            qs = qs.filter(family_member_id=family_member_id)
+        if self.action == 'list':
+            qs = scope_to_profile(qs, self.request)
 
         is_active = self.request.query_params.get('is_active')
         if is_active is not None:
@@ -144,6 +143,46 @@ class MedicationViewSet(viewsets.ModelViewSet):
             # Never advise a catch-up dose (PRD MED-4).
             data["clinical_safeguard"] = AdherenceEngine.SAFEGUARD_MISSED_DOSE_WARNING
         return Response(data, status=http_status)
+
+    @action(detail=True, methods=['post'], url_path='reminders')
+    def set_reminders(self, request, pk=None):
+        """
+        POST /api/v1/medications/{id}/reminders/ {"reminder_times": ["08:00", "21:00"]} — replace the
+        reminder times of a confirmed medicine; [] turns reminders off (T10.78, design P21c).
+        Old reminders are disabled rather than deleted so past dose history keeps its slots.
+        """
+        medication = self.get_object()
+        if medication.review_status != Medication.ReviewStatus.CONFIRMED:
+            return Response({"error": "Confirm this medicine first; reminder times are chosen when you confirm it."},
+                            status=status.HTTP_409_CONFLICT)
+        serializer = ConfirmMedicationReviewSerializer(data={"reminder_times": request.data.get('reminder_times', [])})
+        serializer.is_valid(raise_exception=True)
+        times = sorted(set(serializer.validated_data.get('reminder_times') or []))
+        with transaction.atomic():
+            medication.reminders.filter(is_enabled=True).update(is_enabled=False)
+            for t in times:
+                existing = medication.reminders.filter(reminder_time=t).first()
+                if existing:
+                    existing.is_enabled = True
+                    existing.save(update_fields=['is_enabled'])
+                else:
+                    MedicationReminder.objects.create(medication=medication, reminder_time=t,
+                                                      label=f"Dose at {t.strftime('%H:%M')}", is_enabled=True)
+        medication.refresh_from_db()
+        return Response({"success": True, "data": MedicationSerializer(medication).data})
+
+    @action(detail=True, methods=['get'], url_path='history')
+    def history(self, request, pk=None):
+        """Dose log for one medicine (taken / skipped with reason / snoozed), newest first (T10.27)."""
+        medication = self.get_object()
+        days = _int_param(request, 'days', default=30, minimum=1, maximum=365)
+        since = timezone.now() - timedelta(days=days)
+        logs = medication.adherence_logs.filter(scheduled_time__gte=since).order_by('-scheduled_time')[:500]
+        return Response({
+            "success": True,
+            "period_days": days,
+            "data": MedicationAdherenceSerializer(logs, many=True).data,
+        }, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'], url_path='record-adherence')
     def record_adherence(self, request, pk=None):
@@ -188,8 +227,11 @@ class MedicationViewSet(viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
+        # The dose is the one scheduled for this reminder's slot today, not "whenever the button
+        # was pressed" — otherwise the dose log and adherence show the wrong due time.
+        slot_time = timezone.make_aware(datetime.combine(timezone.localdate(), reminder.reminder_time))
         entry, _, medication = log_dose(
-            reminder.medication, reminder, data['action'], timezone.now(), data.get('skip_reason', '')
+            reminder.medication, reminder, data['action'], slot_time, data.get('skip_reason', '')
         )
         return self._dose_response(entry, medication, status.HTTP_200_OK)
 
@@ -245,9 +287,7 @@ class MedicationViewSet(viewsets.ModelViewSet):
             Medication.objects.filter(patient=patient, is_active=True), today_date
         ).prefetch_related('reminders')
 
-        family_member_id = _uuid_param(request, 'family_member_id')
-        if family_member_id:
-            active_meds = active_meds.filter(family_member_id=family_member_id)
+        active_meds = scope_to_profile(active_meds, request)
 
         today_start = timezone.make_aware(datetime.combine(today_date, time.min))
         today_end = timezone.make_aware(datetime.combine(today_date, time.max))

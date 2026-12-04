@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { UserPlus, CheckCircle2, AlertCircle, MessageSquare } from 'lucide-react';
+import { UserPlus, CheckCircle2, AlertCircle, MessageSquare, Search, UserCheck } from 'lucide-react';
 import { Modal } from '../common/Modal';
-import { queueApi, QueueEntry } from '../../api/queue';
+import { queueApi, QueueEntry, WaitEstimate, PatientLookup } from '../../api/queue';
 import { ClinicDoctor } from '../../api/auth';
 import { getApiErrorMessage } from '../../utils/apiError';
 
@@ -35,12 +35,17 @@ export const WalkInRegistrationModal: React.FC<WalkInRegistrationModalProps> = (
   const [name, setName] = useState('');
   const [gender, setGender] = useState('MALE');
   const [doctorId, setDoctorId] = useState('');
+  // Step 1 (design A03/A03a): look the number up before registering anyone.
+  const [lookup, setLookup] = useState<PatientLookup | null>(null);
+  const [isLookingUp, setIsLookingUp] = useState(false);
+  const [forWhom, setForWhom] = useState(''); // '' = the account holder, else a family member id
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [issuedEntry, setIssuedEntry] = useState<{
     entry: QueueEntry;
     position: number;
     wait: number;
+    estimate?: WaitEstimate;
     notification?: NotificationStatus;
   } | null>(null);
 
@@ -51,15 +56,34 @@ export const WalkInRegistrationModal: React.FC<WalkInRegistrationModalProps> = (
     }
   }, [isOpen, doctorId, verifiedDoctors]);
 
+  const handleLookup = async () => {
+    setError(null);
+    setLookup(null);
+    setForWhom('');
+    setIsLookingUp(true);
+    try {
+      setLookup(await queueApi.lookupPatient(phone.trim(), clinicId));
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Could not check this number.'));
+    } finally {
+      setIsLookingUp(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!lookup) {
+      handleLookup();
+      return;
+    }
     setError(null);
     setIsSubmitting(true);
     try {
       const res = await queueApi.assignToken({
         patient_phone: phone.trim(),
-        patient_name: name.trim(),
-        gender,
+        // Existing patients keep their registered name; only new patients send one.
+        ...(lookup.found ? {} : { patient_name: name.trim(), gender }),
+        ...(lookup.found && forWhom ? { family_member_id: forWhom } : {}),
         doctor_id: doctorId,
         clinic_id: clinicId,
       });
@@ -68,6 +92,7 @@ export const WalkInRegistrationModal: React.FC<WalkInRegistrationModalProps> = (
         entry: res.data,
         position: res.position_in_queue,
         wait: res.estimated_wait_minutes,
+        estimate: res.wait_estimate,
         notification: res.notification_status,
       });
       onSuccess(res.data);
@@ -84,6 +109,8 @@ export const WalkInRegistrationModal: React.FC<WalkInRegistrationModalProps> = (
     setPhone('');
     setName('');
     setGender('MALE');
+    setLookup(null);
+    setForWhom('');
     onClose();
   };
 
@@ -111,8 +138,25 @@ export const WalkInRegistrationModal: React.FC<WalkInRegistrationModalProps> = (
             </div>
             <div>
               <span className="block text-slate-500">Estimated wait</span>
-              <strong className="text-sm text-slate-900">About {issuedEntry.wait} min</strong>
-              <span className="block text-[11px] text-slate-400">An estimate, not a promise</span>
+              {issuedEntry.estimate && issuedEntry.estimate.minutes === null ? (
+                <>
+                  <strong className="text-sm text-slate-900">Estimate unavailable</strong>
+                  <span className="block text-[11px] text-slate-500">
+                    {issuedEntry.estimate.patients_ahead} ahead · no finished visits to estimate from yet
+                  </span>
+                </>
+              ) : (
+                <>
+                  <strong className="text-sm text-slate-900">About {issuedEntry.estimate?.minutes ?? issuedEntry.wait} min</strong>
+                  <span className="block text-[11px] text-slate-500">
+                    {issuedEntry.estimate
+                      ? `${issuedEntry.estimate.patients_ahead} ahead × ~${issuedEntry.estimate.per_patient_minutes} min, from ${
+                          issuedEntry.estimate.samples
+                        } ${issuedEntry.estimate.basis === 'TODAY' ? "of today's" : 'recent'} visit${issuedEntry.estimate.samples === 1 ? '' : 's'}`
+                      : 'An estimate, not a promise'}
+                  </span>
+                </>
+              )}
             </div>
           </div>
 
@@ -161,44 +205,89 @@ export const WalkInRegistrationModal: React.FC<WalkInRegistrationModalProps> = (
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">Patient mobile number (Bangladesh)</label>
-            <input
-              type="tel"
-              required
-              inputMode="tel"
-              placeholder="01XXXXXXXXX"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              className="w-full p-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none"
-            />
-            <p className="text-[11px] text-slate-500 mt-1">
-              If this number already has a MediVault account, the token is added to that patient.
-            </p>
+            <div className="flex gap-2">
+              <input
+                type="tel"
+                required
+                inputMode="tel"
+                placeholder="01XXXXXXXXX"
+                value={phone}
+                onChange={(e) => {
+                  setPhone(e.target.value);
+                  setLookup(null);
+                }}
+                className="flex-1 p-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={handleLookup}
+                disabled={isLookingUp || phone.trim().length < 11}
+                className="px-3 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50 flex items-center gap-1"
+              >
+                <Search className="w-3.5 h-3.5" /> {isLookingUp ? 'Checking…' : 'Check number'}
+              </button>
+            </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Patient full name</label>
-            <input
-              type="text"
-              required
-              placeholder="As the patient gives it"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full p-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none"
-            />
-          </div>
+          {lookup?.found && lookup.patient && (
+            <div className="p-3 rounded-xl border border-teal-200 bg-teal-50 text-xs text-teal-900 space-y-2">
+              <p className="flex items-center gap-1.5 font-bold">
+                <UserCheck className="w-4 h-4" /> Existing MediVault patient: {lookup.patient.display_name}
+              </p>
+              <p>Confirm the name with the patient before issuing. Their registered details are used.</p>
+              {lookup.patient.family_members.length > 0 && (
+                <label className="block">
+                  <span className="block font-semibold mb-1">Who is the visit for?</span>
+                  <select value={forWhom} onChange={(e) => setForWhom(e.target.value)} className="w-full p-2 border border-teal-300 rounded-lg bg-white">
+                    <option value="">{lookup.patient.display_name} (account holder)</option>
+                    {lookup.patient.family_members.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.first_name} ({m.relationship.toLowerCase()})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {(lookup.active_tokens_today || []).length > 0 && (
+                <p className="text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2">
+                  Already in today's queue:{' '}
+                  {(lookup.active_tokens_today || []).map((t) => `${t.token} with ${t.doctor_name}`).join(', ')}.
+                </p>
+              )}
+            </div>
+          )}
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Gender</label>
-            <select
-              value={gender}
-              onChange={(e) => setGender(e.target.value)}
-              className="w-full p-2.5 border border-slate-300 rounded-xl text-sm"
-            >
-              <option value="MALE">Male</option>
-              <option value="FEMALE">Female</option>
-              <option value="OTHER">Other</option>
-            </select>
-          </div>
+          {lookup && !lookup.found && (
+            <>
+              <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg p-2">
+                New patient — no MediVault account uses this number. A basic account is created for them.
+              </p>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Patient full name</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="As the patient gives it"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="w-full p-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Gender</label>
+                <select
+                  value={gender}
+                  onChange={(e) => setGender(e.target.value)}
+                  className="w-full p-2.5 border border-slate-300 rounded-xl text-sm"
+                >
+                  <option value="MALE">Male</option>
+                  <option value="FEMALE">Female</option>
+                  <option value="OTHER">Other</option>
+                </select>
+              </div>
+            </>
+          )}
 
           {error && (
             <div className="p-3 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 text-xs flex items-start gap-2 whitespace-pre-line">
@@ -217,7 +306,8 @@ export const WalkInRegistrationModal: React.FC<WalkInRegistrationModalProps> = (
             </button>
             <button
               type="submit"
-              disabled={isSubmitting || !doctorId || verifiedDoctors.length === 0}
+              disabled={isSubmitting || !doctorId || verifiedDoctors.length === 0 || !lookup}
+              title={!lookup ? 'Check the number first' : undefined}
               className="px-5 py-2 bg-medivault-primary text-white rounded-lg text-xs font-bold hover:bg-teal-700 disabled:opacity-50 flex items-center space-x-1.5"
             >
               <UserPlus className="w-4 h-4" />

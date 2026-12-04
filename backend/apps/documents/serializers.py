@@ -67,7 +67,10 @@ class MedicalDocumentUploadSerializer(serializers.ModelSerializer):
 
         if 'document_date' not in validated_data or not validated_data['document_date']:
             from django.utils import timezone
-            validated_data['document_date'] = timezone.now().date()
+            validated_data['document_date'] = timezone.localdate()  # Asia/Dhaka day, not UTC (T10.74)
+            validated_data['document_date_source'] = MedicalDocument.DateSource.UPLOAD_DAY
+        else:
+            validated_data['document_date_source'] = MedicalDocument.DateSource.PATIENT
 
         if 'document_type' not in validated_data or not validated_data['document_type']:
             validated_data['document_type'] = MedicalDocument.DocType.OTHER
@@ -101,6 +104,8 @@ class MedicalDocumentDetailSerializer(serializers.ModelSerializer):
             'processing_status',
             'error_message',
             'user_confirmed',
+            'confirmed_at',
+            'document_date_source',
             'raw_ocr_text',
             'extracted_entities',
             'created_at',
@@ -109,8 +114,8 @@ class MedicalDocumentDetailSerializer(serializers.ModelSerializer):
         # Pipeline state and OCR output are system-owned; confirmation goes through the
         # review/confirm actions (PRD PR4/PR5), never a plain PATCH.
         read_only_fields = (
-            'processing_status', 'error_message', 'user_confirmed', 'raw_ocr_text',
-            'created_at', 'updated_at',
+            'processing_status', 'error_message', 'user_confirmed', 'confirmed_at', 'document_date_source',
+            'raw_ocr_text', 'created_at', 'updated_at',
         )
 
     def validate_family_member(self, value):
@@ -122,10 +127,8 @@ class MedicalDocumentDetailSerializer(serializers.ModelSerializer):
         return value
 
     def get_file_url(self, obj):
-        request = self.context.get('request')
-        if obj.file:
-            return request.build_absolute_uri(obj.file.url) if request else obj.file.url
-        return None
+        # Authenticated download endpoint; media files are never linked directly.
+        return f"/api/v1/documents/{obj.id}/file/" if obj.file else None
 
 
 class MedicalDocumentTimelineSerializer(serializers.ModelSerializer):
@@ -151,6 +154,8 @@ class MedicalDocumentTimelineSerializer(serializers.ModelSerializer):
             'processing_status',
             'error_message',
             'user_confirmed',
+            'confirmed_at',
+            'document_date_source',
             'extracted_entities',
             'medication_count',
             'lab_test_count',
@@ -159,10 +164,8 @@ class MedicalDocumentTimelineSerializer(serializers.ModelSerializer):
         )
 
     def get_file_url(self, obj):
-        request = self.context.get('request')
-        if obj.file:
-            return request.build_absolute_uri(obj.file.url) if request else obj.file.url
-        return None
+        # Authenticated download endpoint; media files are never linked directly.
+        return f"/api/v1/documents/{obj.id}/file/" if obj.file else None
 
     def get_medication_count(self, obj):
         return obj.extracted_entities.filter(entity_type=DocumentEntity.EntityType.MEDICATION).count()

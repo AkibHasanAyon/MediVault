@@ -22,6 +22,9 @@ export interface UserProfile {
   clinic_name?: string;
   clinic_branch?: string;
   clinic_doctors?: ClinicDoctor[];
+  /** False until the current Terms of use & Privacy notice is accepted (P03b/P03g). */
+  terms_accepted?: boolean;
+  terms_version_current?: string;
 }
 
 export interface ClinicDoctor {
@@ -39,12 +42,13 @@ export interface AuthTokens {
 }
 
 export interface RegisterPayload {
-  email: string;
+  email?: string;
   full_name: string;
   role: 'PATIENT' | 'DOCTOR' | 'ASSISTANT';
   bmdc_number?: string;
   specialty?: string;
-  phone_number?: string;
+  phone_number: string;
+  accept_terms: boolean;
   gender?: string;
   blood_group?: string;
   date_of_birth?: string;
@@ -74,6 +78,12 @@ export const authApi = {
 
   getProfile: async (): Promise<UserProfile> => {
     const { data } = await apiClient.get('/auth/profile/');
+    return data.data ? data.data : data;
+  },
+
+  /** Record acceptance of the current terms version; returns the updated profile. */
+  acceptTerms: async (version: string): Promise<UserProfile> => {
+    const { data } = await apiClient.post('/auth/consent/', { version });
     return data.data ? data.data : data;
   },
 

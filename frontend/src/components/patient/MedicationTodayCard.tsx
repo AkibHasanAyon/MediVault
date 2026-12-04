@@ -57,7 +57,13 @@ export const MedicationTodayCard: React.FC<MedicationTodayCardProps> = ({ schedu
         <div className="flex items-center space-x-2 bg-teal-50 px-3 py-1.5 rounded-xl border border-teal-100">
           <ShieldCheck className="w-4 h-4 text-medivault-primary" />
           <span className="text-xs font-bold text-medivault-primary">
-            {scheduleData?.adherence_percentage != null ? `${scheduleData.adherence_percentage}% Adherence` : '--% Adherence'}
+            {(() => {
+              // Explicit denominator (design: "x of y"), never a bare percentage.
+              const total = scheduleData?.total_doses ?? scheduleData?.total_scheduled;
+              const taken = scheduleData?.doses_taken;
+              if (total == null || total === 0) return 'No doses scheduled today';
+              return `${taken ?? 0} of ${total} doses taken today`;
+            })()}
           </span>
         </div>
       </div>

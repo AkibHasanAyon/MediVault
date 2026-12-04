@@ -33,19 +33,26 @@ class IntakeSynthesizer:
         ninety_days_ago = timezone.now() - timedelta(days=90)
 
         # 1. Deterministic clinical calculations
-        glucose_logs = BloodGlucoseLog.objects.filter(patient=patient, recorded_at__gte=ninety_days_ago)
+        glucose_logs = BloodGlucoseLog.objects.filter(patient=patient, family_member=appointment.family_member, recorded_at__gte=ninety_days_ago)
         avg_glucose = glucose_logs.aggregate(avg=Avg('glucose_value_mmol'))['avg']
         avg_glucose_str = f"{round(float(avg_glucose), 1)} mmol/L" if avg_glucose else "Not recorded"
 
-        bp_logs = BloodPressureLog.objects.filter(patient=patient, recorded_at__gte=ninety_days_ago).order_by('-recorded_at')
+        bp_logs = BloodPressureLog.objects.filter(patient=patient, family_member=appointment.family_member, recorded_at__gte=ninety_days_ago).order_by('-recorded_at')
         latest_bp = bp_logs.first()
         latest_bp_str = f"{latest_bp.systolic_mmHg}/{latest_bp.diastolic_mmHg} mmHg (Pulse: {latest_bp.pulse_bpm or 'N/A'} bpm)" if latest_bp else "Not recorded"
 
-        danger_count = DangerAlert.objects.filter(patient=patient, created_at__gte=ninety_days_ago).count()
+        danger_count = DangerAlert.objects.filter(patient=patient, family_member=appointment.family_member, created_at__gte=ninety_days_ago).count()
 
-        active_meds = Medication.objects.filter(patient=patient, is_active=True)
-        meds_list = [f"{m.name} {m.strength} ({m.dosage_pattern})" for m in active_meds]
-        meds_str = ", ".join(meds_list) if meds_list else "None reported"
+        # Only medicines the patient has confirmed count as "active"; new prescriptions and AI-extracted
+        # medicines still awaiting the patient's review are listed separately so they aren't mistaken
+        # for what the patient is actually taking. Scoped to the person the appointment is for.
+        person_meds = Medication.objects.filter(patient=patient, family_member=appointment.family_member)
+        fmt = lambda m: f"{m.name} {m.strength} ({m.dosage_pattern})"
+        confirmed = [fmt(m) for m in person_meds.filter(is_active=True, review_status=Medication.ReviewStatus.CONFIRMED)]
+        pending = [fmt(m) for m in person_meds.filter(review_status=Medication.ReviewStatus.PENDING_REVIEW)]
+        meds_str = ", ".join(dict.fromkeys(confirmed)) if confirmed else "None confirmed"
+        if pending:
+            meds_str += f"; awaiting patient confirmation: {', '.join(dict.fromkeys(pending))}"
 
         # 2. Formulate synthesis prompt for GPT-4o-mini
         user_input = (

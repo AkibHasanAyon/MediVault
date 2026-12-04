@@ -1,4 +1,5 @@
 import { apiClient } from './client';
+import { profileQuery, profileBody } from './profile';
 
 export interface GlucoseLog {
   id: string;
@@ -46,6 +47,9 @@ export interface DangerAlert {
   instruction_text: string;
   family_member_name?: string | null;
   is_acknowledged: boolean;
+  /** Audit: when and by whom it was marked as seen. */
+  acknowledged_at?: string | null;
+  acknowledged_by_name?: string | null;
   created_at: string;
 }
 
@@ -77,7 +81,7 @@ export interface VitalsSummary {
 
 export const vitalsApi = {
   getSummary: async (): Promise<VitalsSummary> => {
-    const { data } = await apiClient.get('/health-logs/vitals/summary/');
+    const { data } = await apiClient.get(`/health-logs/vitals/summary/${profileQuery('?')}`);
     const raw = data.data || data || {};
     return {
       latest_glucose: raw.latest_glucose || null,
@@ -105,7 +109,7 @@ export const vitalsApi = {
   },
 
   getGlucoseLogs: async (limit = 30): Promise<GlucoseLog[]> => {
-    const { data } = await apiClient.get(`/health-logs/glucose/?limit=${limit}`);
+    const { data } = await apiClient.get(`/health-logs/glucose/?limit=${limit}${profileQuery('&')}`);
     return data.results || data;
   },
 
@@ -117,33 +121,36 @@ export const vitalsApi = {
     context?: string;
     reading_type?: string;
     notes?: string;
+    /** ISO time the reading was taken; defaults to now on the server. */
+    recorded_at?: string;
   }) => {
     const payload = {
       glucose_value_mmol: log.glucose_value_mmol ?? (log.unit === 'mgdl' ? undefined : log.glucose_value),
       glucose_value_mgdl: log.glucose_value_mgdl ?? (log.unit === 'mgdl' ? log.glucose_value : undefined),
       reading_type: log.reading_type ?? log.context ?? 'FASTING',
       notes: log.notes ?? '',
+      ...(log.recorded_at ? { recorded_at: log.recorded_at } : {}),
     };
-    const { data } = await apiClient.post('/health-logs/glucose/', payload);
+    const { data } = await apiClient.post('/health-logs/glucose/', { ...payload, ...profileBody() });
     return data;
   },
 
   getBPLogs: async (limit = 30): Promise<BloodPressureLog[]> => {
-    const { data } = await apiClient.get(`/health-logs/blood-pressure/?limit=${limit}`);
+    const { data } = await apiClient.get(`/health-logs/blood-pressure/?limit=${limit}${profileQuery('&')}`);
     return data.results || data;
   },
 
   getWeightLogs: async (limit = 30): Promise<WeightLog[]> => {
-    const { data } = await apiClient.get(`/health-logs/weight/?limit=${limit}`);
+    const { data } = await apiClient.get(`/health-logs/weight/?limit=${limit}${profileQuery('&')}`);
     return data.results || data;
   },
 
   /** pulse_bpm is optional: never send a value the patient did not enter. */
-  logBP: async (log: { systolic_mmHg: number; diastolic_mmHg: number; pulse_bpm?: number; notes?: string }) => {
+  logBP: async (log: { systolic_mmHg: number; diastolic_mmHg: number; pulse_bpm?: number; recorded_at?: string }) => {
     const payload: Record<string, unknown> = { systolic_mmHg: log.systolic_mmHg, diastolic_mmHg: log.diastolic_mmHg };
     if (log.pulse_bpm != null && Number.isFinite(log.pulse_bpm)) payload.pulse_bpm = log.pulse_bpm;
-    if (log.notes) payload.notes = log.notes;
-    const { data } = await apiClient.post('/health-logs/blood-pressure/', payload);
+    if (log.recorded_at) payload.recorded_at = log.recorded_at;
+    const { data } = await apiClient.post('/health-logs/blood-pressure/', { ...payload, ...profileBody() });
     return data;
   },
 
@@ -153,14 +160,28 @@ export const vitalsApi = {
     return data.data || data;
   },
 
-  logWeight: async (log: { weight_kg: number; height_cm?: number }) => {
-    const { data } = await apiClient.post('/health-logs/weight/', log);
+  logWeight: async (log: { weight_kg: number; height_cm?: number; recorded_at?: string }) => {
+    const { data } = await apiClient.post('/health-logs/weight/', { ...log, ...profileBody() });
     return data;
   },
 
-  logSymptom: async (log: { note_text: string; severity: 'MILD' | 'MODERATE' | 'SEVERE'; onset_time?: string }) => {
-    const { data } = await apiClient.post('/health-logs/symptoms/', log);
+  /** POST /health-logs/symptoms/ (SymptomNoteSerializer). */
+  logSymptom: async (log: {
+    symptom_tags: string; // comma-separated, e.g. "Dizziness, Headache"
+    severity: 'MILD' | 'MODERATE' | 'SEVERE';
+    notes?: string;
+    onset_time?: string;
+    recorded_at?: string;
+  }) => {
+    const { data } = await apiClient.post('/health-logs/symptoms/', { ...log, ...profileBody() });
     return data;
+  },
+
+  /** GET /health-logs/danger-alerts/ — all alerts, acknowledged or not, newest first. */
+  listDangerAlerts: async (): Promise<DangerAlert[]> => {
+    const { data } = await apiClient.get(`/health-logs/danger-alerts/${profileQuery('?')}`);
+    const rows: DangerAlert[] = data?.results || data?.data || data || [];
+    return [...rows].sort((a, b) => b.created_at.localeCompare(a.created_at));
   },
 };
 

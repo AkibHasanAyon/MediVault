@@ -32,6 +32,7 @@ def _register(client, **overrides):
         "password": "StrongPassword#2026",
         "full_name": "New User",
         "role": "PATIENT",
+        "accept_terms": True,
     }
     payload.update(overrides)
     return client.post('/api/v1/auth/register/', data=payload, format='json')

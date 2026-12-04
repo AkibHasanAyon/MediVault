@@ -42,3 +42,19 @@ def int_param(request, name, default, minimum, maximum):
     if not (minimum <= value <= maximum):
         raise ValidationError({name: f"Must be between {minimum} and {maximum}."})
     return value
+
+
+def scope_to_profile(qs, request, field='family_member'):
+    """
+    Which person's records a patient list shows (PRD FAM-5):
+      no ?family_member_id      -> the account holder's own records only
+      ?family_member_id=<uuid>  -> that family profile (the queryset is already limited to the patient)
+      ?family_member_id=all     -> everyone on the account
+    """
+    raw = request.query_params.get('family_member_id')
+    if raw == 'all':
+        return qs
+    member_id = uuid_param(request, 'family_member_id')
+    if member_id:
+        return qs.filter(**{f"{field}_id": member_id})
+    return qs.filter(**{f"{field}__isnull": True})

@@ -30,6 +30,9 @@ class User(AbstractBaseUser, PermissionsMixin):
     
     is_phone_verified = models.BooleanField(default=False)
     is_email_verified = models.BooleanField(default=False)
+    # Terms of use & privacy notice (PRD AUTH-1, design P03b/P03g): when and which version.
+    terms_accepted_at = models.DateTimeField(null=True, blank=True)
+    terms_version = models.CharField(max_length=20, blank=True, default='')
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)
     

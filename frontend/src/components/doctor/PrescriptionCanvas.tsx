@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Plus, Trash2, AlertTriangle, FileDown, Sparkles, Check, Info, AlertCircle } from 'lucide-react';
 import { PrescribedMedicine, DrugInteractionResult, prescriptionsApi } from '../../api/prescriptions';
 import { getApiErrorMessage } from '../../utils/apiError';
+import { Modal } from '../common/Modal';
 
 interface PrescriptionCanvasProps {
   /** PatientProfile id of the patient whose active share authorises this prescription. */
@@ -63,6 +64,9 @@ export const PrescriptionCanvas: React.FC<PrescriptionCanvasProps> = ({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [createdRxId, setCreatedRxId] = useState<string | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewResult, setReviewResult] = useState<DrugInteractionResult | null>(null);
+  const [savedFollowUp, setSavedFollowUp] = useState<string | null>(null);
 
   const generics = useMemo(
     () => medications.map((m) => (m.generic_name || m.brand_name).trim()).filter(Boolean),
@@ -114,6 +118,14 @@ export const PrescriptionCanvas: React.FC<PrescriptionCanvasProps> = ({
       return;
     }
 
+    // Design D10: show a final review before signing.
+    setReviewResult(result);
+    setReviewOpen(true);
+  };
+
+  const signAndSend = async () => {
+    const result = reviewResult;
+    if (!result) return;
     const days = parseInt(followUpDays, 10);
     setIsSubmitting(true);
     try {
@@ -137,8 +149,11 @@ export const PrescriptionCanvas: React.FC<PrescriptionCanvasProps> = ({
         })),
       });
       setCreatedRxId(res.id);
+      setSavedFollowUp(res.follow_up_date || null);
+      setReviewOpen(false);
       onSuccess(res.id);
     } catch (err) {
+      setReviewOpen(false);
       setSubmitError(getApiErrorMessage(err, 'Could not save the prescription.'));
     } finally {
       setIsSubmitting(false);
@@ -472,11 +487,22 @@ export const PrescriptionCanvas: React.FC<PrescriptionCanvasProps> = ({
         {/* Footer Actions */}
         <div className="flex flex-wrap gap-3 items-center justify-between pt-4 border-t border-slate-100">
           {createdRxId ? (
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="flex items-center space-x-1 text-xs text-emerald-700 font-bold">
-                <Check className="w-4 h-4" />
-                <span>Prescription saved and sent to the patient’s record</span>
-              </span>
+            <div className="flex flex-wrap items-start gap-3">
+              <ul className="text-xs space-y-1">
+                <li className="flex items-center gap-1.5 text-emerald-700 font-bold">
+                  <Check className="w-4 h-4" /> Signed and saved to {patientName}’s record
+                </li>
+                <li className="flex items-center gap-1.5 text-slate-700">
+                  <Check className="w-4 h-4 text-emerald-600" /> {medications.length} medicine{medications.length === 1 ? '' : 's'} sent to the
+                  patient’s list — reminders start after the patient confirms them
+                </li>
+                <li className="flex items-center gap-1.5 text-slate-700">
+                  <Info className="w-4 h-4 text-sky-600" /> A notice is sent to the patient’s phone/email on file (delivery is not confirmed)
+                </li>
+                <li className="flex items-center gap-1.5 text-slate-700">
+                  <Info className="w-4 h-4 text-sky-600" /> {savedFollowUp ? `Follow-up due ${savedFollowUp}` : 'No follow-up date set'}
+                </li>
+              </ul>
               <button
                 type="button"
                 onClick={handleDownloadPdf}
@@ -505,6 +531,93 @@ export const PrescriptionCanvas: React.FC<PrescriptionCanvasProps> = ({
           )}
         </div>
       </form>
+      <Modal isOpen={reviewOpen} onClose={() => !isSubmitting && setReviewOpen(false)} title="Review before signing" maxWidth="lg">
+        <div className="space-y-4 text-sm">
+          <p className="text-xs text-slate-500">
+            Prescribing for <strong className="text-slate-900">{patientName}</strong>. Check everything — once signed, the
+            prescription is sent to the patient.
+          </p>
+          <dl className="grid grid-cols-1 sm:grid-cols-[140px_1fr] gap-x-4 gap-y-1 text-xs">
+            <dt className="text-slate-500">Complaints</dt>
+            <dd className="text-slate-900">{complaints || '—'}</dd>
+            {findings && (
+              <>
+                <dt className="text-slate-500">Examination</dt>
+                <dd className="text-slate-900">{findings}</dd>
+              </>
+            )}
+            <dt className="text-slate-500">Diagnosis</dt>
+            <dd className="text-slate-900 font-semibold">{diagnosis}</dd>
+            <dt className="text-slate-500">Advice</dt>
+            <dd className="text-slate-900">{advice || '—'}</dd>
+            <dt className="text-slate-500">Follow-up</dt>
+            <dd className="text-slate-900">{parseInt(followUpDays, 10) > 0 ? `In ${followUpDays} days (${dateInDays(parseInt(followUpDays, 10))})` : 'None'}</dd>
+          </dl>
+          <table className="w-full text-left text-xs border border-slate-200 rounded-lg overflow-hidden">
+            <thead className="bg-slate-50 text-slate-500">
+              <tr>
+                <th className="p-2">Medicine</th>
+                <th className="p-2">Dose</th>
+                <th className="p-2">Timing</th>
+                <th className="p-2">Days</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {medications.map((m, i) => (
+                <tr key={i}>
+                  <td className="p-2">
+                    <span className="font-semibold text-slate-900">
+                      {m.dosage_form} {m.brand_name} {m.strength}
+                    </span>
+                    <span className="block text-slate-500">{m.generic_name}</span>
+                  </td>
+                  <td className="p-2 font-mono">{m.frequency}</td>
+                  <td className="p-2">
+                    {m.timing_relation}
+                    {m.special_instructions ? ` · ${m.special_instructions}` : ''}
+                  </td>
+                  <td className="p-2">{m.duration_days}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {reviewResult && (
+            <p
+              className={`text-xs p-2.5 rounded-lg border ${
+                reviewResult.has_contraindicated
+                  ? 'bg-rose-50 border-rose-200 text-rose-900'
+                  : reviewResult.interactions_count > 0
+                  ? 'bg-amber-50 border-amber-200 text-amber-900'
+                  : 'bg-sky-50 border-sky-200 text-sky-900'
+              }`}
+            >
+              {reviewResult.has_contraindicated
+                ? `Contraindicated combination — your override note: “${overrideNotes.trim()}”`
+                : reviewResult.interactions_count > 0
+                ? `${reviewResult.interactions_count} known interaction(s) reviewed.`
+                : 'No interaction in MediVault’s limited table — not a safety confirmation.'}
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => setReviewOpen(false)}
+              className="px-4 py-2 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Back to edit
+            </button>
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={signAndSend}
+              className="px-5 py-2 bg-medivault-primary text-white rounded-xl text-xs font-bold hover:bg-teal-700 disabled:opacity-50"
+            >
+              {isSubmitting ? 'Signing…' : 'Sign & send to patient'}
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

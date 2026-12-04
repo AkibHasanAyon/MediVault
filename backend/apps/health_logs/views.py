@@ -21,7 +21,7 @@ from .serializers import (
 )
 from rest_framework.exceptions import PermissionDenied
 from apps.common.permissions import IsPatient, IsOwnerOrSharedDoctor
-from apps.common.params import uuid_param, date_param
+from apps.common.params import uuid_param, date_param, scope_to_profile
 
 class BasePatientScopedViewSet(viewsets.ModelViewSet):
     """Base ViewSet ensuring data is scoped to the requesting patient and permitted family members."""
@@ -33,9 +33,8 @@ class BasePatientScopedViewSet(viewsets.ModelViewSet):
             return self.queryset.none()
 
         qs = self.queryset.filter(patient=user.patient_profile)
-        family_member_id = uuid_param(self.request, 'family_member_id')
-        if family_member_id:
-            qs = qs.filter(family_member_id=family_member_id)
+        if self.action == 'list':  # single-record actions must reach any profile on the account
+            qs = scope_to_profile(qs, self.request)
 
         start_date = date_param(self.request, 'start_date')
         end_date = date_param(self.request, 'end_date')
@@ -91,16 +90,17 @@ class DangerAlertViewSet(viewsets.ReadOnlyModelViewSet):
             return DangerAlert.objects.none()
 
         qs = DangerAlert.objects.filter(patient=user.patient_profile)
-        family_member_id = uuid_param(self.request, 'family_member_id')
-        if family_member_id:
-            qs = qs.filter(family_member_id=family_member_id)
-        return qs
+        return scope_to_profile(qs, self.request) if self.action == 'list' else qs
 
     @action(detail=True, methods=['post'])
     def acknowledge(self, request, pk=None):
         alert = self.get_object()
-        alert.is_acknowledged = True
-        alert.save(update_fields=['is_acknowledged'])
+        if not alert.is_acknowledged:
+            # Keep the first acknowledgement: repeating the call must not rewrite the audit trail.
+            alert.is_acknowledged = True
+            alert.acknowledged_at = timezone.now()
+            alert.acknowledged_by = request.user
+            alert.save(update_fields=['is_acknowledged', 'acknowledged_at', 'acknowledged_by'])
         return Response({
             "success": True,
             "message": "Danger alert acknowledged by patient.",

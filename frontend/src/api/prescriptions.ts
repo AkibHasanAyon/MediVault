@@ -55,7 +55,9 @@ export interface PrescriptionSummary {
   id: string;
   patient: string;
   patient_name: string;
+  family_member?: string | null;
   family_member_name?: string | null;
+  doctor_name?: string;
   clinic_name?: string | null;
   diagnosis: string;
   chief_complaints: string;
@@ -66,6 +68,11 @@ export interface PrescriptionSummary {
 }
 
 export const prescriptionsApi = {
+  getPrescription: async (id: string): Promise<PrescriptionSummary & { doctor_name: string; doctor_bmdc?: string }> => {
+    const { data } = await apiClient.get(`/prescriptions/${id}/`);
+    return data.data || data;
+  },
+
   listPrescriptions: async (): Promise<PrescriptionSummary[]> => {
     const { data } = await apiClient.get('/prescriptions/');
     return data.results || data.data || data;

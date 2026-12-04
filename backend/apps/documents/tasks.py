@@ -141,15 +141,18 @@ def run_document_ocr_pipeline(document_id: str) -> bool:
                 'OTHER': MedicalDocument.DocType.OTHER,
             }
             matched_type = type_mapping.get(str(ai_doc_type).upper())
-            if matched_type:
+            # A type the patient chose at upload wins; AI only fills in "Other / not sure".
+            if matched_type and doc.document_type == MedicalDocument.DocType.OTHER:
                 doc.document_type = matched_type
 
         ai_doc_date = entities_data.get('document_date')
-        if ai_doc_date:
+        # Never overwrite a date the patient entered; replace only the upload-day placeholder.
+        if ai_doc_date and doc.document_date_source != MedicalDocument.DateSource.PATIENT:
             from datetime import datetime
             try:
                 parsed_date = datetime.strptime(str(ai_doc_date)[:10], '%Y-%m-%d').date()
                 doc.document_date = parsed_date
+                doc.document_date_source = MedicalDocument.DateSource.EXTRACTED
             except Exception:
                 pass
 
@@ -201,6 +204,7 @@ def run_document_ocr_pipeline(document_id: str) -> bool:
             'processing_status',
             'document_type',
             'document_date',
+            'document_date_source',
             'title',
             'issuing_doctor_name',
             'issuing_clinic_name',

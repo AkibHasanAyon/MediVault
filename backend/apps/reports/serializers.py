@@ -17,20 +17,19 @@ class MonthlyHealthReportSerializer(serializers.ModelSerializer):
             'bp_readings_count',
             'danger_alerts_count',
             'adherence_percentage',
+            'doses_taken',
+            'doses_scheduled',
             'is_insufficient_data',
             'ai_summary_narrative',
+            'narrative_source',
             'pdf_url',
             'created_at',
         ]
         read_only_fields = ['id', 'patient', 'created_at']
 
     def get_pdf_url(self, obj) -> str | None:
-        if obj.pdf_file:
-            request = self.context.get('request')
-            if request:
-                return request.build_absolute_uri(obj.pdf_file.url)
-            return obj.pdf_file.url
-        return None
+        # Authenticated endpoint; media is not served publicly.
+        return f"/api/v1/reports/{obj.id}/download/" if obj.pdf_file else None
 
 
 class GenerateReportInputSerializer(serializers.Serializer):

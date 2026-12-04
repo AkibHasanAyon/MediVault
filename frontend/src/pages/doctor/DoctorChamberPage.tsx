@@ -3,6 +3,8 @@ import { DoctorQueueSidebar } from '../../components/doctor/DoctorQueueSidebar';
 import { PatientBriefCard } from '../../components/doctor/PatientBriefCard';
 import { PrescriptionCanvas } from '../../components/doctor/PrescriptionCanvas';
 import { QrScannerModal } from '../../components/doctor/QrScannerModal';
+import { TodayAppointmentsPanel } from '../../components/doctor/TodayAppointmentsPanel';
+import { ConsultationWorkspace } from '../../components/doctor/ConsultationWorkspace';
 import { queueApi, DoctorLiveQueue, QueueEntry } from '../../api/queue';
 import { DoctorScanResult } from '../../api/sharing';
 import { useQueueWebSocket } from '../../hooks/useQueueWebSocket';
@@ -71,6 +73,10 @@ export const DoctorChamberPage: React.FC = () => {
     runQueueAction(() => queueApi.doctorFinishConsultation(entryId));
 
   const handleSkipPatient = (entryId: string) => runQueueAction(() => queueApi.doctorSkipPatient(entryId));
+
+  const handleNoShow = (entryId: string) => runQueueAction(() => queueApi.doctorNoShow(entryId));
+
+  const handleUndoCall = (entryId: string) => runQueueAction(() => queueApi.doctorUndoCall(entryId));
 
   const handleShareExpired = useCallback(() => {
     // Keep the "expired" notice in the brief card, but stop prescribing against a dead share.
@@ -158,6 +164,8 @@ export const DoctorChamberPage: React.FC = () => {
             onStartConsultation={handleStartConsultation}
             onFinishConsultation={handleFinishConsultation}
             onSkipPatient={handleSkipPatient}
+            onNoShow={handleNoShow}
+            onUndoCall={handleUndoCall}
             onSelectPatient={(entry) => setSelectedEntry(entry)}
             selectedEntryId={selectedEntry?.id}
           />
@@ -176,7 +184,11 @@ export const DoctorChamberPage: React.FC = () => {
               </div>
             )}
 
+            <TodayAppointmentsPanel />
+
             <PatientBriefCard scan={scan} onExpired={handleShareExpired} />
+
+            {shareActive && scan && <ConsultationWorkspace scan={scan} />}
 
             {shareActive && mismatch && !mismatchConfirmed && (
               <div className="p-4 rounded-2xl border border-amber-300 bg-amber-50 text-amber-900 text-sm">

@@ -4,6 +4,7 @@ from .views.assistant_views import (
     TodayQueueRosterView,
     UpdateQueueStatusView,
     DailyQueueSummaryView,
+    PatientLookupView,
 )
 
 urlpatterns = [
@@ -11,5 +12,6 @@ urlpatterns = [
     path('today/', TodayQueueRosterView.as_view(), name='assistant-queue-today'),
     path('<uuid:pk>/status/', UpdateQueueStatusView.as_view(), name='assistant-queue-status-update'),
     path('daily-summary/', DailyQueueSummaryView.as_view(), name='assistant-queue-daily-summary'),
+    path('patients/lookup/', PatientLookupView.as_view(), name='assistant-patient-lookup'),
 ]
 

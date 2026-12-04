@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Pill, BellRing, AlertTriangle } from 'lucide-react';
 import { MedicationTodayCard } from '../../components/patient/MedicationTodayCard';
 import { EmptyState, ErrorRetry, LoadingBlock, ProvenanceBadge, medicationProvenance } from '../../components/common/States';
@@ -120,10 +121,10 @@ export const PatientMedicationsPage: React.FC = () => {
               {active.map((m) => (
                 <li key={m.id} className="py-3 flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <p className="text-body font-semibold text-slate-900">
+                    <Link to={`/patient/medications/${m.id}`} className="text-body font-semibold text-slate-900 hover:underline">
                       {m.name} {m.strength}
                       <span className="ml-2 font-mono text-secondary text-medivault-primaryDark">{m.dosage_pattern}</span>
-                    </p>
+                    </Link>
                     <div className="mt-1 flex flex-wrap items-center gap-2">
                       <ProvenanceBadge kind={medicationProvenance(m.provenance, m.review_status)} />
                       {m.generic_name && <span className="text-caption text-slate-500">Generic: {m.generic_name}</span>}

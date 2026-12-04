@@ -4,9 +4,11 @@ from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 from drf_spectacular.utils import extend_schema, OpenApiResponse
 from django.conf import settings
+from django.utils import timezone
 from django.core.exceptions import ValidationError as DjangoValidationError
 
 from .models import User
+from .terms import CURRENT_TERMS_VERSION, has_current_consent
 from .serializers import (
     UserRegistrationSerializer,
     OTPVerificationSerializer,
@@ -31,26 +33,33 @@ class RegisterView(views.APIView):
         if data.get('email'):
             data['email'] = data['email'].strip().lower()
 
-        # If email provided but no phone, auto-generate valid placeholder BD phone
-        if data.get('email') and not data.get('phone_number'):
-            while True:
-                candidate = f"+88017{random.randint(10000000, 99999999)}"
-                if not User.objects.filter(phone_number=candidate).exists():
-                    data['phone_number'] = candidate
-                    break
+        # A real Bangladesh mobile number is required (T10.49). Generated placeholder numbers
+        # could belong to a real person, blocking their sign-up and mis-matching walk-in lookups.
+        if not data.get('phone_number'):
+            return Response(
+                {"success": False, "errors": {"phone_number": ["Enter your mobile number."]}, "message": "Validation failed."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        accepted = str(request.data.get('accept_terms', '')).lower() in ('true', '1', 'yes', 'on')
 
         # If no password provided, supply a compliant temporary password
         if not data.get('password'):
             data['password'] = f"MediVault_{random.randint(100000, 999999)}#Pass"
 
         serializer = UserRegistrationSerializer(data=data)
-        if not serializer.is_valid():
+        errors = {} if serializer.is_valid() else dict(serializer.errors)
+        if not accepted:
+            errors['accept_terms'] = ["Please read and accept the Terms of use and Privacy notice."]
+        if errors:
             return Response(
-                {"success": False, "errors": serializer.errors, "message": "Validation failed."},
+                {"success": False, "errors": errors, "message": "Validation failed."},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
         user = serializer.save()
+        user.terms_accepted_at = timezone.now()
+        user.terms_version = CURRENT_TERMS_VERSION
+        user.save(update_fields=['terms_accepted_at', 'terms_version'])
 
         # Update profile with real given information — NO dummy data
         if user.role == User.Role.DOCTOR:
@@ -410,6 +419,8 @@ def build_profile_payload(user) -> dict:
     - assistant: their clinic and the doctors at that clinic (for issuing tokens).
     """
     data = UserSerializer(user).data
+    data['terms_accepted'] = has_current_consent(user)
+    data['terms_version_current'] = CURRENT_TERMS_VERSION
     if hasattr(user, 'patient_profile'):
         data['patient_profile_id'] = str(user.patient_profile.id)
     if hasattr(user, 'doctor_profile'):
@@ -474,3 +485,22 @@ class UserProfileView(views.APIView):
         data = build_profile_payload(user)
         return Response({"success": True, "data": data, **data})
 
+
+
+class ConsentView(views.APIView):
+    """
+    POST /api/v1/auth/consent/ {"version": "<current>"} — record acceptance of the current
+    Terms of use & privacy notice (existing users are asked once after a version change).
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        version = str(request.data.get('version', ''))
+        if version != CURRENT_TERMS_VERSION:
+            return Response({"error": "Please accept the current version of the terms.", "current_version": CURRENT_TERMS_VERSION},
+                            status=status.HTTP_400_BAD_REQUEST)
+        user = request.user
+        user.terms_accepted_at = timezone.now()
+        user.terms_version = CURRENT_TERMS_VERSION
+        user.save(update_fields=['terms_accepted_at', 'terms_version'])
+        return Response({"success": True, "data": build_profile_payload(user)})

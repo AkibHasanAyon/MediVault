@@ -25,6 +25,15 @@ import {
 } from 'lucide-react';
 import { vitalsApi, VitalsSummary, GlucoseLog, BloodPressureLog, WeightLog } from '../../api/vitals';
 import { Modal } from '../common/Modal';
+import { Link } from 'react-router-dom';
+
+/** "YYYY-MM-DDTHH:mm" in local time, for <input type="datetime-local">. */
+const toLocalInput = (d: Date) => {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
+const COMMON_SYMPTOMS = ['Dizziness', 'Headache', 'Fatigue', 'Chest pain', 'Shortness of breath', 'Blurred vision', 'Nausea', 'Excessive thirst'];
 import { getApiErrorMessage } from '../../utils/apiError';
 
 const ALERT_LABEL: Record<string, string> = {
@@ -115,7 +124,7 @@ const CustomTooltip = ({ active, payload, label }: any) => {
 
 export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRefresh }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [vitalType, setVitalType] = useState<'GLUCOSE' | 'BP' | 'WEIGHT'>('GLUCOSE');
+  const [vitalType, setVitalType] = useState<'GLUCOSE' | 'BP' | 'WEIGHT' | 'SYMPTOM'>('GLUCOSE');
   const [activeChartTab, setActiveChartTab] = useState<'ALL' | 'GLUCOSE' | 'BP' | 'WEIGHT'>('ALL');
   const [trendData, setTrendData] = useState<TrendPoint[]>([]);
 
@@ -135,6 +144,21 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
   const [weightKg, setWeightKg] = useState('');
   const [heightCm, setHeightCm] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // T10.32: when the reading was taken, notes, symptoms, and visible save errors.
+  const [recordedAt, setRecordedAt] = useState(() => toLocalInput(new Date()));
+  const [glucoseNotes, setGlucoseNotes] = useState('');
+  const [symptomTags, setSymptomTags] = useState<string[]>([]);
+  const [symptomOther, setSymptomOther] = useState('');
+  const [severity, setSeverity] = useState<'MILD' | 'MODERATE' | 'SEVERE'>('MILD');
+  const [symptomNotes, setSymptomNotes] = useState('');
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const openLog = (type: 'GLUCOSE' | 'BP' | 'WEIGHT' | 'SYMPTOM') => {
+    setVitalType(type);
+    setRecordedAt(toLocalInput(new Date()));
+    setSubmitError(null);
+    setIsModalOpen(true);
+  };
 
   // Evaluate latest vitals for KPI status indicators
   const latestGlucoseVal = summary?.glucose?.latest?.glucose_value_mmol;
@@ -269,6 +293,16 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitError(null);
+    const takenAt = new Date(recordedAt);
+    if (Number.isNaN(takenAt.getTime())) {
+      setSubmitError('Enter when this reading was taken.');
+      return;
+    }
+    const recorded_at = takenAt.toISOString();
+    // A reading entered later than it was taken: the guidance shown must say so.
+    const isBackdated = Date.now() - takenAt.getTime() > 60 * 60 * 1000;
+    const takenLabel = isBackdated ? ` — taken ${takenAt.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : '';
     setIsSubmitting(true);
     try {
       let triggeredAlert: {
@@ -284,13 +318,15 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
           glucose_value: val,
           unit: 'mmol',
           context,
+          notes: glucoseNotes.trim(),
+          recorded_at,
         });
 
         const isOut = res?.is_out_of_range ?? localAssess?.isOutOfRange;
         if (isOut && localAssess) {
           triggeredAlert = {
             type: 'GLUCOSE',
-            readingLabel: `${val} mmol/L (${context === 'FASTING' ? 'Fasting' : context === 'POST_MEAL' ? 'Post Meal 2h' : context})`,
+            readingLabel: `${val} mmol/L (${context === 'FASTING' ? 'Fasting' : context === 'POST_MEAL' ? 'Post Meal 2h' : context === 'BEDTIME' ? 'Bedtime' : 'Random'})${takenLabel}`,
             assessment: {
               ...localAssess,
               warningTitle: res?.clinical_assessment?.warning_title || localAssess.warningTitle,
@@ -309,13 +345,14 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
           systolic_mmHg: sys,
           diastolic_mmHg: dia,
           pulse_bpm: pls,
+          recorded_at,
         });
 
         const isOut = res?.is_out_of_range ?? localAssess?.isOutOfRange;
         if (isOut && localAssess) {
           triggeredAlert = {
             type: 'BP',
-            readingLabel: `${sys}/${dia} mmHg${pls ? ` (${pls} bpm)` : ''}`,
+            readingLabel: `${sys}/${dia} mmHg${pls ? ` (${pls} bpm)` : ''}${takenLabel}`,
             assessment: {
               ...localAssess,
               warningTitle: res?.clinical_assessment?.warning_title || localAssess.warningTitle,
@@ -329,7 +366,15 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
         await vitalsApi.logWeight({
           weight_kg: parseFloat(weightKg),
           height_cm: heightCm ? parseFloat(heightCm) : undefined,
+          recorded_at,
         });
+      } else if (vitalType === 'SYMPTOM') {
+        const tags = [...symptomTags, ...symptomOther.split(',').map((x) => x.trim())].filter(Boolean);
+        if (tags.length === 0) {
+          setSubmitError('Choose or type at least one symptom.');
+          return;
+        }
+        await vitalsApi.logSymptom({ symptom_tags: tags.join(', '), severity, notes: symptomNotes.trim(), recorded_at });
       }
 
       setIsModalOpen(false);
@@ -339,12 +384,19 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
       setPulse('');
       setWeightKg('');
       setHeightCm('');
+      setGlucoseNotes('');
+      setSymptomTags([]);
+      setSymptomOther('');
+      setSeverity('MILD');
+      setSymptomNotes('');
       onRefresh();
       fetchTrendData();
 
       if (triggeredAlert) {
         setPostSubmitAlert(triggeredAlert);
       }
+    } catch (err) {
+      setSubmitError(getApiErrorMessage(err, 'This reading could not be saved. Please check the values and try again.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -361,27 +413,34 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
           </h2>
           <p className="text-xs text-slate-500">90-day physiological monitoring (mmol/L & mmHg)</p>
         </div>
-        <div className="flex space-x-2">
+        <div className="flex flex-wrap gap-2">
           <button
-            onClick={() => { setVitalType('GLUCOSE'); setIsModalOpen(true); }}
+            onClick={() => openLog('GLUCOSE')}
             className="flex items-center space-x-1.5 px-3 py-1.5 bg-teal-50 text-medivault-primary border border-teal-200 rounded-lg text-xs font-semibold hover:bg-teal-100 transition"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Log Glucose</span>
           </button>
           <button
-            onClick={() => { setVitalType('BP'); setIsModalOpen(true); }}
+            onClick={() => openLog('BP')}
             className="flex items-center space-x-1.5 px-3 py-1.5 bg-rose-50 text-rose-600 border border-rose-200 rounded-lg text-xs font-semibold hover:bg-rose-100 transition"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Log BP</span>
           </button>
           <button
-            onClick={() => { setVitalType('WEIGHT'); setIsModalOpen(true); }}
+            onClick={() => openLog('WEIGHT')}
             className="flex items-center space-x-1.5 px-3 py-1.5 bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold hover:bg-slate-100 transition"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Log Weight</span>
+          </button>
+          <button
+            onClick={() => openLog('SYMPTOM')}
+            className="flex items-center space-x-1.5 px-3 py-1.5 bg-amber-50 text-amber-800 border border-amber-200 rounded-lg text-xs font-semibold hover:bg-amber-100 transition"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Log Symptoms</span>
           </button>
         </div>
       </div>
@@ -433,6 +492,9 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
             ))}
           </ul>
           {ackError && <p className="mt-2 text-xs text-red-800 font-semibold">{ackError}</p>}
+          <Link to="/patient/alerts" className="inline-block mt-2 text-xs font-semibold text-red-800 underline">
+            See all alerts and thresholds
+          </Link>
         </div>
       ) : null}
 
@@ -878,7 +940,15 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
       <Modal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        title={vitalType === 'GLUCOSE' ? 'Log Blood Glucose' : vitalType === 'BP' ? 'Log Blood Pressure' : 'Log Weight'}
+        title={
+          vitalType === 'GLUCOSE'
+            ? 'Log Blood Glucose'
+            : vitalType === 'BP'
+            ? 'Log Blood Pressure'
+            : vitalType === 'WEIGHT'
+            ? 'Log Weight'
+            : 'Log Symptoms'
+        }
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           {vitalType === 'GLUCOSE' && (
@@ -909,6 +979,17 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                   <option value="BEDTIME">Bedtime (রাতে ঘুমানোর আগে)</option>
                   <option value="RANDOM">Random (যেকোনো সময়)</option>
                 </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Notes (optional)</label>
+                <input
+                  type="text"
+                  maxLength={500}
+                  value={glucoseNotes}
+                  placeholder="e.g. after a long walk, missed breakfast"
+                  onChange={(e) => setGlucoseNotes(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                />
               </div>
 
               {/* Live Real-Time Clinical Assessment & Recommendations */}
@@ -1065,6 +1146,98 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                 </p>
               </div>
             </div>
+          )}
+
+          {vitalType === 'SYMPTOM' && (
+            <div className="space-y-4">
+              <div>
+                <span className="block text-xs font-semibold text-slate-700 mb-1">What are you feeling?</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {COMMON_SYMPTOMS.map((sym) => {
+                    const on = symptomTags.includes(sym);
+                    return (
+                      <button
+                        key={sym}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => setSymptomTags((tags) => (on ? tags.filter((x) => x !== sym) : [...tags, sym]))}
+                        className={`px-2.5 py-1 rounded-full border text-xs ${
+                          on ? 'bg-medivault-primary text-white border-medivault-primary' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                        }`}
+                      >
+                        {sym}
+                      </button>
+                    );
+                  })}
+                </div>
+                <input
+                  type="text"
+                  value={symptomOther}
+                  onChange={(e) => setSymptomOther(e.target.value)}
+                  placeholder="Other symptoms, separated by commas"
+                  className="mt-2 w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                />
+              </div>
+              <div>
+                <span className="block text-xs font-semibold text-slate-700 mb-1">How severe?</span>
+                <div className="flex gap-2" role="radiogroup" aria-label="Severity">
+                  {(['MILD', 'MODERATE', 'SEVERE'] as const).map((lvl) => (
+                    <button
+                      key={lvl}
+                      type="button"
+                      role="radio"
+                      aria-checked={severity === lvl}
+                      onClick={() => setSeverity(lvl)}
+                      className={`flex-1 py-2 rounded-lg border text-xs font-semibold ${
+                        severity === lvl
+                          ? lvl === 'SEVERE'
+                            ? 'bg-rose-600 text-white border-rose-600'
+                            : 'bg-medivault-primary text-white border-medivault-primary'
+                          : 'bg-white text-slate-700 border-slate-300'
+                      }`}
+                    >
+                      {lvl === 'MILD' ? 'Mild' : lvl === 'MODERATE' ? 'Moderate' : 'Severe'}
+                    </button>
+                  ))}
+                </div>
+                {severity === 'SEVERE' && (
+                  <p className="mt-2 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded-lg p-2">
+                    If symptoms are severe or getting worse, seek urgent help now — in Bangladesh call 999. Logging them here does not alert anyone.
+                  </p>
+                )}
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Notes (optional)</label>
+                <textarea
+                  rows={2}
+                  maxLength={1000}
+                  value={symptomNotes}
+                  onChange={(e) => setSymptomNotes(e.target.value)}
+                  placeholder="When it started, what makes it better or worse"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                />
+              </div>
+            </div>
+          )}
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              {vitalType === 'SYMPTOM' ? 'When did you notice this?' : 'When was this measured?'}
+            </label>
+            <input
+              type="datetime-local"
+              required
+              value={recordedAt}
+              max={toLocalInput(new Date())}
+              onChange={(e) => setRecordedAt(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+            />
+          </div>
+
+          {submitError && (
+            <p role="alert" className="text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded-lg p-2.5 whitespace-pre-line">
+              {submitError}
+            </p>
           )}
 
           <div className="flex justify-end space-x-2 pt-4">

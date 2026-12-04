@@ -1,3 +1,4 @@
+from django.utils import timezone
 import logging
 
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -18,7 +19,7 @@ from .serializers import (
 from .tasks import process_document_ocr_task, dispatch_document_processing
 from .utils import merge_files_to_pdf
 from apps.common.permissions import IsPatient, IsOwnerOrSharedDoctor, is_verified_doctor
-from apps.common.params import uuid_param, date_param
+from apps.common.params import uuid_param, date_param, scope_to_profile
 from .validators import validate_medical_document_file
 
 logger = logging.getLogger('medivault.documents')
@@ -36,7 +37,9 @@ class MedicalDocumentViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
         if user.role == 'PATIENT' and hasattr(user, 'patient_profile'):
-            return MedicalDocument.objects.filter(patient=user.patient_profile)
+            qs = MedicalDocument.objects.filter(patient=user.patient_profile)
+            # Lists show one person at a time (account holder by default); single records stay reachable.
+            return scope_to_profile(qs, self.request) if self.action == 'list' else qs
         elif is_verified_doctor(user):
             # Exactly the documents covered by this doctor's active shares — scope, selected
             # family profile and specific-document choices included (PRD PR2 / QR-5).
@@ -120,7 +123,7 @@ class MedicalDocumentViewSet(viewsets.ModelViewSet):
                             "status": doc.processing_status,
                             "document_type": doc.document_type,
                             "document_date": str(doc.document_date),
-                            "file_url": request.build_absolute_uri(doc.file.url) if doc.file else None
+                            "file_url": f"/api/v1/documents/{doc.id}/file/" if doc.file else None
                         }
                     },
                     status=status.HTTP_202_ACCEPTED
@@ -152,7 +155,7 @@ class MedicalDocumentViewSet(viewsets.ModelViewSet):
                         "status": doc.processing_status,
                         "document_type": doc.document_type,
                         "document_date": str(doc.document_date),
-                        "file_url": request.build_absolute_uri(doc.file.url) if doc.file else None
+                        "file_url": f"/api/v1/documents/{doc.id}/file/" if doc.file else None
                     })
 
                 return Response(
@@ -181,7 +184,7 @@ class MedicalDocumentViewSet(viewsets.ModelViewSet):
                     "status": doc.processing_status,
                     "document_type": doc.document_type,
                     "document_date": str(doc.document_date),
-                    "file_url": request.build_absolute_uri(doc.file.url) if doc.file else None
+                    "file_url": f"/api/v1/documents/{doc.id}/file/" if doc.file else None
                 }
             },
             status=status.HTTP_202_ACCEPTED
@@ -206,6 +209,41 @@ class MedicalDocumentViewSet(viewsets.ModelViewSet):
                 )
         serializer = self.get_serializer(instance)
         return Response(serializer.data)
+
+    @action(detail=True, methods=['get'], url_path='file')
+    def file(self, request, pk=None):
+        """
+        GET /api/v1/documents/{id}/file/ — the original upload, only for the owner or a doctor
+        holding an active share that covers it (same scoping as retrieve). Media files are not
+        served publicly; doctor downloads are written to the patient's audit trail (QR-7).
+        """
+        import mimetypes
+        import os
+        from django.http import FileResponse, Http404
+
+        instance = self.get_object()
+        if not instance.file:
+            raise Http404("No file stored for this document.")
+        if is_verified_doctor(request.user):
+            from apps.sharing.services.scope import active_share_for
+            from apps.sharing.services.audit_service import AuditService
+            from apps.sharing.views import get_client_ip
+            share = active_share_for(request.user.doctor_profile, instance.patient_id)
+            if share is not None:
+                AuditService.log_access(
+                    share=share,
+                    doctor=request.user.doctor_profile,
+                    ip_address=get_client_ip(request),
+                    user_agent=request.META.get('HTTP_USER_AGENT', ''),
+                    action_summary="Opened original document file",
+                    accessed_document_ids=[instance.id],
+                )
+        name = os.path.basename(instance.file.name)
+        content_type = mimetypes.guess_type(name)[0] or 'application/octet-stream'
+        response = FileResponse(instance.file.open('rb'), content_type=content_type, as_attachment=False, filename=name)
+        response['Cache-Control'] = 'private, no-store'
+        response['X-Content-Type-Options'] = 'nosniff'
+        return response
 
     def perform_destroy(self, instance):
         """
@@ -257,9 +295,8 @@ class MedicalDocumentViewSet(viewsets.ModelViewSet):
         if doc_type:
             queryset = queryset.filter(document_type=doc_type)
 
-        family_member_id = uuid_param(request, 'family_member_id')
-        if family_member_id:
-            queryset = queryset.filter(family_member_id=family_member_id)
+        if request.user.role == 'PATIENT':  # doctors already see exactly what was shared
+            queryset = scope_to_profile(queryset, request)
 
         start_date = date_param(request, 'start_date')
         if start_date:
@@ -291,6 +328,9 @@ class MedicalDocumentViewSet(viewsets.ModelViewSet):
             doc.title = data['title']
             update_fields.append('title')
         if 'document_date' in data and data['document_date']:
+            if data['document_date'] != doc.document_date:
+                doc.document_date_source = MedicalDocument.DateSource.PATIENT
+                update_fields.append('document_date_source')
             doc.document_date = data['document_date']
             update_fields.append('document_date')
         if 'document_type' in data and data['document_type']:
@@ -304,6 +344,8 @@ class MedicalDocumentViewSet(viewsets.ModelViewSet):
             update_fields.append('issuing_clinic_name')
 
         doc.user_confirmed = True
+        doc.confirmed_at = timezone.now()
+        update_fields.append('confirmed_at')
         doc.save(update_fields=list(set(update_fields)))
 
         # 2. Update entities & delete removed entities. Without an `entities` list the patient
@@ -361,7 +403,8 @@ class MedicalDocumentViewSet(viewsets.ModelViewSet):
     def confirm(self, request, pk=None):
         doc = self.get_object()
         doc.user_confirmed = True
-        doc.save(update_fields=['user_confirmed'])
+        doc.confirmed_at = timezone.now()
+        doc.save(update_fields=['user_confirmed', 'confirmed_at'])
         doc.extracted_entities.update(provenance=DocumentEntity.Provenance.PATIENT_CONFIRMED)
 
         # Auto-update RAG knowledgebase

@@ -23,6 +23,17 @@ class MedicalDocument(TimeStampedUUIDModel):
     document_type = models.CharField(max_length=30, choices=DocType.choices, default=DocType.PRESCRIPTION, db_index=True)
     file = models.FileField(upload_to='patient_documents/%Y/%m/')
     document_date = models.DateField(help_text=_("Original encounter date stated on the document (not upload time)"))
+
+    class DateSource(models.TextChoices):
+        PATIENT = 'PATIENT', _('Entered by the patient')
+        EXTRACTED = 'EXTRACTED', _('Read from the document')
+        UPLOAD_DAY = 'UPLOAD_DAY', _('Upload day (no date found yet)')
+
+    # Where document_date came from, so the app can say "document date, not upload date" honestly
+    # and AI extraction never overwrites a date the patient entered ('' = recorded before this field).
+    document_date_source = models.CharField(max_length=12, choices=DateSource.choices, blank=True, default='')
+    # When the patient last reviewed/confirmed the extracted details (design P17 provenance).
+    confirmed_at = models.DateTimeField(null=True, blank=True)
     issuing_doctor_name = models.CharField(max_length=255, blank=True)
     issuing_clinic_name = models.CharField(max_length=255, blank=True)
 

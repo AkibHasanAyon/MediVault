@@ -130,6 +130,31 @@ export const AssistantDeskPage: React.FC = () => {
           </div>
         </div>
 
+        {/* End-of-day detail (design A08): every number shows what it is based on */}
+        {summary?.metrics && (
+          <div className="bg-white rounded-2xl border border-slate-200 px-5 py-3 text-xs text-slate-600 flex flex-wrap gap-x-6 gap-y-1">
+            <span>
+              <strong className="text-slate-900">Consultation time:</strong>{' '}
+              {summary.metrics.avg_consultation_minutes != null
+                ? `about ${summary.metrics.avg_consultation_minutes} min (from ${summary.metrics.consultation_samples ?? '?'} visit${
+                    summary.metrics.consultation_samples === 1 ? '' : 's'
+                  } today)`
+                : 'unavailable — no finished visits with call and finish times yet'}
+            </span>
+            <span>
+              <strong className="text-slate-900">Now:</strong> {summary.metrics.total_waiting} waiting · {summary.metrics.total_in_chamber} called or in chamber
+            </span>
+            <span>
+              <strong className="text-slate-900">Not seen:</strong> {summary.metrics.total_skipped} skipped · {summary.metrics.total_no_show} no-show
+            </span>
+            {!!summary.metrics.completed_with_incomplete_timestamps && (
+              <span className="text-amber-800">
+                {summary.metrics.completed_with_incomplete_timestamps} finished visit(s) lack call/finish times and are left out of averages
+              </span>
+            )}
+          </div>
+        )}
+
         {/* Live Queue Table */}
         <LiveQueueBoard entries={entries} onRefresh={loadData} />
       </main>

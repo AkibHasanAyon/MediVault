@@ -13,8 +13,13 @@ class SMSGatewayService:
     @staticmethod
     def send_sms(phone_number: str, message_text: str) -> bool:
         if not settings.SMS_API_KEY:
-            logger.warning("SMS_API_KEY is not configured. Simulating SMS to %s: %s", phone_number, message_text)
-            return True
+            if settings.DEBUG:
+                logger.warning("SMS_API_KEY is not configured. Simulating SMS to %s: %s", phone_number, message_text)
+                return True
+            # Production without a gateway: do not log message text (it may hold an OTP) and do
+            # not report a delivery that never happened.
+            logger.error("SMS_API_KEY is not configured; SMS to %s was NOT sent.", phone_number)
+            return False
         
         # Live SMS API call would go here (e.g. via httpx)
         logger.info("Dispatched live SMS to %s via carrier gateway", phone_number)
@@ -44,9 +49,12 @@ class MessagingService:
         if backend == 'email':
             if not recipient_email:
                 logger.warning("No email address provided for user %s, falling back to console/SMS log", recipient_phone)
-                # In dev without email, print code to console so developer is never blocked
-                print(f"\n[DEV CONSOLE OTP] To: {recipient_phone} | Code: {otp_code}\n")
-                return True
+                if settings.DEBUG:
+                    # In dev without email, print code to console so developer is never blocked
+                    print(f"\n[DEV CONSOLE OTP] To: {recipient_phone} | Code: {otp_code}\n")
+                    return True
+                sms_text = f"MediVault: Your verification code is {otp_code}. Valid for 5 minutes."
+                return SMSGatewayService.send_sms(recipient_phone, sms_text)
             return EmailService.send_otp_email(recipient_email, otp_code, user_name)
         else:
             sms_text = f"MediVault: Your verification code is {otp_code}. Valid for 5 minutes."

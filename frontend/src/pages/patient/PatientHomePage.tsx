@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { QrCode, FileText, Bot, Pill, ChevronRight } from 'lucide-react';
+import { QrCode, FileText, Bot, Pill, ChevronRight, CalendarDays, FileBarChart, ShieldAlert } from 'lucide-react';
 import { VitalsDashboard } from '../../components/patient/VitalsDashboard';
 import { MedicationTodayCard } from '../../components/patient/MedicationTodayCard';
 import { EphemeralQrModal } from '../../components/patient/EphemeralQrModal';
@@ -8,11 +8,13 @@ import { ErrorRetry } from '../../components/common/States';
 import { vitalsApi, VitalsSummary } from '../../api/vitals';
 import { medicationsApi, TodayMedicationsResponse } from '../../api/medications';
 import { useAuth } from '../../context/AuthContext';
+import { useActiveProfile } from '../../context/ActiveProfileContext';
 import { useLanguage } from '../../context/LanguageContext';
 
 /** Patient Home (Designs P05): today's readings and doses, the consultation pass, shortcuts. */
 export const PatientHomePage: React.FC = () => {
   const { user } = useAuth();
+  const { activeMember } = useActiveProfile();
   const { t } = useLanguage();
   const [summary, setSummary] = useState<VitalsSummary | null>(null);
   const [schedule, setSchedule] = useState<TodayMedicationsResponse | null>(null);
@@ -43,6 +45,9 @@ export const PatientHomePage: React.FC = () => {
   const shortcuts = [
     { to: '/patient/records', label: t('nav_records'), hint: 'Upload and review documents', Icon: FileText },
     { to: '/patient/medications', label: t('nav_medications'), hint: 'Doses, reviews and history', Icon: Pill },
+    { to: '/patient/appointments', label: t('nav_appointments'), hint: 'Book a visit and answer pre-visit questions', Icon: CalendarDays },
+    { to: '/patient/reports', label: t('nav_reports'), hint: 'Monthly summary of your readings', Icon: FileBarChart },
+    { to: '/patient/alerts', label: 'Danger alerts', hint: 'Alert history and thresholds', Icon: ShieldAlert },
     { to: '/patient/ask', label: t('nav_ask_ai'), hint: 'Questions about your records', Icon: Bot },
   ];
 
@@ -50,7 +55,9 @@ export const PatientHomePage: React.FC = () => {
     <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
       <div className="bg-gradient-to-r from-medivault-navy to-medivault-primary rounded-card p-6 sm:p-8 text-white flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-page-title">Welcome back, {user?.full_name || 'Patient'}</h1>
+          <h1 className="text-page-title">
+            {activeMember ? `${activeMember.full_name}'s health` : `Welcome back, ${user?.full_name || 'Patient'}`}
+          </h1>
           <p className="text-secondary text-white/80 mt-1 max-w-lg">
             Your readings, medicines and records in one place. Share them with a doctor only when you choose.
           </p>

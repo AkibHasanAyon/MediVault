@@ -214,17 +214,21 @@ def test_mass_assignment_auth_profile_and_registration():
     anon = APIClient()
     s_reg, b_reg, _, _ = call(anon, "POST", "/api/v1/auth/register/",
                               {"email": "qa.mass1@example.test", "full_name": "Mass One", "role": "PATIENT",
+                               "phone_number": "01799000001", "accept_terms": True,
                                "is_staff": True, "is_superuser": True, "is_active": True, "is_phone_verified": True,
                                "is_email_verified": True})
     u1 = User.objects.filter(email="qa.mass1@example.test").first()
     s_admin, b_admin, _, _ = call(anon, "POST", "/api/v1/auth/register/",
-                                  {"email": "qa.mass2@example.test", "full_name": "Mass Two", "role": "ADMIN"})
+                                  {"email": "qa.mass2@example.test", "full_name": "Mass Two", "role": "ADMIN",
+                                   "phone_number": "01799000002", "accept_terms": True})
     s_doc, _, _, _ = call(anon, "POST", "/api/v1/auth/register/",
                           {"email": "qa.mass3@example.test", "full_name": "Mass Three", "role": "DOCTOR",
+                           "phone_number": "01799000003", "accept_terms": True,
                            "is_verified_practitioner": True, "is_verified": True, "bmdc_number": "A-1"})
     u3 = User.objects.filter(email="qa.mass3@example.test").first()
     s_as, _, _, _ = call(anon, "POST", "/api/v1/auth/register/",
                          {"email": "qa.mass4@example.test", "full_name": "Mass Four", "role": "ASSISTANT",
+                          "phone_number": "01799000004", "accept_terms": True,
                           "clinic_id": str(w.C1.id), "is_active": True})
     u4 = User.objects.filter(email="qa.mass4@example.test").first()
     ac = APIClient()

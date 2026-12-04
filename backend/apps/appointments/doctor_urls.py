@@ -5,6 +5,7 @@ from .views.doctor_views import (
     DoctorStartConsultationView,
     DoctorFinishConsultationView,
     DoctorSkipPatientView,
+    DoctorQueueTransitionView,
 )
 
 urlpatterns = [
@@ -14,5 +15,7 @@ urlpatterns = [
     path('<uuid:pk>/start-consultation/', DoctorStartConsultationView.as_view(), name='doctor-queue-start-consultation'),
     path('<uuid:pk>/finish-consultation/', DoctorFinishConsultationView.as_view(), name='doctor-queue-finish-consultation'),
     path('<uuid:pk>/skip/', DoctorSkipPatientView.as_view(), name='doctor-queue-skip'),
+    path('<uuid:pk>/no-show/', DoctorQueueTransitionView.as_view(), {'action': 'no-show'}, name='doctor-queue-no-show'),
+    path('<uuid:pk>/undo-call/', DoctorQueueTransitionView.as_view(), {'action': 'undo-call'}, name='doctor-queue-undo-call'),
 ]
 

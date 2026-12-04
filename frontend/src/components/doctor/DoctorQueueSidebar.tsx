@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 import { Users, PhoneCall, Play, CheckCircle, SkipForward, Clock } from 'lucide-react';
 import { QueueEntry, DoctorLiveQueue } from '../../api/queue';
 import { queueStateLabel } from '../../utils/queueLabels';
@@ -9,6 +10,8 @@ interface DoctorQueueSidebarProps {
   onStartConsultation: (entryId: string) => void;
   onFinishConsultation: (entryId: string) => void;
   onSkipPatient: (entryId: string) => void;
+  onNoShow: (entryId: string) => void;
+  onUndoCall: (entryId: string) => void;
   onSelectPatient: (entry: QueueEntry) => void;
   selectedEntryId?: string;
 }
@@ -19,12 +22,27 @@ export const DoctorQueueSidebar: React.FC<DoctorQueueSidebarProps> = ({
   onStartConsultation,
   onFinishConsultation,
   onSkipPatient,
+  onNoShow,
+  onUndoCall,
   onSelectPatient,
   selectedEntryId,
 }) => {
   const currentInChamber = queueData?.current_patient;
   const calledPatient = queueData?.called_patient;
   const nextWaiting = queueData?.next_waiting || [];
+  const [confirm, setConfirm] = useState<{ kind: 'skip' | 'no-show' | 'finish'; id: string; name: string } | null>(null);
+  const CONFIRM_TEXT = {
+    skip: { title: 'Skip this patient?', body: 'They move out of the queue for now; the desk can return them later.', label: 'Skip' },
+    'no-show': { title: 'Mark as no-show?', body: 'Use this when the patient did not come in after being called.', label: 'Mark no-show' },
+    finish: { title: 'Finish this consultation?', body: 'The token is marked as seen. This cannot be undone.', label: 'Finish' },
+  } as const;
+  const runConfirmed = () => {
+    if (!confirm) return;
+    if (confirm.kind === 'skip') onSkipPatient(confirm.id);
+    if (confirm.kind === 'no-show') onNoShow(confirm.id);
+    if (confirm.kind === 'finish') onFinishConsultation(confirm.id);
+    setConfirm(null);
+  };
 
   return (
     <div className="w-full lg:w-80 lg:shrink-0 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col max-h-[45vh] lg:max-h-none lg:h-[calc(100vh-7.5rem)] lg:sticky lg:top-[7.5rem]">
@@ -64,7 +82,7 @@ export const DoctorQueueSidebar: React.FC<DoctorQueueSidebarProps> = ({
 
             <div className="mt-3 flex space-x-1.5">
               <button
-                onClick={() => onFinishConsultation(currentInChamber.id)}
+                onClick={() => setConfirm({ kind: 'finish', id: currentInChamber.id, name: currentInChamber.patient_name })}
                 className="flex-1 py-1.5 bg-medivault-primary text-white text-[11px] font-bold rounded-lg hover:bg-teal-700 transition flex items-center justify-center space-x-1"
               >
                 <CheckCircle className="w-3.5 h-3.5" />
@@ -76,7 +94,7 @@ export const DoctorQueueSidebar: React.FC<DoctorQueueSidebarProps> = ({
 
         {/* Called Patient Arriving */}
         {calledPatient && !currentInChamber && (
-          <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 animate-pulse">
+          <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 ">
             <div className="flex items-center justify-between text-xs font-bold text-amber-900 mb-1">
               <span>Called to chamber</span>
               <span className="text-amber-800 font-mono text-sm">{calledPatient.token_display}</span>
@@ -91,12 +109,26 @@ export const DoctorQueueSidebar: React.FC<DoctorQueueSidebarProps> = ({
                 <span>Patient Entered</span>
               </button>
               <button
-                onClick={() => onSkipPatient(calledPatient.id)}
+                onClick={() => setConfirm({ kind: 'skip', id: calledPatient.id, name: calledPatient.patient_name })}
                 aria-label="Skip this patient"
                 title="Skip this patient"
                 className="px-2.5 py-1.5 border border-amber-300 text-amber-700 text-[11px] font-semibold rounded-lg hover:bg-amber-100"
               >
                 <SkipForward className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="mt-1.5 flex gap-1.5">
+              <button
+                onClick={() => onUndoCall(calledPatient.id)}
+                className="flex-1 py-1.5 border border-amber-300 text-amber-800 text-[11px] font-semibold rounded-lg hover:bg-amber-100"
+              >
+                Undo call
+              </button>
+              <button
+                onClick={() => setConfirm({ kind: 'no-show', id: calledPatient.id, name: calledPatient.patient_name })}
+                className="flex-1 py-1.5 border border-rose-200 text-rose-700 text-[11px] font-semibold rounded-lg hover:bg-rose-50"
+              >
+                No-show
               </button>
             </div>
           </div>
@@ -142,6 +174,18 @@ export const DoctorQueueSidebar: React.FC<DoctorQueueSidebarProps> = ({
           </div>
         </div>
       </div>
+      <ConfirmDialog
+        isOpen={!!confirm}
+        title={confirm ? CONFIRM_TEXT[confirm.kind].title : ''}
+        confirmLabel={confirm ? CONFIRM_TEXT[confirm.kind].label : 'Confirm'}
+        tone={confirm?.kind === 'no-show' ? 'danger' : 'default'}
+        onConfirm={runConfirmed}
+        onCancel={() => setConfirm(null)}
+      >
+        <p>
+          <strong>{confirm?.name}</strong> — {confirm ? CONFIRM_TEXT[confirm.kind].body : ''}
+        </p>
+      </ConfirmDialog>
     </div>
   );
 };

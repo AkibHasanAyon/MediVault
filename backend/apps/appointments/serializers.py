@@ -30,6 +30,8 @@ class AppointmentSerializer(serializers.ModelSerializer):
     doctor_name = serializers.CharField(source='doctor.user.full_name', read_only=True)
     doctor_specialty = serializers.CharField(source='doctor.specialties', read_only=True)
     clinic_name = serializers.CharField(source='clinic.name', read_only=True)
+    patient_name = serializers.CharField(source='patient.user.full_name', read_only=True)
+    family_member_name = serializers.CharField(source='family_member.full_name', read_only=True, default=None)
     pre_summary = PreAppointmentSummarySerializer(read_only=True)
 
     class Meta:
@@ -37,6 +39,9 @@ class AppointmentSerializer(serializers.ModelSerializer):
         fields = [
             'id',
             'patient',
+            'patient_name',
+            'family_member',
+            'family_member_name',
             'doctor',
             'doctor_name',
             'doctor_specialty',
@@ -52,11 +57,34 @@ class AppointmentSerializer(serializers.ModelSerializer):
         # clients can never set either (no moving appointments between patients).
         read_only_fields = ['id', 'patient', 'status', 'created_at']
 
+    def validate_family_member(self, value):
+        # A booking can only be for the account holder or one of their own family profiles.
+        request = self.context.get('request')
+        owner = getattr(getattr(request, 'user', None), 'patient_profile', None)
+        if value is not None and (owner is None or value.primary_account_id != owner.id):
+            raise serializers.ValidationError("Family member not found on your account.")
+        return value
+
     def validate(self, attrs):
         if self.instance is not None:
+            if 'family_member' in attrs and attrs['family_member'] != self.instance.family_member:
+                raise serializers.ValidationError({"family_member": "Cannot be changed after booking; cancel and book again."})
             for field in ('doctor', 'clinic'):
                 if field in attrs and attrs[field] != getattr(self.instance, field):
                     raise serializers.ValidationError({field: "Cannot be changed after booking; cancel and book again."})
+            return attrs
+
+        # New booking: a verified doctor who holds a chamber at that clinic, on a day that hasn't passed.
+        from django.utils import timezone
+        doctor, clinic, day = attrs.get('doctor'), attrs.get('clinic'), attrs.get('scheduled_date')
+        if doctor is not None and not doctor.is_verified_practitioner:
+            raise serializers.ValidationError({"doctor": "This doctor's registration is not verified yet."})
+        if doctor is not None and clinic is not None and not doctor.clinic_associations.filter(clinic=clinic).exists():
+            raise serializers.ValidationError({"clinic": "This doctor does not hold a chamber at the selected clinic."})
+        if clinic is not None and not clinic.is_active:
+            raise serializers.ValidationError({"clinic": "This clinic is not taking appointments."})
+        if day is not None and day < timezone.localdate():
+            raise serializers.ValidationError({"scheduled_date": "Choose today or a future date."})
         return attrs
 
 

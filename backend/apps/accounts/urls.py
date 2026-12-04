@@ -7,6 +7,7 @@ from .views import (
     UserProfileView,
     RequestOTPView,
     LogoutView,
+    ConsentView,
 )
 
 app_name = 'accounts'
@@ -16,6 +17,7 @@ urlpatterns = [
     path('otp/request/', RequestOTPView.as_view(), name='otp-request'),
     path('otp/verify/', VerifyPhoneView.as_view(), name='otp-verify'),
     path('profile/', UserProfileView.as_view(), name='profile'),
+    path('consent/', ConsentView.as_view(), name='consent'),
     path('logout/', LogoutView.as_view(), name='logout'),
 
     # API Standard Routes
