@@ -51,6 +51,9 @@ class QueueEntry(TimeStampedUUIDModel):
     estimated_wait_minutes = models.PositiveSmallIntegerField(default=15)
     called_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
+    # Token message to the patient (A07): last delivery attempt (SUBMITTED / FAILED / NO_CONTACT).
+    notification_status = models.CharField(max_length=12, blank=True, default='')
+    notified_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         verbose_name = _('Chamber Queue Entry')

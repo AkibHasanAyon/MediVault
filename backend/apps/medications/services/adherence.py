@@ -144,6 +144,8 @@ class AdherenceEngine:
     @classmethod
     def refill_days_remaining(cls, medication: Medication) -> Optional[int]:
         """Whole days of supply left at the current schedule; None if the schedule is unknown."""
+        if not getattr(medication, 'supply_updated_at', None):
+            return None  # supply never entered: no estimate, no alert
         per_day = cls.slots_per_day(medication)
         if not per_day:
             return None

@@ -15,6 +15,8 @@ export interface UserProfile {
   bmdc_number?: string;
   // Doctor extras
   is_verified_practitioner?: boolean;
+  /** When an administrator verified the BM&DC registration. */
+  verified_at?: string | null;
   specialty?: string;
   clinics?: Array<{ id: string; name: string; branch: string; chamber_number: string }>;
   // Assistant extras
@@ -22,9 +24,22 @@ export interface UserProfile {
   clinic_name?: string;
   clinic_branch?: string;
   clinic_doctors?: ClinicDoctor[];
+  /** False until an administrator approves the desk. */
+  desk_active?: boolean;
   /** False until the current Terms of use & Privacy notice is accepted (P03b/P03g). */
   terms_accepted?: boolean;
   terms_version_current?: string;
+  /** Patients only: the health details they can edit in Settings. */
+  health_profile?: HealthProfile;
+}
+
+export interface HealthProfile {
+  date_of_birth: string | null;
+  gender: 'MALE' | 'FEMALE' | 'OTHER';
+  blood_group: string;
+  height_cm: number | null;
+  known_allergies: string;
+  emergency_contact_phone: string | null;
 }
 
 export interface ClinicDoctor {
@@ -33,6 +48,8 @@ export interface ClinicDoctor {
   specialty: string;
   chamber_number: string;
   is_verified: boolean;
+  session_days?: string;
+  session_hours?: string;
 }
 
 export interface AuthTokens {
@@ -49,6 +66,8 @@ export interface RegisterPayload {
   specialty?: string;
   phone_number: string;
   accept_terms: boolean;
+  /** Clinic assistants: the clinic where they work (an administrator then approves the desk). */
+  clinic_id?: string;
   gender?: string;
   blood_group?: string;
   date_of_birth?: string;
@@ -76,9 +95,36 @@ export const authApi = {
     return data;
   },
 
+  /** Active clinics (name + branch) for assistant sign-up. Public. */
+  publicClinics: async (): Promise<Array<{ id: string; name: string; branch: string }>> => {
+    const { data } = await apiClient.get('/clinics/public/');
+    return data.data || [];
+  },
+
   getProfile: async (): Promise<UserProfile> => {
     const { data } = await apiClient.get('/auth/profile/');
     return data.data ? data.data : data;
+  },
+
+  /** PATCH /auth/profile/ — patients: name + health profile; everyone: language. */
+  updateProfile: async (
+    changes: Partial<HealthProfile> & { full_name?: string; preferred_language?: 'en' | 'bn'; desk_serial?: string },
+  ): Promise<UserProfile> => {
+    const { data } = await apiClient.patch('/auth/profile/', changes);
+    return data.data ? data.data : data;
+  },
+
+  /** GET /auth/export/ — the patient's data as a ZIP, saved by the browser. */
+  downloadExport: async () => {
+    const res = await apiClient.get('/auth/export/', { responseType: 'blob' });
+    const url = URL.createObjectURL(res.data as Blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `medivault-export-${new Date().toISOString().slice(0, 10)}.zip`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   },
 
   /** Record acceptance of the current terms version; returns the updated profile. */

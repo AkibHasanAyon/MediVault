@@ -8,7 +8,8 @@ import { ConsultationWorkspace } from '../../components/doctor/ConsultationWorks
 import { queueApi, DoctorLiveQueue, QueueEntry } from '../../api/queue';
 import { DoctorScanResult } from '../../api/sharing';
 import { useQueueWebSocket } from '../../hooks/useQueueWebSocket';
-import { Scan, Stethoscope, Wifi, WifiOff, AlertTriangle, ShieldAlert } from 'lucide-react';
+import { Scan, Stethoscope, Wifi, WifiOff, AlertTriangle } from 'lucide-react';
+import { PendingApprovalCard } from '../../components/common/PendingApprovalCard';
 import { useAuth } from '../../context/AuthContext';
 import { getApiErrorMessage } from '../../utils/apiError';
 
@@ -146,13 +147,13 @@ export const DoctorChamberPage: React.FC = () => {
       </div>
 
       {isUnverified ? (
-        <div className="max-w-xl mx-auto mt-10 bg-white rounded-2xl border border-amber-200 p-8 text-center">
-          <ShieldAlert className="w-10 h-10 mx-auto text-amber-500 mb-3" />
-          <h3 className="text-base font-bold text-slate-800">BM&DC verification pending</h3>
-          <p className="text-sm text-slate-500 mt-2">
-            Your registration {user?.bmdc_number ? `(${user.bmdc_number}) ` : ''}is being verified. Patient records,
-            the chamber queue and prescribing unlock once an administrator approves your account.
-          </p>
+        <div className="max-w-xl w-full mx-auto mt-10 px-4">
+          <PendingApprovalCard title="BM&DC verification pending">
+            <p>
+              Your registration {user?.bmdc_number ? `(${user.bmdc_number}) ` : ''}is being checked by a MediVault administrator.
+              Patient records, the chamber queue and prescribing unlock once your account is approved.
+            </p>
+          </PendingApprovalCard>
         </div>
       ) : (
         /* Main Chamber Layout: Sidebar + Canvas */

@@ -39,8 +39,13 @@ export interface Medication {
   is_active: boolean;
   start_date: string;
   end_date: string | null;
+  /** Meaningful only when supply_tracked (the patient entered how many doses they have). */
   refill_remaining_doses: number;
+  supply_tracked?: boolean;
+  supply_updated_at?: string | null;
   refill_days_remaining?: number | null;
+  /** Estimated date the supply runs out at the current schedule. */
+  refill_runs_out_on?: string | null;
   refill_alert?: boolean;
   source_prescription: string | null;
   source_document: string | null;
@@ -110,6 +115,12 @@ export const medicationsApi = {
       reminderTimes ? { reminder_times: reminderTimes } : {},
     );
     return data;
+  },
+
+  /** Supply tracking (T10.28): set the count, add a refill, or stop tracking (null). */
+  setSupply: async (medicationId: string, change: { doses_on_hand?: number | null; add_doses?: number }): Promise<Medication> => {
+    const { data } = await apiClient.post(`/medications/${medicationId}/supply/`, change);
+    return data.data || data;
   },
 
   /** Replace the reminder times of a confirmed medicine; [] turns reminders off (P21c). */

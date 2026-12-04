@@ -1,6 +1,6 @@
 import { apiClient } from './client';
 
-/** A record the answer was grounded in (shown as a citation pill). */
+/** A record the answer was grounded in (shown as a numbered source). */
 export interface AICitation {
   document_id: string;
   document_title: string;
@@ -9,7 +9,7 @@ export interface AICitation {
 
 /** One retrieved chunk as returned by POST /ai/ask/ (`cited_documents`). */
 interface CitedChunk {
-  document_id: string | null; // null for the synthetic "matching lab values" block
+  document_id: string | null;
   title: string;
   date: string | null;
   type: string;
@@ -17,13 +17,17 @@ interface CitedChunk {
   content: string;
 }
 
+/** RECORDS = uses the person's records; GENERAL = general education, no records; DOCUMENT = explains one record. */
+export type AskMode = 'RECORDS' | 'GENERAL' | 'DOCUMENT';
+
 export interface AskAIResponse {
   conversation_id: string;
   answer: string;
-  /** True when MediVault declined (e.g. no record matches the question). */
+  /** True when MediVault declined (e.g. a request to diagnose or prescribe). */
   is_refusal: boolean;
   citations: AICitation[];
   message_id: string;
+  mode: AskMode;
 }
 
 export interface ChatMessage {
@@ -35,11 +39,44 @@ export interface ChatMessage {
   timestamp: string;
 }
 
+export interface Conversation {
+  id: string;
+  title: string;
+  language: 'en' | 'bn';
+  mode: AskMode;
+  family_member: string | null;
+  family_member_name: string | null;
+  document: string | null;
+  document_title: string | null;
+  messages_count: number;
+  last_question: string;
+  created_at: string;
+  updated_at: string;
+}
+
+const time = (iso?: string) =>
+  (iso ? new Date(iso) : new Date()).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
 export const aiApi = {
-  ask: async (question: string, conversationId?: string): Promise<AskAIResponse> => {
+  /**
+   * Ask a question. A new conversation fixes its mode, person and record; follow-ups
+   * (`conversationId`) keep them whatever is sent.
+   */
+  ask: async (
+    question: string,
+    opts: { conversationId?: string; mode?: AskMode; documentId?: string; familyMemberId?: string | null; language?: 'en' | 'bn' } = {},
+  ): Promise<AskAIResponse> => {
     const { data } = await apiClient.post('/ai/ask/', {
       question,
-      conversation_id: conversationId,
+      conversation_id: opts.conversationId,
+      ...(opts.conversationId
+        ? {}
+        : {
+            mode: opts.documentId ? 'DOCUMENT' : opts.mode || 'RECORDS',
+            document_id: opts.documentId || undefined,
+            family_member_id: opts.familyMemberId || undefined,
+          }),
+      language: opts.language,
     });
     const body = data.data || data;
     const seen = new Set<string>();
@@ -52,18 +89,32 @@ export const aiApi = {
       is_refusal: Boolean(body.is_refusal),
       citations,
       message_id: body.message_id,
+      mode: body.mode || 'RECORDS',
     };
   },
 
-  /** GET /ai/conversations/ — the patient's past conversations (newest first). */
-  listConversations: async () => {
-    const { data } = await apiClient.get('/ai/conversations/');
+  /** GET /ai/conversations/[?family_member_id=] — this profile's past conversations, newest first. */
+  listConversations: async (familyMemberId?: string | null): Promise<Conversation[]> => {
+    const { data } = await apiClient.get(`/ai/conversations/${familyMemberId ? `?family_member_id=${familyMemberId}` : ''}`);
     return data.results || data.data || data;
   },
 
-  /** GET /ai/conversations/{id}/messages/ */
-  getMessages: async (conversationId: string) => {
+  /** GET /ai/conversations/{id}/messages/ — mapped for display. */
+  getMessages: async (conversationId: string): Promise<ChatMessage[]> => {
     const { data } = await apiClient.get(`/ai/conversations/${conversationId}/messages/`);
-    return data.results || data.data || data;
+    const rows: Array<{ id: string; sender: string; content: string; citations?: AICitation[]; created_at: string }> = data.messages || [];
+    return rows.map((m) => ({
+      id: m.id,
+      sender: m.sender === 'USER' ? 'USER' : 'AI',
+      content: m.content,
+      citations: m.citations || [],
+      timestamp: time(m.created_at),
+    }));
+  },
+
+  deleteConversation: async (conversationId: string) => {
+    await apiClient.delete(`/ai/conversations/${conversationId}/`);
   },
 };
+
+export const nowStamp = () => time();

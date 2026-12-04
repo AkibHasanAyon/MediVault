@@ -46,6 +46,7 @@ import {
   assessBloodPressure,
   ClinicalAssessment,
 } from '../../utils/clinicalVitals';
+import { alertRangesApi, AlertRanges } from '../../api/alertRanges';
 
 interface VitalsDashboardProps {
   summary: VitalsSummary | null;
@@ -124,7 +125,15 @@ const CustomTooltip = ({ active, payload, label }: any) => {
 
 export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRefresh }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [vitalType, setVitalType] = useState<'GLUCOSE' | 'BP' | 'WEIGHT' | 'SYMPTOM'>('GLUCOSE');
+  // Personal ranges a doctor set during a visit; null = general ranges (or not loaded yet).
+  const [ranges, setRanges] = useState<AlertRanges | null>(null);
+  useEffect(() => {
+    alertRangesApi
+      .mine()
+      .then(setRanges)
+      .catch(() => setRanges(null));
+  }, []);
+  const [vitalType, setVitalType] = useState<'GLUCOSE' | 'BP' | 'WEIGHT' | 'PULSE' | 'SYMPTOM'>('GLUCOSE');
   const [activeChartTab, setActiveChartTab] = useState<'ALL' | 'GLUCOSE' | 'BP' | 'WEIGHT'>('ALL');
   const [trendData, setTrendData] = useState<TrendPoint[]>([]);
 
@@ -147,14 +156,19 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
   // T10.32: when the reading was taken, notes, symptoms, and visible save errors.
   const [recordedAt, setRecordedAt] = useState(() => toLocalInput(new Date()));
   const [glucoseNotes, setGlucoseNotes] = useState('');
+  // Notes for BP, weight and heart rate; heart rate as its own entry (T10.32).
+  const [otherNotes, setOtherNotes] = useState('');
+  const [heartRate, setHeartRate] = useState('');
+  const [atRest, setAtRest] = useState<'' | 'yes' | 'no'>('');
   const [symptomTags, setSymptomTags] = useState<string[]>([]);
   const [symptomOther, setSymptomOther] = useState('');
   const [severity, setSeverity] = useState<'MILD' | 'MODERATE' | 'SEVERE'>('MILD');
   const [symptomNotes, setSymptomNotes] = useState('');
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const openLog = (type: 'GLUCOSE' | 'BP' | 'WEIGHT' | 'SYMPTOM') => {
+  const openLog = (type: 'GLUCOSE' | 'BP' | 'WEIGHT' | 'PULSE' | 'SYMPTOM') => {
     setVitalType(type);
+    setOtherNotes('');
     setRecordedAt(toLocalInput(new Date()));
     setSubmitError(null);
     setIsModalOpen(true);
@@ -165,7 +179,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
   const latestGlucoseCtx = summary?.glucose?.latest?.context || 'FASTING';
   const latestGlucoseAssess =
     latestGlucoseVal !== undefined && latestGlucoseVal !== null
-      ? assessGlucose(Number(latestGlucoseVal), latestGlucoseCtx)
+      ? assessGlucose(Number(latestGlucoseVal), latestGlucoseCtx, ranges)
       : null;
 
   const latestSys = summary?.blood_pressure?.latest?.systolic_mmHg;
@@ -192,13 +206,13 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
   const latestPulse = summary?.blood_pressure?.latest?.pulse_bpm;
   const latestBpAssess =
     latestSys !== undefined && latestDia !== undefined && latestSys !== null && latestDia !== null
-      ? assessBloodPressure(Number(latestSys), Number(latestDia), latestPulse)
+      ? assessBloodPressure(Number(latestSys), Number(latestDia), latestPulse, ranges)
       : null;
 
   // Live real-time evaluations while typing in modal
   const liveGlucoseAssessment =
     vitalType === 'GLUCOSE' && glucoseVal && !isNaN(parseFloat(glucoseVal))
-      ? assessGlucose(parseFloat(glucoseVal), context)
+      ? assessGlucose(parseFloat(glucoseVal), context, ranges)
       : null;
 
   const liveBpAssessment =
@@ -210,7 +224,8 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
       ? assessBloodPressure(
           parseInt(systolic, 10),
           parseInt(diastolic, 10),
-          pulse && !isNaN(parseInt(pulse, 10)) ? parseInt(pulse, 10) : undefined
+          pulse && !isNaN(parseInt(pulse, 10)) ? parseInt(pulse, 10) : undefined,
+          ranges
         )
       : null;
 
@@ -313,7 +328,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
 
       if (vitalType === 'GLUCOSE') {
         const val = parseFloat(glucoseVal);
-        const localAssess = assessGlucose(val, context);
+        const localAssess = assessGlucose(val, context, ranges);
         const res: any = await vitalsApi.logGlucose({
           glucose_value: val,
           unit: 'mmol',
@@ -340,12 +355,13 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
         const sys = parseInt(systolic, 10);
         const dia = parseInt(diastolic, 10);
         const pls = pulse ? parseInt(pulse, 10) : undefined;
-        const localAssess = assessBloodPressure(sys, dia, pls);
+        const localAssess = assessBloodPressure(sys, dia, pls, ranges);
         const res: any = await vitalsApi.logBP({
           systolic_mmHg: sys,
           diastolic_mmHg: dia,
           pulse_bpm: pls,
           recorded_at,
+          notes: otherNotes.trim(),
         });
 
         const isOut = res?.is_out_of_range ?? localAssess?.isOutOfRange;
@@ -367,6 +383,19 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
           weight_kg: parseFloat(weightKg),
           height_cm: heightCm ? parseFloat(heightCm) : undefined,
           recorded_at,
+          notes: otherNotes.trim(),
+        });
+      } else if (vitalType === 'PULSE') {
+        const bpm = parseInt(heartRate, 10);
+        if (!Number.isFinite(bpm) || bpm < 25 || bpm > 250) {
+          setSubmitError('Enter a heart rate between 25 and 250 beats per minute.');
+          return;
+        }
+        await vitalsApi.logPulse({
+          pulse_bpm: bpm,
+          at_rest: atRest === '' ? null : atRest === 'yes',
+          notes: otherNotes.trim(),
+          recorded_at,
         });
       } else if (vitalType === 'SYMPTOM') {
         const tags = [...symptomTags, ...symptomOther.split(',').map((x) => x.trim())].filter(Boolean);
@@ -385,6 +414,9 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
       setWeightKg('');
       setHeightCm('');
       setGlucoseNotes('');
+      setOtherNotes('');
+      setHeartRate('');
+      setAtRest('');
       setSymptomTags([]);
       setSymptomOther('');
       setSeverity('MILD');
@@ -412,6 +444,15 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
             <span>Health Vitals & Trends</span>
           </h2>
           <p className="text-xs text-slate-500">90-day physiological monitoring (mmol/L & mmHg)</p>
+          <Link to="/patient/trends" className="text-xs font-semibold text-medivault-primaryDark hover:underline">
+            See trends and every reading →
+          </Link>
+          {ranges?.is_custom && (
+            <p className="text-xs text-medivault-primaryDark mt-0.5">
+              Warnings use the ranges {ranges.set_by_name || 'your doctor'} set for you.{' '}
+              <Link to="/patient/alerts" className="underline">See ranges</Link>
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
           <button
@@ -434,6 +475,13 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Log Weight</span>
+          </button>
+          <button
+            onClick={() => openLog('PULSE')}
+            className="flex items-center space-x-1.5 px-3 py-1.5 bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold hover:bg-slate-100 transition"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Log Heart Rate</span>
           </button>
           <button
             onClick={() => openLog('SYMPTOM')}
@@ -947,6 +995,8 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
             ? 'Log Blood Pressure'
             : vitalType === 'WEIGHT'
             ? 'Log Weight'
+            : vitalType === 'PULSE'
+            ? 'Log Heart Rate'
             : 'Log Symptoms'
         }
       >
@@ -1104,6 +1154,17 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                   </div>
                 </div>
               )}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Notes (optional)</label>
+                <input
+                  type="text"
+                  maxLength={500}
+                  value={otherNotes}
+                  placeholder="e.g. left arm, after rest, felt dizzy"
+                  onChange={(e) => setOtherNotes(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                />
+              </div>
             </>
           )}
 
@@ -1144,6 +1205,74 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                 <p className="text-[11px] text-slate-400 mt-1">
                   Entering height updates your profile and calculates Body Mass Index (BMI).
                 </p>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Notes (optional)</label>
+                <input
+                  type="text"
+                  maxLength={500}
+                  value={otherNotes}
+                  placeholder="e.g. before breakfast, with clothes"
+                  onChange={(e) => setOtherNotes(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                />
+              </div>
+            </div>
+          )}
+
+          {vitalType === 'PULSE' && (
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Heart rate (beats per minute) <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="number"
+                  min="25"
+                  max="250"
+                  required
+                  placeholder="e.g. 72"
+                  value={heartRate}
+                  onChange={(e) => setHeartRate(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                />
+                <p className="text-[11px] text-slate-400 mt-1">Pulse taken with a BP reading is saved with that reading instead.</p>
+              </div>
+              <div>
+                <span className="block text-xs font-semibold text-slate-700 mb-1">Were you resting?</span>
+                <div className="flex gap-2" role="radiogroup" aria-label="Were you resting?">
+                  {(
+                    [
+                      ['yes', 'Resting'],
+                      ['no', 'After activity'],
+                      ['', 'Not sure'],
+                    ] as const
+                  ).map(([v, label]) => (
+                    <button
+                      key={label}
+                      type="button"
+                      role="radio"
+                      aria-checked={atRest === v}
+                      onClick={() => setAtRest(v)}
+                      className={`px-3 py-1.5 rounded-lg border text-xs font-semibold ${
+                        atRest === v ? 'bg-medivault-primary text-white border-medivault-primary' : 'border-slate-300 text-slate-700'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Notes (optional)</label>
+                <input
+                  type="text"
+                  maxLength={500}
+                  value={otherNotes}
+                  placeholder="e.g. after climbing stairs, felt palpitations"
+                  onChange={(e) => setOtherNotes(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                />
               </div>
             </div>
           )}

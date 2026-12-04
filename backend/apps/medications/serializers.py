@@ -19,6 +19,19 @@ class MedicationSerializer(serializers.ModelSerializer):
         from .services.adherence import AdherenceEngine
         return AdherenceEngine.refill_days_remaining(obj)
 
+    supply_tracked = serializers.SerializerMethodField()
+    refill_runs_out_on = serializers.SerializerMethodField()
+
+    def get_supply_tracked(self, obj) -> bool:
+        return obj.supply_updated_at is not None
+
+    def get_refill_runs_out_on(self, obj):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .services.adherence import AdherenceEngine
+        days = AdherenceEngine.refill_days_remaining(obj)
+        return str(timezone.localdate() + timedelta(days=days)) if days is not None else None
+
     def get_refill_alert(self, obj) -> bool:
         from .services.adherence import AdherenceEngine
         days = AdherenceEngine.refill_days_remaining(obj)
@@ -39,7 +52,10 @@ class MedicationSerializer(serializers.ModelSerializer):
             'start_date',
             'end_date',
             'refill_remaining_doses',
+            'supply_tracked',
+            'supply_updated_at',
             'refill_days_remaining',
+            'refill_runs_out_on',
             'refill_alert',
             'source_prescription',
             'source_document',
@@ -68,11 +84,21 @@ class MedicationSerializer(serializers.ModelSerializer):
         request = self.context.get('request')
         if request and hasattr(request.user, 'patient_profile'):
             validated_data['patient'] = request.user.patient_profile
+        # A dose count sent by the patient is a real supply: start tracking it (T10.28).
+        if 'refill_remaining_doses' in getattr(self, 'initial_data', {}):
+            from django.utils import timezone
+            validated_data['supply_updated_at'] = timezone.now()
 
         medication = super().create(validated_data)
         # Automatically generate default reminder times based on clinical dosage pattern (e.g. 1+0+1)
         ScheduleBuilder.generate_reminders_for_medication(medication)
         return medication
+
+    def update(self, instance, validated_data):
+        if 'refill_remaining_doses' in validated_data:
+            from django.utils import timezone
+            validated_data['supply_updated_at'] = timezone.now()
+        return super().update(instance, validated_data)
 
 
 class MedicationAdherenceSerializer(serializers.ModelSerializer):

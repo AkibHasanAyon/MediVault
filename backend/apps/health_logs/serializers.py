@@ -5,6 +5,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from .models import (
+    PulseLog,
     BloodGlucoseLog,
     BloodPressureLog,
     WeightLog,
@@ -13,6 +14,24 @@ from .models import (
 )
 from .validators import validate_glucose_value
 from apps.patients.models import FamilyMember
+
+
+def _ranges_for(serializer, obj):
+    """Personal ranges for this reading's person, looked up once per serializer call."""
+    from .ranges import effective
+    cache = serializer.context.setdefault('_alert_ranges', {}) if hasattr(serializer, 'context') else {}
+    key = (obj.patient_id, obj.family_member_id)
+    if key not in cache:
+        cache[key] = effective(obj.patient, obj.family_member_id)
+    return cache[key]
+
+
+def _assessment(serializer, obj, compute):
+    cache = serializer.context.setdefault('_assessments', {}) if hasattr(serializer, 'context') else {}
+    key = (type(obj).__name__, obj.pk)
+    if key not in cache:
+        cache[key] = compute(_ranges_for(serializer, obj))
+    return cache[key]
 
 class RecordedAtMixin:
     """Shared check for the user-supplied time of a reading (T10.32)."""
@@ -86,7 +105,7 @@ class BloodGlucoseLogSerializer(RecordedAtMixin, serializers.ModelSerializer):
 
     def get_clinical_assessment(self, obj) -> dict:
         from .alert_engine import DangerAlertEngine
-        return DangerAlertEngine.assess_glucose(obj.glucose_value_mmol, obj.reading_type)
+        return _assessment(self, obj, lambda eff: DangerAlertEngine.assess_glucose(obj.glucose_value_mmol, obj.reading_type, eff))
 
     def get_is_out_of_range(self, obj) -> bool:
         return self.get_clinical_assessment(obj).get("is_out_of_range", False)
@@ -177,6 +196,7 @@ class BloodPressureLogSerializer(RecordedAtMixin, serializers.ModelSerializer):
             'diastolic_mmHg',
             'pulse_bpm',
             'recorded_at',
+            'notes',
             'is_crisis',
             'bp_stage',
             'is_out_of_range',
@@ -207,7 +227,7 @@ class BloodPressureLogSerializer(RecordedAtMixin, serializers.ModelSerializer):
 
     def get_clinical_assessment(self, obj) -> dict:
         from .alert_engine import DangerAlertEngine
-        return DangerAlertEngine.assess_blood_pressure(obj.systolic_mmHg, obj.diastolic_mmHg, obj.pulse_bpm)
+        return _assessment(self, obj, lambda eff: DangerAlertEngine.assess_blood_pressure(obj.systolic_mmHg, obj.diastolic_mmHg, obj.pulse_bpm, eff))
 
     def get_is_out_of_range(self, obj) -> bool:
         return self.get_clinical_assessment(obj).get("is_out_of_range", False)
@@ -257,6 +277,7 @@ class WeightLogSerializer(RecordedAtMixin, serializers.ModelSerializer):
             'bmi',
             'bmi_category',
             'recorded_at',
+            'notes',
             'created_at',
         ]
         read_only_fields = ['id', 'patient', 'calculated_bmi', 'bmi', 'bmi_category', 'created_at']
@@ -382,3 +403,32 @@ class DangerAlertSerializer(serializers.ModelSerializer):
             'notification_dispatched',
             'created_at',
         ]
+
+
+class PulseLogSerializer(RecordedAtMixin, serializers.ModelSerializer):
+    recorded_at = serializers.DateTimeField(required=False, default=timezone.now)
+    family_member_name = serializers.CharField(source='family_member.full_name', read_only=True)
+    assessment = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PulseLog
+        fields = ['id', 'patient', 'family_member', 'family_member_name', 'pulse_bpm', 'at_rest', 'recorded_at', 'notes',
+                  'assessment', 'created_at']
+        read_only_fields = ['id', 'patient', 'assessment', 'created_at']
+
+    def get_assessment(self, obj) -> dict:
+        """General resting heart-rate guidance (50–100 bpm); not a diagnosis."""
+        bpm = obj.pulse_bpm
+        if bpm < 50:
+            return {"status": "LOW", "message": f"{bpm} bpm is slow for a resting heart rate. If you feel faint or dizzy, contact your doctor."}
+        if bpm > 100:
+            note = "" if obj.at_rest else " If you were active just before, rest 5 minutes and measure again."
+            return {"status": "HIGH", "message": f"{bpm} bpm is fast for a resting heart rate.{note}"}
+        return {"status": "NORMAL", "message": f"{bpm} bpm is within the usual resting range (50–100)."}
+
+    def validate(self, attrs):
+        request = self.context.get('request')
+        fm = attrs.get('family_member')
+        if fm and request and hasattr(request.user, 'patient_profile') and fm.primary_account != request.user.patient_profile:
+            raise serializers.ValidationError({"family_member": "Selected family member does not belong to your account."})
+        return attrs

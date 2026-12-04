@@ -44,3 +44,17 @@ class ClinicDirectoryView(APIView):
                     "doctors": sorted(doctors, key=lambda d: d["name"]),
                 })
         return Response({"success": True, "data": data}, status=status.HTTP_200_OK)
+
+
+class PublicClinicListView(APIView):
+    """
+    GET /api/v1/clinics/public/ — active clinics (name and branch only) so a clinic assistant can
+    say where they work when creating an account. No patient or doctor data.
+    """
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        from .models import Clinic
+        rows = Clinic.objects.filter(is_active=True).order_by('name', 'branch').values('id', 'name', 'branch')[:500]
+        return Response({"success": True, "data": [{"id": str(r['id']), "name": r['name'], "branch": r['branch']} for r in rows]})

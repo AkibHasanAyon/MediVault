@@ -34,7 +34,7 @@ export interface TenSecondBrief {
   latest_bp: string; // "128/82 mmHg" or "Not recorded"
   bp_stage: 'NORMAL' | 'STAGE_1_HYPERTENSION' | 'STAGE_2_HYPERTENSION' | 'HYPERTENSIVE_CRISIS';
   danger_alerts_count_90d: number;
-  active_medications: Array<{ name: string; strength: string; dosage_pattern: string; refill_remaining_doses: number }>;
+  active_medications: Array<{ name: string; strength: string; dosage_pattern: string; /** null when the patient never entered a supply */ refill_remaining_doses: number | null }>;
   recent_documents: Array<{ id: string; title: string; type: string; date: string }>;
   ai_three_bullet_summary: string[];
   synthesis_source?: 'AI' | 'TEMPLATE';
@@ -46,11 +46,17 @@ export interface TenSecondBrief {
 export interface DoctorScanResult {
   share_id: string;
   expires_at: string;
+  /** The person the pass is for: a family profile's own details when the pass is for one. */
   patient: {
     id: string;
     name: string;
     phone: string;
+    family_member?: { id: string; name: string; relationship: string } | null;
+    account_holder_name?: string | null;
+    age?: number | null;
+    gender?: string | null;
     blood_group: string | null;
+    /** null for family profiles (allergies are only kept for account holders). */
     known_allergies: string | null;
     height_cm: number | null;
   };
@@ -88,6 +94,22 @@ export interface ActiveShare {
   created_at: string;
 }
 
+/** A share with its history (GET /sharing/sessions/): status, what it covered, who opened what. */
+export interface ShareRecord extends ActiveShare {
+  status: 'ACTIVE' | 'EXPIRED' | 'REVOKED';
+  revoked_at: string | null;
+  family_member_name: string | null;
+  shared_documents: Array<{ id: string; title: string; date: string | null }>;
+  audit_logs: Array<{
+    id: string;
+    doctor_name: string;
+    doctor_bmdc: string | null;
+    action_summary: string;
+    accessed_documents: Array<{ id: string; title: string; date: string | null }>;
+    created_at: string;
+  }>;
+}
+
 /** Machine-readable reasons the scan endpoint returns (PRD QR-4). */
 export type ScanFailureCode =
   | 'TOKEN_INVALID'
@@ -120,6 +142,12 @@ export const sharingApi = {
   listActiveShares: async (): Promise<ActiveShare[]> => {
     const { data } = await apiClient.get('/sharing/sessions/active/');
     return data.data || [];
+  },
+
+  /** GET /sharing/sessions/ — every pass this account created, newest first, with its access log. */
+  listShares: async (): Promise<ShareRecord[]> => {
+    const { data } = await apiClient.get('/sharing/sessions/');
+    return data.results || data.data || data;
   },
 
   scanQR: async (token: string): Promise<DoctorScanResult> => {

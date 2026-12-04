@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { FileBarChart, FileDown, Sparkles, Info } from 'lucide-react';
+import { FileBarChart, FileDown, Sparkles, Info, Share2 } from 'lucide-react';
+import { ReportShareDialog } from '../../components/patient/ReportShareDialog';
 import { EmptyState, ErrorRetry, LoadingBlock } from '../../components/common/States';
 import { reportsApi, MonthlyReport } from '../../api/reports';
 import { getApiErrorMessage } from '../../utils/apiError';
@@ -32,6 +33,7 @@ export const PatientReportsPage: React.FC = () => {
   const [selected, setSelected] = useState(`${months[0].year}-${months[0].month}`);
   const [generating, setGenerating] = useState(false);
   const [downloading, setDownloading] = useState<string | null>(null);
+  const [sharing, setSharing] = useState<MonthlyReport | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -125,13 +127,21 @@ export const PatientReportsPage: React.FC = () => {
                     <h2 className="text-card-title text-slate-900">{monthName(r.report_year, r.report_month)}</h2>
                     <p className="text-caption text-slate-500">Created {new Date(r.created_at).toLocaleString()}</p>
                   </div>
-                  <button
-                    onClick={() => download(r)}
-                    disabled={downloading === r.id}
-                    className="px-4 min-h-touch rounded-xl bg-slate-900 text-white text-label hover:bg-slate-800 disabled:opacity-50 flex items-center gap-2"
-                  >
-                    <FileDown className="w-4 h-4" /> {downloading === r.id ? 'Preparing…' : 'PDF'}
-                  </button>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => setSharing(r)}
+                      className="px-4 min-h-touch rounded-xl border border-slate-300 text-label text-slate-800 hover:bg-slate-50 flex items-center gap-2"
+                    >
+                      <Share2 className="w-4 h-4" /> Share
+                    </button>
+                    <button
+                      onClick={() => download(r)}
+                      disabled={downloading === r.id}
+                      className="px-4 min-h-touch rounded-xl bg-slate-900 text-white text-label hover:bg-slate-800 disabled:opacity-50 flex items-center gap-2"
+                    >
+                      <FileDown className="w-4 h-4" /> {downloading === r.id ? 'Preparing…' : 'PDF'}
+                    </button>
+                  </div>
                 </div>
                 <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-secondary">
                   <div className="p-3 rounded-xl bg-slate-50">
@@ -175,6 +185,7 @@ export const PatientReportsPage: React.FC = () => {
           })}
         </ul>
       )}
+      <ReportShareDialog report={sharing} title={sharing ? monthName(sharing.report_year, sharing.report_month) : ''} onClose={() => setSharing(null)} />
     </main>
   );
 };

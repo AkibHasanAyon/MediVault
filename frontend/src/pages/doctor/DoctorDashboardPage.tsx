@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Stethoscope, ClipboardList, ArrowRight, ShieldAlert, Users, CheckCircle2, SkipForward, Activity } from 'lucide-react';
+import { PendingApprovalCard } from '../../components/common/PendingApprovalCard';
+import { Stethoscope, ClipboardList, ArrowRight, Users, CheckCircle2, SkipForward, Activity } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { queueApi, DoctorLiveQueue } from '../../api/queue';
 import { prescriptionsApi, PrescriptionSummary } from '../../api/prescriptions';
@@ -60,15 +61,9 @@ export const DoctorDashboardPage: React.FC = () => {
       </div>
 
       {unverified ? (
-        <div className="bg-white rounded-card border border-amber-200 p-6 flex items-start gap-3">
-          <ShieldAlert className="w-6 h-6 text-amber-600 shrink-0" />
-          <div>
-            <h2 className="text-card-title text-slate-900">BM&DC verification pending</h2>
-            <p className="text-secondary text-slate-600 mt-1">
-              Your queue, patient records and prescribing unlock once an administrator verifies your registration.
-            </p>
-          </div>
-        </div>
+        <PendingApprovalCard title="BM&DC verification pending">
+          <p>A MediVault administrator is checking your BM&amp;DC registration. Your queue, patient records and prescribing unlock once it is approved; you will get a notification.</p>
+        </PendingApprovalCard>
       ) : (
         <>
           {error && <ErrorRetry message={error} onRetry={load} />}

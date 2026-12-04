@@ -4,6 +4,7 @@ import { AlertCircle, X } from 'lucide-react';
 import { queueStateLabel } from '../../utils/queueLabels';
 import { getApiErrorMessage } from '../../utils/apiError';
 import { ConfirmDialog } from '../common/ConfirmDialog';
+import { TokenMessageDialog, MESSAGE_LABEL } from './TokenMessageDialog';
 
 interface LiveQueueBoardProps {
   entries: QueueEntry[];
@@ -63,6 +64,7 @@ export const LiveQueueBoard: React.FC<LiveQueueBoardProps> = ({ entries, onRefre
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pending, setPending] = useState<{ entry: QueueEntry; action: Action } | null>(null);
+  const [messageFor, setMessageFor] = useState<QueueEntry | null>(null);
 
   // Live position among the same doctor's waiting patients (the stored estimate goes stale).
   const positions = useMemo(() => {
@@ -147,6 +149,15 @@ export const LiveQueueBoard: React.FC<LiveQueueBoardProps> = ({ entries, onRefre
                     <td className="px-6 py-4">
                       <p className="font-bold text-slate-900">{entry.patient_name}</p>
                       <p className="text-[11px] text-slate-500">{entry.patient_phone}</p>
+                      {entry.notification_status && MESSAGE_LABEL[entry.notification_status] && (
+                        <button
+                          type="button"
+                          onClick={() => setMessageFor(entry)}
+                          className={`text-[11px] underline ${MESSAGE_LABEL[entry.notification_status].cls}`}
+                        >
+                          {MESSAGE_LABEL[entry.notification_status].text}
+                        </button>
+                      )}
                     </td>
                     <td className="px-6 py-4 text-slate-600">{entry.doctor_name}</td>
                     <td className="px-6 py-4 text-slate-600 font-medium">
@@ -185,6 +196,7 @@ export const LiveQueueBoard: React.FC<LiveQueueBoardProps> = ({ entries, onRefre
         </table>
       </div>
 
+      <TokenMessageDialog entry={messageFor} onClose={() => setMessageFor(null)} onChanged={onRefresh} />
       <ConfirmDialog
         isOpen={!!pending}
         title={pending ? `${pending.action.label}: ${pending.entry.token_display}` : ''}

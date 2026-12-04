@@ -70,6 +70,8 @@ const translations: Record<string, Record<Language, string>> = {
   nav_prescriptions: { en: 'Prescriptions', bn: 'প্রেসক্রিপশন' },
   nav_desk: { en: 'Queue desk', bn: 'সিরিয়াল ডেস্ক' },
   nav_tv: { en: 'TV display', bn: 'টিভি ডিসপ্লে' },
+  nav_patients: { en: 'Patients', bn: 'রোগী' },
+  nav_lab_results: { en: 'Lab results', bn: 'ল্যাব রিপোর্ট' },
   main_navigation: { en: 'Main navigation', bn: 'প্রধান নেভিগেশন' },
   offline_banner: {
     en: 'You are offline. Changes will not be saved until your connection returns.',

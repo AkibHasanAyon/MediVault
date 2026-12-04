@@ -229,7 +229,8 @@ class TestPhase4HealthMonitoringAndDangerAlerts:
             strength="500mg",
             dosage_pattern="1+0+0",
             start_date="2026-10-30",
-            refill_remaining_doses=30
+            refill_remaining_doses=30,
+            supply_updated_at=timezone.now(),  # supply entered by the patient (T10.28)
         )
         reminder = MedicationReminder.objects.create(
             medication=med,

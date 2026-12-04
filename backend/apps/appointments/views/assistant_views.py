@@ -5,6 +5,7 @@ from django.utils import timezone
 from django.db.models import Max
 from rest_framework import status, permissions
 from rest_framework.views import APIView
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework.response import Response
 from django.contrib.auth import get_user_model
 
@@ -30,10 +31,8 @@ logger = logging.getLogger('medivault.appointments')
 TOKEN_ISSUE_ATTEMPTS = 3
 
 
-def notify_token_issued(entry, patient_user, estimate) -> str:
-    if not (patient_user.phone_number or patient_user.email):
-        return "NO_CONTACT"
-    # `estimate` is a wait_estimate() dict; an int is accepted for older callers.
+def token_message(entry, estimate):
+    """(subject, body) of the token message (A07); `estimate` is a wait_estimate() dict or minutes."""
     if isinstance(estimate, dict):
         if estimate.get("minutes") is None:
             wait_text = (f"{estimate.get('patients_ahead', 0)} patient(s) are ahead of you; "
@@ -42,22 +41,79 @@ def notify_token_issued(entry, patient_user, estimate) -> str:
             wait_text = f"Estimated wait: about {estimate['minutes']} minutes (an estimate, not a promise)."
     else:
         wait_text = f"Estimated wait: about {estimate} minutes."
+    who = f" for {entry.family_member.full_name}" if entry.family_member_id else ""
     body = (
-        f"Your serial token is {entry.token_display} for Dr. {entry.doctor.user.full_name} at "
+        f"Your serial token{who} is {entry.token_display} for Dr. {entry.doctor.user.full_name} at "
         f"{entry.clinic.name}. {wait_text} "
         f"We will notify you when it is nearly your turn."
     )
-    try:
-        sent = MessagingService.send_notification(
-            recipient_phone=patient_user.phone_number,
-            recipient_email=patient_user.email,
-            subject=f"MediVault serial token {entry.token_display}",
-            body=body,
-        )
-    except Exception:
-        logger.exception("Token notification failed for queue entry %s", entry.id)
-        sent = False
-    return "SUBMITTED" if sent else "FAILED"
+    return f"MediVault serial token {entry.token_display}", body
+
+
+def notify_token_issued(entry, patient_user, estimate) -> str:
+    """Email the token message and record the outcome on the entry (SUBMITTED / FAILED / NO_CONTACT)."""
+    # Notifications go by email only (no SMS gateway): a phone-only patient cannot be told.
+    if not patient_user.email:
+        result = "NO_CONTACT"
+    else:
+        subject, body = token_message(entry, estimate)
+        try:
+            sent = MessagingService.send_notification(
+                recipient_phone=patient_user.phone_number,
+                recipient_email=patient_user.email,
+                subject=subject,
+                body=body,
+            )
+        except Exception:
+            logger.exception("Token notification failed for queue entry %s", entry.id)
+            sent = False
+        result = "SUBMITTED" if sent else "FAILED"
+    entry.notification_status = result
+    entry.notified_at = timezone.now()
+    entry.save(update_fields=['notification_status', 'notified_at'])
+    return result
+
+
+class QueueMessageView(APIView):
+    """
+    GET  /api/v1/assistant/queue/{id}/message/          what the patient was (or would be) sent, and the outcome
+    POST /api/v1/assistant/queue/{id}/message/          send it again (e.g. after a failure), with a fresh estimate
+    Design A07: "submitted" is never shown as "delivered".
+    """
+    permission_classes = [permissions.IsAuthenticated, IsClinicAssistant]
+
+    def _entry(self, request, pk):
+        qs = QueueEntry.objects.select_related('clinic', 'doctor__user', 'patient__user', 'family_member')
+        if hasattr(request.user, 'assistant_profile'):
+            qs = qs.filter(clinic_id=request.user.assistant_profile.clinic_id)
+        return qs.filter(pk=pk).first()
+
+    def _payload(self, entry):
+        estimate = wait_estimate(entry.clinic_id, entry.doctor_id, entry.queue_date)
+        subject, body = token_message(entry, estimate)
+        return {
+            "status": entry.notification_status or None,
+            "notified_at": entry.notified_at.isoformat() if entry.notified_at else None,
+            "has_email": bool(entry.patient.user.email),
+            "subject": subject,
+            "body": body,
+        }
+
+    def get(self, request, pk):
+        entry = self._entry(request, pk)
+        if entry is None:
+            return Response({"error": "Queue entry not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response({"success": True, "data": self._payload(entry)})
+
+    def post(self, request, pk):
+        entry = self._entry(request, pk)
+        if entry is None:
+            return Response({"error": "Queue entry not found."}, status=status.HTTP_404_NOT_FOUND)
+        if entry.state not in (QueueEntry.State.WAITING, QueueEntry.State.CALLED_IN):
+            return Response({"error": "Messages can only be resent while the patient is waiting."}, status=status.HTTP_409_CONFLICT)
+        estimate = wait_estimate(entry.clinic_id, entry.doctor_id, entry.queue_date)
+        notify_token_issued(entry, entry.patient.user, estimate)
+        return Response({"success": True, "data": self._payload(entry)})
 
 
 def resolve_scoped_clinic_id(request, requested_clinic_id=None):
@@ -130,10 +186,23 @@ class AssignQueueTokenView(APIView):
         # 3. Resolve or create Patient
         patient_user = User.objects.filter(phone_number=patient_phone).first()
         if not patient_user:
+            # Sign-in codes go by email only, so a new walk-in patient may give an email at the desk
+            # to use MediVault later. Only for new accounts: the desk never changes an existing one.
+            patient_email = str(request.data.get('patient_email') or '').strip().lower() or None
+            if patient_email:
+                from django.core.validators import validate_email
+                try:
+                    validate_email(patient_email)
+                except DjangoValidationError:
+                    return Response({"patient_email": ["Enter a valid email address."]}, status=status.HTTP_400_BAD_REQUEST)
+                if User.objects.filter(email__iexact=patient_email).exists():
+                    return Response({"patient_email": ["This email already belongs to another MediVault account."]},
+                                    status=status.HTTP_400_BAD_REQUEST)
             patient_user = User.objects.create_user(
                 phone_number=patient_phone,
                 full_name=patient_name,
                 role=User.Role.PATIENT,
+                email=patient_email,
             )
             # PatientProfile is auto-created by post_save signal
             patient_profile = patient_user.patient_profile

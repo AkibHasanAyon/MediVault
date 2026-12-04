@@ -101,3 +101,33 @@ class ResendOTPSerializer(serializers.Serializer):
     def validate_phone_number(self, value):
         return validate_bangladeshi_phone(value)
 
+
+class PatientSelfProfileSerializer(serializers.Serializer):
+    """Fields a patient may change about themselves in Settings (T10.37)."""
+    from apps.patients.models import PatientProfile as _PP
+
+    full_name = serializers.CharField(min_length=2, max_length=255)
+    date_of_birth = serializers.DateField(allow_null=True)
+    gender = serializers.ChoiceField(choices=_PP.Gender.choices)
+    blood_group = serializers.ChoiceField(choices=_PP.BloodGroup.choices)
+    height_cm = serializers.DecimalField(max_digits=5, decimal_places=1, min_value=30, max_value=250, allow_null=True)
+    known_allergies = serializers.CharField(max_length=500, allow_blank=True)
+    emergency_contact_phone = serializers.CharField(max_length=20, allow_blank=True, allow_null=True)
+
+    def validate_full_name(self, value):
+        return value.strip()
+
+    def validate_date_of_birth(self, value):
+        from datetime import date
+        from django.utils import timezone
+        if value and (value > timezone.localdate() or value < date(1900, 1, 1)):
+            raise serializers.ValidationError("Enter a real date of birth.")
+        return value
+
+    def validate_known_allergies(self, value):
+        return value.strip() or "None reported"
+
+    def validate_emergency_contact_phone(self, value):
+        if not value:
+            return None
+        return validate_bangladeshi_phone(value)

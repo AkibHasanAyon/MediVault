@@ -19,6 +19,10 @@ class DoctorProfile(TimeStampedUUIDModel):
     bio = models.TextField(blank=True)
     chamber_address = models.TextField(blank=True)
     is_verified_practitioner = models.BooleanField(default=False, db_index=True)
+    # Approval audit (T10.52): a MediVault administrator checks the BM&DC registration.
+    verified_at = models.DateTimeField(null=True, blank=True)
+    verified_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True,
+                                    related_name='verified_doctors')
 
     @property
     def specialties(self):

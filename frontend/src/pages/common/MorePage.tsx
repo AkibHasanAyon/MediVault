@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { LogOut, Globe, User as UserIcon, ShieldCheck, Siren, Clock } from 'lucide-react';
+import { LogOut, Globe, User as UserIcon, ShieldCheck, Siren, Clock, ChevronRight, Lock, LifeBuoy, History } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useToast } from '../../context/ToastContext';
 import { LogoutDialog } from '../../components/common/LogoutDialog';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { ErrorRetry, LoadingBlock } from '../../components/common/States';
+import { DeskSettings } from '../../components/assistant/DeskSettings';
 import { sharingApi, ActiveShare } from '../../api/sharing';
 import { getApiErrorMessage } from '../../utils/apiError';
 
@@ -28,6 +29,7 @@ export const MorePage: React.FC = () => {
   const [revoking, setRevoking] = useState<ActiveShare | null>(null);
   const [busy, setBusy] = useState(false);
   const isPatient = user?.role === 'PATIENT';
+  const base = user?.role === 'DOCTOR' ? '/doctor' : isPatient ? '/patient' : '/assistant';
 
   const loadShares = useCallback(async () => {
     try {
@@ -62,6 +64,13 @@ export const MorePage: React.FC = () => {
     ['Role', ROLE_LABEL[user?.role || ''] || user?.role],
     ['Mobile', user?.phone_number],
     ['Email', user?.email],
+    ...(user?.role === 'PATIENT' && user.health_profile
+      ? ([
+          ['Blood group', user.health_profile.blood_group === 'UNKNOWN' ? 'Not known' : user.health_profile.blood_group],
+          ['Allergies', user.health_profile.known_allergies],
+          ['Emergency contact', user.health_profile.emergency_contact_phone || 'Not added'],
+        ] as Array<[string, string]>)
+      : []),
     ...(user?.role === 'DOCTOR'
       ? ([
           ['BM&DC registration', user?.bmdc_number || 'Not on file'],
@@ -93,6 +102,11 @@ export const MorePage: React.FC = () => {
             </React.Fragment>
           ))}
         </dl>
+        {isPatient && (
+          <Link to="/patient/profile" className="mt-3 inline-flex items-center gap-1 text-label text-medivault-primaryDark hover:underline">
+            Edit profile <ChevronRight className="w-4 h-4" />
+          </Link>
+        )}
       </section>
 
       <section className="bg-white rounded-card border border-slate-200 p-5">
@@ -123,6 +137,8 @@ export const MorePage: React.FC = () => {
           ))}
         </div>
       </section>
+
+      {(user?.role === 'ASSISTANT' || user?.role === 'ADMIN') && user?.assistant_profile_id && <DeskSettings />}
 
       {isPatient && (
         <Link to="/patient/family" className="block bg-white rounded-card border border-slate-200 p-5 hover:bg-slate-50">
@@ -165,8 +181,29 @@ export const MorePage: React.FC = () => {
               ))}
             </ul>
           )}
+          <Link to="/patient/sharing" className="mt-2 inline-flex items-center gap-1 text-label text-medivault-primaryDark hover:underline">
+            <History className="w-4 h-4" /> Sharing history and who viewed what
+          </Link>
         </section>
       )}
+
+      <nav aria-label="Privacy and help" className="bg-white rounded-card border border-slate-200 divide-y divide-slate-100">
+        {(
+          [
+            [`${base}/privacy`, Lock, 'Privacy & your data', 'Who can see what, AI processing, getting or deleting your data'],
+            [`${base}/help`, LifeBuoy, 'Help', 'Short answers to common questions'],
+          ] as const
+        ).map(([to, Icon, label, hint]) => (
+          <Link key={to} to={to} className="flex items-center gap-3 p-4 hover:bg-slate-50">
+            <Icon className="w-5 h-5 text-medivault-primary shrink-0" />
+            <span className="flex-1">
+              <span className="block text-body font-semibold text-slate-900">{label}</span>
+              <span className="block text-caption text-slate-500">{hint}</span>
+            </span>
+            <ChevronRight className="w-4 h-4 text-slate-400" />
+          </Link>
+        ))}
+      </nav>
 
       {isPatient && (
         <section className="p-4 rounded-card border border-rose-200 bg-rose-50 text-rose-900 text-secondary flex items-start gap-2">

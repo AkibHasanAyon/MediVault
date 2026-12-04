@@ -13,6 +13,7 @@
     "@tanstack/react-query": "^5.32.0",
     "axios": "^1.6.8",
     "clsx": "^2.1.1",
+    "jsqr": "1.4.0",
     "lucide-react": "^0.378.0",
     "qrcode.react": "^3.1.0",
     "react": "^18.3.1",

@@ -62,6 +62,7 @@ class BloodPressureLog(TimeStampedUUIDModel):
     )
     recorded_at = models.DateTimeField(db_index=True)
     is_crisis = models.BooleanField(default=False, db_index=True)
+    notes = models.TextField(blank=True, default='')
 
     class Meta:
         verbose_name = _('Blood Pressure Log')
@@ -92,6 +93,7 @@ class WeightLog(TimeStampedUUIDModel):
     )
     calculated_bmi = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
     recorded_at = models.DateTimeField(db_index=True)
+    notes = models.TextField(blank=True, default='')
 
     class Meta:
         verbose_name = _('Weight Log')
@@ -100,6 +102,22 @@ class WeightLog(TimeStampedUUIDModel):
 
     def __str__(self):
         return f"{self.patient.user.full_name} - {self.weight_kg} kg"
+
+
+class PulseLog(TimeStampedUUIDModel):
+    """Heart rate as its own entry (T10.32); pulse taken with BP stays on the BP reading."""
+    patient = models.ForeignKey('patients.PatientProfile', on_delete=models.CASCADE, related_name='pulse_logs')
+    family_member = models.ForeignKey('patients.FamilyMember', on_delete=models.SET_NULL, null=True, blank=True, related_name='pulse_logs')
+    pulse_bpm = models.PositiveSmallIntegerField(validators=[validate_pulse_value], help_text=_("Heart rate in beats per minute"))
+    at_rest = models.BooleanField(null=True, blank=True, help_text=_("True = resting; null = not recorded"))
+    recorded_at = models.DateTimeField(db_index=True)
+    notes = models.TextField(blank=True, default='')
+
+    class Meta:
+        verbose_name = _('Heart Rate Log')
+        verbose_name_plural = _('Heart Rate Logs')
+        ordering = ['-recorded_at']
+        indexes = [models.Index(fields=['patient', 'recorded_at'])]
 
 
 class SymptomNote(TimeStampedUUIDModel):
@@ -148,3 +166,34 @@ class DangerAlert(TimeStampedUUIDModel):
     def __str__(self):
         return f"🚨 {self.alert_type} ({self.trigger_value}) for {self.patient.user.full_name}"
 
+
+class AlertRangeOverride(TimeStampedUUIDModel):
+    """
+    Personal alert ranges a doctor set for one patient (or family profile) during a consultation.
+    Empty fields use the universal default (apps/health_logs/ranges.py). A change creates a new row
+    and switches the previous one off, so the history of who set what, when and why is kept.
+    """
+    patient = models.ForeignKey('patients.PatientProfile', on_delete=models.CASCADE, related_name='alert_range_overrides')
+    family_member = models.ForeignKey('patients.FamilyMember', on_delete=models.CASCADE, null=True, blank=True,
+                                      related_name='alert_range_overrides')
+    set_by = models.ForeignKey('doctors.DoctorProfile', on_delete=models.SET_NULL, null=True, related_name='alert_ranges_set')
+    reason = models.TextField()
+    is_active = models.BooleanField(default=True, db_index=True)
+
+    glucose_low = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
+    glucose_fasting_high = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
+    glucose_after_meal_high = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
+    glucose_danger_low = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
+    glucose_danger_high = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
+    bp_systolic_high = models.PositiveSmallIntegerField(null=True, blank=True)
+    bp_diastolic_high = models.PositiveSmallIntegerField(null=True, blank=True)
+    bp_systolic_low = models.PositiveSmallIntegerField(null=True, blank=True)
+    bp_diastolic_low = models.PositiveSmallIntegerField(null=True, blank=True)
+    bp_crisis_systolic = models.PositiveSmallIntegerField(null=True, blank=True)
+    bp_crisis_diastolic = models.PositiveSmallIntegerField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = _('Alert Range Override')
+        verbose_name_plural = _('Alert Range Overrides')
+        ordering = ['-created_at']
+        indexes = [models.Index(fields=['patient', 'family_member', 'is_active'])]

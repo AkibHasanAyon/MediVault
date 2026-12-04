@@ -24,6 +24,9 @@ class Medication(TimeStampedUUIDModel):
     start_date = models.DateField()
     end_date = models.DateField(null=True, blank=True)
     refill_remaining_doses = models.PositiveSmallIntegerField(default=30)
+    # The supply is only known once the patient says how many doses they have (T10.28). Until then
+    # refill_remaining_doses is not shown, counted down or used for refill alerts.
+    supply_updated_at = models.DateTimeField(null=True, blank=True)
     source_prescription = models.ForeignKey('prescriptions.Prescription', on_delete=models.SET_NULL, null=True, blank=True, related_name='active_medications')
     provenance = models.CharField(max_length=30, choices=Provenance.choices, default=Provenance.MANUAL_ENTRY)
     review_status = models.CharField(

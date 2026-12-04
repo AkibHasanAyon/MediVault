@@ -18,7 +18,18 @@ export interface QueueEntry {
   estimated_wait_minutes: number;
   called_at: string | null;
   completed_at: string | null;
+  /** Token message (A07): SUBMITTED / FAILED / NO_CONTACT, and when it was last attempted. */
+  notification_status?: '' | 'SUBMITTED' | 'FAILED' | 'NO_CONTACT';
+  notified_at?: string | null;
   created_at: string;
+}
+
+export interface TokenMessage {
+  status: 'SUBMITTED' | 'FAILED' | 'NO_CONTACT' | null;
+  notified_at: string | null;
+  has_email: boolean;
+  subject: string;
+  body: string;
 }
 
 export interface DoctorLiveQueue {
@@ -110,10 +121,14 @@ export const queueApi = {
   assignToken: async (payload: {
     patient_phone: string;
     patient_name?: string;
+    /** New patients only: lets them sign in later (codes are sent by email only). */
+    patient_email?: string;
     doctor_id: string;
     clinic_id?: string;
     gender?: string;
     family_member_id?: string;
+    /** Check in a booked appointment (A02): the token is linked to the booking. */
+    appointment_id?: string;
   }): Promise<{
     data: QueueEntry;
     position_in_queue: number;
@@ -123,6 +138,17 @@ export const queueApi = {
   }> => {
     const { data } = await apiClient.post('/assistant/queue/assign-token/', payload);
     return data;
+  },
+
+  /** What the patient was (or would be) sent for this token. */
+  getMessage: async (entryId: string): Promise<TokenMessage> => {
+    const { data } = await apiClient.get(`/assistant/queue/${entryId}/message/`);
+    return data.data;
+  },
+  /** Send the token message again (email), with a fresh wait estimate. */
+  resendMessage: async (entryId: string): Promise<TokenMessage> => {
+    const { data } = await apiClient.post(`/assistant/queue/${entryId}/message/`);
+    return data.data;
   },
 
   getTodayQueue: async (clinicId?: string, doctorId?: string): Promise<QueueEntry[]> => {

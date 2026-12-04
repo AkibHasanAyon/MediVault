@@ -7,6 +7,18 @@ class AIConversation(TimeStampedUUIDModel):
     title = models.CharField(max_length=255, default='New Health Conversation')
     language = models.CharField(max_length=5, default='bn', choices=[('bn', 'Bangla'), ('en', 'English')])
 
+    class Mode(models.TextChoices):
+        RECORDS = 'RECORDS', _('Uses the person\'s records')
+        GENERAL = 'GENERAL', _('General education, no records')
+        DOCUMENT = 'DOCUMENT', _('Explains one record')
+
+    # Fixed when the conversation starts (T10.35): what the assistant may read, and for whom.
+    mode = models.CharField(max_length=10, choices=Mode.choices, default=Mode.RECORDS)
+    family_member = models.ForeignKey('patients.FamilyMember', on_delete=models.CASCADE, null=True, blank=True,
+                                      related_name='ai_conversations')
+    document = models.ForeignKey('documents.MedicalDocument', on_delete=models.SET_NULL, null=True, blank=True,
+                                 related_name='ai_conversations')
+
     class Meta:
         verbose_name = _('AI Conversation')
         verbose_name_plural = _('AI Conversations')

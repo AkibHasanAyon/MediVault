@@ -3,6 +3,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { ShieldAlert, Clock, RefreshCw, XCircle, AlertCircle, TimerOff, QrCode } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { EphemeralQRData, ShareScope, sharingApi } from '../../api/sharing';
+import { documentsApi, MedicalDocument } from '../../api/documents';
 import { getApiErrorMessage } from '../../utils/apiError';
 
 interface EphemeralQrModalProps {
@@ -36,7 +37,19 @@ export const EphemeralQrModal: React.FC<EphemeralQrModalProps> = ({ isOpen, onCl
   const [error, setError] = useState<string | null>(null);
   const [isRevoking, setIsRevoking] = useState(false);
   const [confirmRevoke, setConfirmRevoke] = useState(false);
-  const [choice, setChoice] = useState({ vitals_90d: true, active_medications: true, all_documents: true });
+  const [choice, setChoice] = useState({ vitals_90d: true, active_medications: true });
+  // Records: all, a chosen few (P33 per-record picker), or none.
+  const [docsMode, setDocsMode] = useState<'ALL' | 'SOME' | 'NONE'>('ALL');
+  const [records, setRecords] = useState<MedicalDocument[] | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!isOpen || docsMode !== 'SOME' || records !== null) return;
+    documentsApi
+      .getTimeline()
+      .then((docs) => setRecords(docs.filter((d) => d.processing_status !== 'FAILED')))
+      .catch(() => setRecords([]));
+  }, [isOpen, docsMode, records]);
 
   // Reset to the scope chooser each time the modal opens.
   useEffect(() => {
@@ -45,6 +58,8 @@ export const EphemeralQrModal: React.FC<EphemeralQrModalProps> = ({ isOpen, onCl
       setQrData(null);
       setError(null);
       setConfirmRevoke(false);
+      setRecords(null);
+      setPicked([]);
     }
   }, [isOpen]);
 
@@ -65,7 +80,11 @@ export const EphemeralQrModal: React.FC<EphemeralQrModalProps> = ({ isOpen, onCl
     setError(null);
     setPhase('generating');
     try {
-      const data = await sharingApi.generateQR({ ...choice, specific_document_ids: [] });
+      const data = await sharingApi.generateQR({
+        ...choice,
+        all_documents: docsMode === 'ALL',
+        specific_document_ids: docsMode === 'SOME' ? picked : [],
+      });
       setQrData(data);
       setPhase('active');
     } catch (err) {
@@ -89,7 +108,9 @@ export const EphemeralQrModal: React.FC<EphemeralQrModalProps> = ({ isOpen, onCl
     }
   };
 
-  const nothingChosen = !choice.vitals_90d && !choice.active_medications && !choice.all_documents;
+  const recordsChosen = docsMode === 'ALL' || (docsMode === 'SOME' && picked.length > 0);
+  const nothingChosen = !choice.vitals_90d && !choice.active_medications && !recordsChosen;
+  const someWithoutPick = docsMode === 'SOME' && picked.length === 0;
   const { shared, notShared } = describeScope(qrData?.permitted_scope);
 
   return (
@@ -111,7 +132,6 @@ export const EphemeralQrModal: React.FC<EphemeralQrModalProps> = ({ isOpen, onCl
             {[
               { key: 'vitals_90d', label: '90-day vitals and danger alerts', hint: 'Glucose, blood pressure, weight' },
               { key: 'active_medications', label: 'Active medications', hint: 'Your current medicine list' },
-              { key: 'all_documents', label: 'Medical records', hint: 'Prescriptions, lab reports and other documents' },
             ].map((opt) => (
               <label
                 key={opt.key}
@@ -129,15 +149,66 @@ export const EphemeralQrModal: React.FC<EphemeralQrModalProps> = ({ isOpen, onCl
                 </span>
               </label>
             ))}
+            <fieldset className="p-3 rounded-xl border border-slate-200 space-y-2">
+              <legend className="px-1 text-sm font-semibold text-slate-800">Medical records</legend>
+              {(
+                [
+                  ['ALL', 'All records', 'Prescriptions, lab reports and other documents'],
+                  ['SOME', 'Choose records', 'Only the ones you tick'],
+                  ['NONE', 'No records', ''],
+                ] as const
+              ).map(([key, label, hint]) => (
+                <label key={key} className="flex items-start gap-3 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="docs-mode"
+                    className="mt-1 accent-teal-700"
+                    checked={docsMode === key}
+                    onChange={() => setDocsMode(key)}
+                  />
+                  <span>
+                    <span className="block text-sm text-slate-800">{label}</span>
+                    {hint && <span className="block text-xs text-slate-500">{hint}</span>}
+                  </span>
+                </label>
+              ))}
+              {docsMode === 'SOME' && (
+                <div className="mt-1 max-h-48 overflow-y-auto rounded-lg border border-slate-200 divide-y divide-slate-100">
+                  {records === null ? (
+                    <p className="p-2 text-xs text-slate-500">Loading records…</p>
+                  ) : records.length === 0 ? (
+                    <p className="p-2 text-xs text-slate-500">No records to choose from.</p>
+                  ) : (
+                    records.map((r) => (
+                      <label key={r.id} className="flex items-start gap-2 p-2 cursor-pointer hover:bg-slate-50">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 accent-teal-700"
+                          checked={picked.includes(r.id)}
+                          onChange={(e) => setPicked((prev) => (e.target.checked ? [...prev, r.id] : prev.filter((x) => x !== r.id)))}
+                          aria-label={`Share ${r.title || 'record'}`}
+                        />
+                        <span className="text-xs">
+                          <span className="block font-semibold text-slate-800">{r.title || 'Untitled record'}</span>
+                          <span className="block text-slate-500">{r.document_date}</span>
+                        </span>
+                      </label>
+                    ))
+                  )}
+                </div>
+              )}
+            </fieldset>
             <button
               onClick={generate}
-              disabled={nothingChosen || phase === 'generating'}
+              disabled={nothingChosen || someWithoutPick || phase === 'generating'}
               className="w-full py-2.5 rounded-xl bg-medivault-primary text-white text-sm font-bold hover:bg-teal-700 disabled:opacity-50 flex items-center justify-center gap-2"
             >
               {phase === 'generating' ? <RefreshCw className="w-4 h-4 animate-spin" /> : <QrCode className="w-4 h-4" />}
               <span>{phase === 'generating' ? 'Creating pass…' : 'Create 30-minute pass'}</span>
             </button>
-            {nothingChosen && <p className="text-xs text-slate-500">Select at least one item to share.</p>}
+            {(nothingChosen || someWithoutPick) && (
+              <p className="text-xs text-slate-500">{someWithoutPick ? 'Tick at least one record, or choose another option.' : 'Select at least one item to share.'}</p>
+            )}
           </div>
         )}
 

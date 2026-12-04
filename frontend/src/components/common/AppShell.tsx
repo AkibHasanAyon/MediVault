@@ -15,6 +15,7 @@ import {
   FileBarChart,
   LayoutDashboard,
   UsersRound,
+  FlaskConical,
 } from 'lucide-react';
 import { Header } from './Header';
 import { OfflineBanner } from './OfflineBanner';
@@ -53,6 +54,8 @@ const navFor = (role: string | null, clinicId?: string): NavItem[] => {
       return [
         { to: '/doctor', labelKey: 'nav_dashboard', Icon: LayoutDashboard, end: true },
         { to: '/doctor/chamber', labelKey: 'nav_queue', Icon: Stethoscope },
+        { to: '/doctor/patients', labelKey: 'nav_patients', Icon: UsersRound },
+        { to: '/doctor/lab-results', labelKey: 'nav_lab_results', Icon: FlaskConical },
         { to: '/doctor/prescriptions', labelKey: 'nav_prescriptions', Icon: ClipboardList },
         { to: '/doctor/more', labelKey: 'nav_more', Icon: MoreHorizontal },
       ];
@@ -60,6 +63,8 @@ const navFor = (role: string | null, clinicId?: string): NavItem[] => {
     case 'ADMIN':
       return [
         { to: '/assistant', labelKey: 'nav_desk', Icon: Users, end: true },
+        { to: '/assistant/appointments', labelKey: 'nav_appointments', Icon: CalendarDays },
+        { to: '/assistant/patients', labelKey: 'nav_patients', Icon: UsersRound },
         ...(clinicId ? [{ to: `/display/${clinicId}`, labelKey: 'nav_tv', Icon: Tv, external: true }] : []),
         { to: '/assistant/more', labelKey: 'nav_more', Icon: MoreHorizontal },
       ];
@@ -69,7 +74,7 @@ const navFor = (role: string | null, clinicId?: string): NavItem[] => {
 };
 
 /** Pages that show the selected family profile; the rest are account-level. */
-const PROFILE_AWARE = ['/patient', '/patient/records', '/patient/timeline', '/patient/medications', '/patient/alerts'];
+const PROFILE_AWARE = ['/patient', '/patient/records', '/patient/timeline', '/patient/medications', '/patient/alerts', '/patient/ask', '/patient/trends'];
 
 const PatientProfileBar: React.FC = () => {
   const { user } = useAuth();

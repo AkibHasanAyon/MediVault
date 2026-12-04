@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Circle, Loader2, AlertTriangle, RefreshCw, FileText, Edit3, Trash2, CalendarRange, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Circle, Loader2, AlertTriangle, RefreshCw, FileText, Edit3, Trash2, CalendarRange, ShieldCheck, Bot } from 'lucide-react';
 import { documentsApi, MedicalDocument } from '../../api/documents';
 import { ErrorRetry, LoadingBlock } from '../../components/common/States';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
@@ -306,6 +306,14 @@ export const PatientRecordDetailPage: React.FC = () => {
             <Link to="/patient/timeline" className="inline-flex items-center gap-2 px-4 min-h-touch rounded-xl border border-slate-300 bg-white text-label text-slate-800 hover:bg-slate-50">
               <CalendarRange className="w-4 h-4" /> Medical timeline
             </Link>
+            {completed && entities.length > 0 && (
+              <Link
+                to={`/patient/ask?document=${doc.id}`}
+                className="inline-flex items-center gap-2 px-4 min-h-touch rounded-xl border border-slate-300 bg-white text-label text-slate-800 hover:bg-slate-50"
+              >
+                <Bot className="w-4 h-4" /> Ask AI about this record
+              </Link>
+            )}
             <button type="button" onClick={() => setConfirmDelete(true)} className="inline-flex items-center gap-2 px-4 min-h-touch rounded-xl border border-slate-300 bg-white text-label text-rose-700 hover:bg-rose-50 sm:ml-auto">
               <Trash2 className="w-4 h-4" /> Delete record
             </button>

@@ -42,3 +42,20 @@ class MonthlyHealthReport(TimeStampedUUIDModel):
     def __str__(self):
         return f"Report {self.report_year}-{self.report_month:02d} for {self.patient.user.full_name}"
 
+
+class ReportShareLink(TimeStampedUUIDModel):
+    """
+    A temporary, read-only link to one monthly report PDF (design P30). Only a hash of the token is
+    stored; anyone with the link can view that report until it expires or is revoked.
+    """
+    report = models.ForeignKey(MonthlyHealthReport, on_delete=models.CASCADE, related_name='share_links')
+    token_hash = models.CharField(max_length=64, unique=True)
+    expires_at = models.DateTimeField()
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    view_count = models.PositiveIntegerField(default=0)
+    last_viewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = _('Report Share Link')
+        verbose_name_plural = _('Report Share Links')
+        ordering = ['-created_at']

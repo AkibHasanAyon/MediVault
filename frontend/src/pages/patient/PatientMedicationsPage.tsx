@@ -58,11 +58,30 @@ export const PatientMedicationsPage: React.FC = () => {
   const own = (meds || []).filter((m) => !m.family_member);
   const pending = own.filter((m) => m.review_status === 'PENDING_REVIEW');
   const active = own.filter((m) => m.is_active && m.review_status === 'CONFIRMED');
+  const refillSoon = active.filter((m) => m.refill_alert);
 
   return (
     <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
       <h1 className="text-page-title text-slate-900">Medications</h1>
       {error && <ErrorRetry message={error} onRetry={retry} retrying={retrying} />}
+
+      {refillSoon.length > 0 && (
+        <section className="bg-amber-50 border border-amber-200 rounded-card p-4 sm:p-5" aria-labelledby="refill-h">
+          <h2 id="refill-h" className="text-card-title text-amber-900">Refill soon ({refillSoon.length})</h2>
+          <ul className="mt-2 space-y-1">
+            {refillSoon.map((m) => (
+              <li key={m.id} className="text-secondary text-amber-900">
+                <Link to={`/patient/medications/${m.id}`} className="font-semibold underline">
+                  {m.name} {m.strength}
+                </Link>{' '}
+                — {m.refill_remaining_doses} doses left, about {m.refill_days_remaining} day{m.refill_days_remaining === 1 ? '' : 's'}
+                {m.refill_runs_out_on ? ` (runs out around ${new Date(`${m.refill_runs_out_on}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })})` : ''}
+              </li>
+            ))}
+          </ul>
+          <p className="text-caption text-amber-900 mt-2">A supply reminder, not a prescription renewal. Ask your doctor if you need a new prescription.</p>
+        </section>
+      )}
 
       {pending.length > 0 && (
         <section className="bg-amber-50 border border-amber-200 rounded-card p-4 sm:p-5 space-y-3">
@@ -141,9 +160,17 @@ export const PatientMedicationsPage: React.FC = () => {
                           .join(', ')}
                       </span>
                     )}
-                    <span className={m.refill_alert ? 'text-amber-700 font-semibold' : ''}>
-                      {m.refill_remaining_doses} doses left{m.refill_alert ? ' — refill soon' : ''}
-                    </span>
+                    {m.supply_tracked ? (
+                      <span className={`block ${m.refill_alert ? 'text-amber-700 font-semibold' : ''}`}>
+                        {m.refill_remaining_doses} doses left
+                        {m.refill_days_remaining != null ? ` · about ${m.refill_days_remaining} day${m.refill_days_remaining === 1 ? '' : 's'}` : ''}
+                        {m.refill_alert ? ' — refill soon' : ''}
+                      </span>
+                    ) : (
+                      <Link to={`/patient/medications/${m.id}`} className="block text-medivault-primaryDark hover:underline">
+                        Supply not tracked — set it
+                      </Link>
+                    )}
                   </div>
                 </li>
               ))}

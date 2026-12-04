@@ -2,6 +2,8 @@
 MediVault URL Configuration
 """
 from django.contrib import admin
+from apps.prescriptions.lab_views import PatientLabOrdersView, PatientLabOrderAttachView
+from apps.reports.share_views import PublicReportView
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
@@ -42,6 +44,12 @@ urlpatterns = [
 
     # In-app notification centre
     path('api/v1/notifications/', include('apps.notifications.urls')),
+
+    # Tests doctors ordered (patient side) and public temporary report links
+    path('api/v1/lab-orders/', PatientLabOrdersView.as_view(), name='patient-lab-orders'),
+    path('api/v1/lab-orders/<uuid:pk>/attach/', PatientLabOrderAttachView.as_view(), {'action': 'attach'}, name='patient-lab-order-attach'),
+    path('api/v1/lab-orders/<uuid:pk>/detach/', PatientLabOrderAttachView.as_view(), {'action': 'detach'}, name='patient-lab-order-detach'),
+    path('api/v1/public/reports/<str:token>/', PublicReportView.as_view(), name='public-report'),
 
     # Clinic Assistant Chamber Queue Desk (Phase 7)
     path('api/v1/assistant/queue/', include('apps.appointments.assistant_urls')),

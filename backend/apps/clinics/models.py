@@ -23,6 +23,10 @@ class ClinicAssistantProfile(TimeStampedUUIDModel):
     clinic = models.ForeignKey(Clinic, on_delete=models.CASCADE, related_name='assistants')
     desk_serial = models.CharField(max_length=50, blank=True, help_text=_("Desk identification e.g. Desk-1"))
     is_active = models.BooleanField(default=True)
+    # Approval audit (T10.52): a MediVault administrator activates the desk.
+    approved_at = models.DateTimeField(null=True, blank=True)
+    approved_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True,
+                                    related_name='approved_assistants')
 
     class Meta:
         verbose_name = _('Clinic Assistant Profile')

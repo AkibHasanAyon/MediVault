@@ -112,8 +112,9 @@ def test_resend_60s_cooldown_enforced_server_side(client):
     assert r2.status_code == 429, f"second resend within 60s -> {r2.status_code}; emails sent={len(mail.outbox)}"
 
 
-def test_phone_only_user_verify_with_local_format(client):
-    """AUTH-2: register phone-only with local format; verify with the same local format the user typed."""
+def test_phone_sign_in_with_local_format_code_goes_by_email(client):
+    """AUTH-2 + email-only codes: registration needs an email; signing in with the phone number
+    in local format works, and the code is emailed to the account."""
     from apps.accounts.services.otp_service import OTPService
     captured = {}
     orig = OTPService.generate_otp.__func__
@@ -122,9 +123,13 @@ def test_phone_only_user_verify_with_local_format(client):
         c = orig(cls, identifier, secondary_identifier, **kwargs)
         captured["code"] = c
         return c
+    r = client.post(REG, {"phone_number": "01722222222", "full_name": "Phone Only", "password": "Str0ng!Passw0rd#", "accept_terms": True}, format="json")
+    assert r.status_code == 400 and "email" in r.data["errors"]
     with mock.patch.object(OTPService, "generate_otp", classmethod(spy)):
-        r = client.post(REG, {"phone_number": "01722222222", "full_name": "Phone Only", "password": "Str0ng!Passw0rd#", "accept_terms": True}, format="json")
+        r = client.post(REG, {"phone_number": "01722222222", "email": "po@example.com", "full_name": "Phone Only",
+                              "password": "Str0ng!Passw0rd#", "accept_terms": True}, format="json")
     assert r.status_code == 201, r.content
+    assert mail.outbox and mail.outbox[-1].to == ["po@example.com"]
     r2 = client.post(VERIFY, {"phone_number": "01722222222", "otp_code": captured["code"]}, format="json")
     assert r2.status_code == 200, f"local-format verify -> {r2.status_code} {r2.data}"
 

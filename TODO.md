@@ -11,10 +11,10 @@
 
 | Metric | Status |
 |---|---|
-| **Overall Project Completion** | Phases 1–9 complete (`64 / 64`) · **Phase 10 open: `54 / 83` gap-closure tasks done** |
+| **Overall Project Completion** | Phases 1–9 complete (`64 / 64`) · **Phase 10 open: `72 / 83` gap-closure tasks done** |
 | **Current Active Phase** | **Phase 10 — Design Gap Closure (web app first; mobile app later)** |
 | **Messaging Channel Mode** | `MESSAGING_BACKEND=email` (Zero-cost SMTP dev mode) |
-| **Next Actionable Task** | `T10.35` Ask AI history + "Explain this record"; `T10.36` sharing management (per-record picker, who viewed what); `T10.37` settings; `T10.84` real SMS gateway (needs a provider choice); `T10.26` translation |
+| **Next Actionable Task** | `T10.26` full Bangla translation; tooling (`T10.90`–`T10.94`: ESLint, code-splitting, Playwright smoke suite, CI action versions, Router v7 flags); optional `T10.51` landing page |
 
 ### 🗺️ 9-Phase Roadmap Alignment
 
@@ -31,7 +31,7 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
 | **7** | [Section 8](#phase-7-real-time-chamber-queue-websockets-weeks-89) | Django Channels WebSocket, Live Queue Consumer, Assistant & Doctor Desk, Multi-Channel Serial Alerts | Weeks 8–9 | 6 | `COMPLETED` ✅ |
 | **8** | [Section 9](#phase-8-reactjs-prototype-frontend-weeks-912) | React 18 + Vite + Tailwind, 3 Role Portals (Patient, Doctor, Assistant), WebSockets | Weeks 9–12 | 6 | `COMPLETED` ✅ |
 | **9** | [Section 10 & 11](#phase-9-testing-security-hardening--quality-gates-weeks-1314) | Pytest Suite (84% Coverage), Celery/Channels Tests, Security Audit, Quality Gates | Weeks 13–14 | 7 | `COMPLETED` ✅ |
-| **10** | [Phase 10](#phase-10-design-gap-closure--web-app-opened-2026-11-29) | Design-vs-implementation gaps: broken contracts, safety cleanups, missing screens & APIs, web layout | Open | 83 | `IN PROGRESS` (54/83) |
+| **10** | [Phase 10](#phase-10-design-gap-closure--web-app-opened-2026-11-29) | Design-vs-implementation gaps: broken contracts, safety cleanups, missing screens & APIs, web layout | Open | 83 | `IN PROGRESS` (72/83) |
 
 ---
 
@@ -639,7 +639,13 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
   - the queue board, the doctor page and the document vault show inline or toast errors;
   - the patient dashboard shows "Some information could not be loaded … Try again" and keeps the last data.
 - [x] **T10.21 Doctor page on small screens** `FE` — the queue sidebar stacks above the content below `lg`. Measured: the brief card is now the full 393 px on a phone, instead of a sliver.
-- [ ] **T10.95 Clinician review of guidance text** `FE+BE` — have a clinician approve or rewrite the rule-based advice in `frontend/src/utils/clinicalVitals.ts` and the backend `DangerAlert.instruction_text`. The design (P31) treats thresholds and guidance as "proposed — requires clinical approval".
+- [x] **T10.95 Alert ranges — general by default, doctor-adjusted during a visit** `FE+BE` (decision 2026-12-04, replaces "clinician review of the thresholds"):
+  - Readings outside the normal range warn automatically. Everyone starts on the general ranges (the existing guideline grading).
+  - A verified doctor can set personal ranges for **their patient only during the visit** (an active QR share; the share decides account holder vs family profile): Consultation workspace → **Alert ranges** tab. A reason is required; the patient sees it.
+  - Safety: allowed limits per value; emergency levels can only be made **more** sensitive (low-sugar ≥ 3.9, high-sugar ≤ 16.0, BP crisis ≤ 180/120); ranges must be coherent.
+  - Each change is a new record (who, when, why), written to the share's access log and sent to the patient as a notice. "Use general ranges" switches them off.
+  - The alert engine, per-reading warnings (API and the live check in the app) and the patient's Alerts page all use the person's ranges. Model `AlertRangeOverride` (migration `health_logs/0003`); `GET /health-logs/alert-ranges/`, `GET|PUT|DELETE /doctor/patients/{id}/alert-ranges/`.
+  - Still general text: the advice wording shown with warnings has not been reviewed by a clinician.
 
 ### 10.C Web layout, navigation & design system (Step 3) — `IN PROGRESS` (only T10.26 full translation remains)
 
@@ -659,7 +665,7 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
   - done: navigation, header, offline banner, More page and logout dialog are translated.
   - **Remaining:** move all other copy into `t()` keys. Then adopt the account's language on sign-in — deliberately off for now, because new accounts default to `bn` while most screens are still English.
 
-### 10.D Patient screens — backend already exists — `IN PROGRESS` (T10.29–T10.31, T10.34 done; T10.27, T10.32, T10.36, T10.37 partly done)
+### 10.D Patient screens — backend already exists — `COMPLETED` ✅
 
 - [x] **T10.27 Medications page** `FE+BE` (P20–P21d) — "Waiting for your review" with confirm; the active list links to a details page (`/patient/medications/:id`):
   - source (prescribing doctor and date, uploaded document, or added by you), dose pattern, dates, reminder times, supply / refill warning;
@@ -667,7 +673,10 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
   - a dose log with skip reasons.
   - Backend: new `GET /medications/{id}/history/`.
   - Backend bug fixed: dose actions recorded the click time instead of the reminder's slot time, so the log showed "due 1:40 AM" for an 08:00 dose.
-- [ ] **T10.28 Refill alerts** `FE` (F019, G06) — show `refill_remaining_doses` / `refill_alert`.
+- [x] **T10.28 Refill alerts** `FE+BE` (F019, G06):
+  - Every medicine used to start with a made-up supply of 30 doses, shown as "30 doses left" and used for refill alerts. Supply is now **not tracked** until the patient enters how many doses they have (`supply_updated_at`, migration `medications/0003`; existing medicines start untracked).
+  - Medicine page → Supply: set the count, "I got a refill" (+N), correct it, or stop tracking (`POST /medications/{id}/supply/`). Taking a dose counts down only while tracked; the estimate shows days left and the run-out date; the refill notice fires a few days before.
+  - Medications page: "Refill soon" list, and "Supply not tracked — set it" instead of a number. The doctor's brief shows no dose count when the patient never entered one.
 - [x] **T10.29 Appointments + pre-visit intake** `FE+BE` (P22, P24, P25) — `/patient/appointments`:
   - Booking uses a clinic → doctor picker that shows session days/times and warns on off-days or out-of-hours times. Appointments are listed as upcoming or past, and cancel has a confirmation (the record is kept).
   - The 3-question pre-visit form ("Send to my doctor") shows the answers back, plus the doctor summary with its AI / automated label.
@@ -682,14 +691,10 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
   - every alert, filterable by all / not yet seen / seen, with "I have seen this" and Call 999;
   - the thresholds the alert engine uses, marked "Proposed thresholds — require clinical approval";
   - a reminder that alerts do not notify a doctor.
-- [-] **T10.32 Logging completeness** `FE+BE` (P07–P11) — *mostly done:*
-  - done: every entry has a "when was this measured" time (defaults to now; the browser and server refuse future times and readings over a year old);
-  - done: glucose has notes, and the bedtime context was already present;
-  - done: a new **Log Symptoms** form (common symptoms plus free text, severity — severe shows the 999 advice — notes, time); the old `logSymptom` call sent the wrong fields;
-  - done: guidance after a dangerous backdated reading states when it was taken;
-  - done: save errors are shown (the form had no `catch`).
-  - **Remaining (needs backend):** heart rate as its own entry (pulse exists only on BP); notes on BP and weight (no model field).
-- [ ] **T10.33 Trends** `FE` (P28) — date range, pulse metric, list of individual readings with their source. Use a time-scaled x-axis so days without a reading show as gaps rather than interpolated lines (moved from T10.15).
+- [x] **T10.32 Logging completeness** `FE+BE` (P07–P11):
+  - every entry has a "when was this measured" time (future and over-a-year-old times refused); glucose notes and bedtime context; Log Symptoms form; backdated danger guidance states when it was taken; save errors shown;
+  - new: **heart rate as its own entry** (`PulseLog`, `/health-logs/pulse/`, resting / after activity / not sure, general 50–100 bpm guidance), and **notes on BP and weight** (migration `health_logs/0004`); the AI context includes the latest heart rate.
+- [x] **T10.33 Trends** `FE` (P28) — `/patient/trends` (linked from the vitals card): glucose, blood pressure, weight and heart rate over 7 / 30 / 90 days on a time-scaled axis with one tick per day/week/fortnight; readings more than 36 h apart are **not joined** (gaps stay gaps); dashed lines show the person's warning levels (personal or general); every reading listed with time, context, notes and source (heart rate merges heart-rate entries and pulses taken with BP, and flags readings with no resting status). Follows the "Viewing" profile.
 - [x] **T10.34 Records** `FE+BE` (P12–P19):
   - List: search (title / doctor / clinic / date) and type filters; every card opens the record page.
   - Upload asks first (P13): whose record, record type ("Not sure — let MediVault detect it"), date on the document, clinic/lab, title. What the patient enters is kept: the AI pipeline now fills the type only when it is "Other" and the date only when it was the upload-day placeholder.
@@ -701,29 +706,44 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
   - Medical timeline `/patient/timeline` (P19): records, MediVault prescriptions (PDF) and completed visits for the person being viewed, grouped by month, with search and Reports / Prescriptions / Visits filters.
   - Backend: `document_date_source` (PATIENT / EXTRACTED / UPLOAD_DAY) and `confirmed_at` on `MedicalDocument` (migration `documents/0003`).
   - Not done: per-record sharing (T10.36), "Ask AI about this record" (T10.35), comparing reports (P19a), multi-page camera capture (T10.81).
-- [ ] **T10.35 Ask AI** `FE` (P26–P27) — conversation history (`/ai/conversations/`, `/messages/`), a record picker vs "General education" mode, and "Explain this report" from a record.
-- [-] **T10.36 Sharing management** `FE` (P33–P33f) — *partly done:* the More page lists active shares (`/sharing/sessions/active/`) with "Revoke access". **Remaining:** per-record picker (`specific_document_ids`), past shares, "who viewed what" from `ShareAuditLog`.
-- [-] **T10.37 More / settings** `FE` (P34–P34g) — *partly done:* profile summary, language selector, active sharing, emergency note, and a logout confirmation that warns while a doctor still has access (header and More). **Remaining:** profile edit, privacy and help screens.
+- [x] **T10.35 Ask AI** `FE+BE` (P26–P27):
+  - New page: conversation history (search, reopen, delete), a start screen to choose **my records**, **explain a record** (record picker) or **general question**, suggested questions, English/বাংলা answers, and numbered sources that open the record.
+  - "Ask AI about this record" on the record page starts an explanation of that record.
+  - Backend: each conversation stores its `mode` (RECORDS / DOCUMENT / GENERAL), family profile and record (migration `ai_services/0002`); follow-ups keep them. General questions get no personal data; record explanations get only that record; offline (no AI key) a record explanation restates the values without interpretation.
+  - Fixed: the context given to the AI referred to models and fields that do not exist (`PatientMedicationSchedule`, `glucose_value`, `measurement_date`…) and silently failed, so the AI never saw medicines or readings; it also mixed every family profile's records under the account holder's name. Context now comes from the real models, per person; retrieved records are limited to that person's.
+  - History follows the "Viewing" profile; messages carry readable citations.
+- [x] **T10.36 Sharing management** `FE+BE` (P33–P33f):
+  - QR pass: records can be **all**, **chosen** (checklist of the viewed person's records) or **none**.
+  - New Sharing history page (`/patient/sharing`): active and past passes, status (active / ended / revoked by you), who it was for, what it covered (record titles), and each doctor access with the records opened; revoke from there. The "doctor opened your records" notice links to it.
+  - Backend: share list adds `status`, `revoked_at`, `family_member_name`, `shared_documents`, and `accessed_documents` (titles) per access. The doctor's IP address and browser are no longer sent to patients (kept in the audit table).
+- [x] **T10.37 More / settings** `FE+BE` (P34–P34g):
+  - Edit profile (`/patient/profile`): name, date of birth, gender, blood group, height, allergies, emergency contact (validated BD mobile). Mobile/email changes need verification and stay with support; staff names stay admin-only (they appear on prescriptions). `PATCH /auth/profile/` accepts these for patients; anything else is still refused (403). The profile returns `health_profile`.
+  - Privacy & your data and Help pages for every role (`/<role>/privacy`, `/<role>/help`, role-specific answers); More links to them and to Sharing history.
+  - Self-service data export added in T10.71. Not done: account deletion — the Privacy page says to contact support.
 
-### 10.E Doctor screens — `IN PROGRESS` (T10.38, T10.40–T10.43 done; T10.39 camera scanning remains)
+### 10.E Doctor screens — `COMPLETED` ✅
 
 - [x] **T10.38 Doctor dashboard** `FE` (D01) — `/doctor` is now the dashboard:
   - greeting with chambers and BM&DC number, and a verification-pending state;
   - today's counts (waiting, in consultation, seen, skipped) and the next patient with "Open chamber";
   - booked appointments with pre-visit answers, and prescriptions signed today.
   - The chamber moved to `/doctor/chamber`; the nav is Dashboard / Chamber / Prescriptions / More.
-- [ ] **T10.39 QR scanning UX** `FE` (D04, D04a–b) — webcam QR reading (today the token is typed or pasted), a validating state, identity + scope confirmation.
+- [x] **T10.39 QR scanning UX** `FE+BE` (D04, D04a–b):
+  - The doctor's scanner reads the pass with the **webcam** (the browser's QR reader where available, otherwise the `jsqr` decoder — Chrome/Edge on Windows have no built-in reader), or the code can be entered. Camera blocked / missing / unsupported each say so and offer "Enter the code instead"; the camera is released when the dialog closes.
+  - Then a **validating** state and an **identity + scope confirmation** (name, age, gender, blood group, relationship, what is shared, when the pass ends) with "Open consultation" or "Not this patient".
+  - Fixed: a pass for a **family member** showed the account holder's name, blood group and allergies to the doctor. The scan now describes the person the pass is for (family profiles: their name, age, blood group; allergies "not recorded"), and the brief shows "Child on <holder>'s account".
+  - Tested with a real decode: a fake camera playing a video of a generated pass.
 - [x] **T10.40 Consultation workspace** `FE+BE` (D03, D07) — under the brief, an active share shows two tabs:
   - **Shared records:** each record opens to its structured findings and provenance, plus "Original file" through the new authenticated endpoint (audited);
   - **Your past prescriptions:** this doctor's earlier prescriptions for the patient, with PDFs.
-  - Labs need T10.64.
+  - Plus **Lab tests** (T10.64) and **Report** (T10.66) tabs.
 - [x] **T10.41 Prescription review & outcomes** `FE` (D10, D10a–b):
   - "Sign & Finalize" now opens a **review before signing** (complaints, diagnosis, medicines table, follow-up, interaction status including the override note); nothing is saved until "Sign & send to patient";
   - afterwards the outcome is spelled out: saved to the record; medicines sent and awaiting the patient's confirmation; a notice sent to the phone/email on file (delivery not confirmed); the follow-up date.
 - [x] **T10.42 Prescription history** `FE` (D14) — `/doctor/prescriptions`: every prescription the doctor signed, newest first, with search (patient / diagnosis / medicine) and authenticated PDF download.
 - [x] **T10.43 Queue No-show / Undo** `FE+BE` (D06) — the doctor's called-patient card has Undo call and No-show; Skip, No-show and Finish ask for confirmation. Backend: `POST /doctor/queue/{id}/no-show/` and `/undo-call/` (same state machine and audit trail; undo only from "called").
 
-### 10.F Assistant screens — `IN PROGRESS` (T10.44–T10.47 done; T10.48 settings partly done)
+### 10.F Assistant screens — `COMPLETED` ✅
 
 - [x] **T10.44 Walk-in lookup first** `FE+BE` (A03a–b) — the assistant must "Check number" before issuing:
   - an existing patient shows as a masked name ("Rahim A.") with a "who is the visit for" choice of the account holder or a family profile, plus any token already active today;
@@ -732,7 +752,7 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
 - [x] **T10.45 Queue board actions** `FE` (A05) — the actions follow the state machine: Call, Undo call, In chamber, Done, Skip, No-show, Return to queue. Skip, No-show, Done and re-queueing a no-show ask for confirmation. Each row shows call and finish times, and live position in line replaces the stale wait figure stored at issue time.
 - [x] **T10.46 Wait estimate wording** `FE+BE` (A04, A06) — the walk-in result shows "About N min" with its basis ("3 ahead × ~7 min, from 12 recent visits"), or "Estimate unavailable — N ahead". The SMS says the same instead of quoting a made-up number.
 - [x] **T10.47 End-of-day panel** `FE` (A08) — the desk shows average consultation time with its sample size (or "unavailable"), waiting / called counts, skipped / no-show counts, and how many finished visits lack timestamps.
-- [-] **T10.48 Assistant settings / More / logout** `FE` (A09) — *partly done:* `/assistant/more` shows clinic and desk, language, and logout with confirmation. **Remaining:** assistant-specific settings.
+- [x] **T10.48 Assistant settings / More / logout** `FE+BE` (A09) — More → Desk settings: rename the desk (`PATCH /auth/profile/ {desk_serial}`), copy the waiting-room TV link, and the clinic's doctors with chamber number, days and hours (and which doctors cannot get tokens yet). Language and logout were already there.
 
 ### 10.G Auth & onboarding — `IN PROGRESS` (T10.49, T10.50 done)
 
@@ -746,9 +766,13 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
   - Registration has a required consent checkbox; the backend refuses sign-up without `accept_terms`.
   - Accounts that have not accepted the current version (all accounts created before this change, or after a version bump) see an "Accept and continue" screen before any page, with Sign out as the alternative (`POST /auth/consent/`).
 - [ ] **T10.51 Intro / landing** `FE` (P01–P02) — optional on web.
-- [ ] **T10.52 Staff enrollment & verification** `FE+BE` (P04–P04e) — clinic invitation/affiliation for doctors and assistants; a verification-pending flow (a basic "BM&DC verification pending" screen exists on `/doctor`).
+- [x] **T10.52 Staff approval by an administrator** `FE+BE` (decision 2026-12-04):
+  - Doctors: Django admin → Doctor profiles → "Approve selected doctors (BM&DC registration checked)" / "Revoke verification". Records `verified_at` / `verified_by` (migration `doctors/0002`).
+  - Clinic assistants: sign-up now requires choosing their clinic (public `GET /clinics/public/`, name + branch only); the desk starts inactive. Django admin → Clinic assistant profiles → "Approve selected assistants" / "Deactivate". Records `approved_at` / `approved_by` (migration `clinics/0002`).
+  - Approval sends an in-app notice and an email. Pending doctors and assistants see a "waiting for approval" card with **Check again**, which reloads their profile and notices.
+  - Not done: clinic-side approval (clinics confirming their own staff) and linking doctors to clinics outside Django admin.
 
-### 10.H Backend — missing APIs, models and bugs — `IN PROGRESS`
+### 10.H Backend — missing APIs, models and bugs — `COMPLETED` ✅
 
 - [x] **T10.60 Family members API + UI** `FE+BE` (P06, FAM) — backend `/api/v1/patients/family-members/` (CRUD scoped to the patient, the 8-profile limit returns 400):
   - Deleting a profile that still has records is refused (409 `PROFILE_HAS_RECORDS`, listing the linked records), because every health record points at its family member with `SET_NULL` and would silently become the parent's own data.
@@ -765,15 +789,25 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
   - backend endpoints `GET /appointments/follow-ups/` (patient) and `GET /doctor/follow-ups/?within_days=7` (doctor; includes the patient's phone);
   - UI: a "Follow-ups your doctors asked for" section on Appointments (overdue / due soon / upcoming, notes, "Book follow-up" pre-filled with the doctor, clinic, date and person), and "Follow-ups due" on the doctor dashboard with call links.
   - The escalation reminders themselves (2.5 months / 1 week / due) are still sent by the existing `FollowUpReminder` task.
-- [ ] **T10.63 Report share links** `BE` (P30).
-- [ ] **T10.64 Lab orders** `BE` (D07a, D11, FLOW5) — model + API, lab result notifications, "reviewed" state.
-- [ ] **T10.65 Doctor patient registry** `BE` (D02) — search the patients who shared with or visited the doctor; consultation history.
-- [ ] **T10.66 Doctor-built patient report** `BE` (D13) — the reports viewset is patient-only.
-- [-] **T10.67 Assistant APIs** `BE` (A02, A03, A09) — *partly done:* one active token per patient/doctor/day; patient lookup by phone. **Remaining:** appointments list for the assistant's clinic; clinic patient registry.
+- [x] **T10.63 Report share links** `FE+BE` (P30) — "Share" on each monthly report creates a temporary link (1, 3 or 7 days) that anyone holding it can open; the dialog says so plainly.
+  - The token is shown once and stored only as a SHA-256 hash (`ReportShareLink`, migration `reports/0005`). `GET /api/v1/public/reports/<token>/` serves the PDF with `no-store` and `noindex`; expired, revoked or unknown links all return the same 404.
+  - The patient sees each link's expiry and how many times it was opened, can revoke it, and gets a notice the first time it is opened. APIs `GET/POST /reports/{id}/share-links/`, `POST /reports/share-links/{id}/revoke/`.
+- [x] **T10.64 Lab orders** `FE+BE` (D07a, D11, FLOW5) — testing happens outside MediVault; no lab is booked.
+  - `LabOrder` (migration `prescriptions/0003`): ORDERED → RESULT_LINKED → REVIEWED (or CANCELLED). A doctor can order only while the patient's pass is active (consultation tab **Lab tests**).
+  - The patient sees "Tests your doctor asked for" on Records and attaches one of their records as the result (can detach until reviewed). Attaching shares only that record, and only with the ordering doctor.
+  - Doctor **Lab results** page (`/doctor/lab-results`): new / waiting / reviewed, extracted values with reference ranges, "Open the original", "Mark reviewed" with an optional note. It warns when the attached report is dated before the order.
+  - Notices both ways (order, result attached, reviewed). APIs `GET/POST /doctor/lab-orders/`, `GET /doctor/lab-orders/{id}/` + `review/` + `cancel/`, `GET /lab-orders/`, `POST /lab-orders/{id}/attach/` + `detach/`.
+- [x] **T10.65 Doctor patient registry** `FE+BE` (D02) — `/doctor/patients`: only people the doctor has seen (completed queue visits or appointments), prescribed for, or who share with them now; search by name or phone (4+ digits), filters All / Sharing now / Seen before; one row per person (family profiles separate). History page: the doctor's own prescriptions (PDF) and chamber visits; other records still need a pass. APIs `GET /doctor/patients/`, `GET /doctor/patients/{id}/history/?family_member_id=`.
+- [x] **T10.66 Doctor-built patient report** `FE+BE` (D13) — consultation tab **Report**: a PDF for a chosen period (at most 1 year) with only what the active pass shares: readings (last 90 days at most), confirmed medicines, shared records with their values, and the doctor's own prescriptions. Requires an active pass and is written to the patient's access log. API `POST /doctor/patients/{id}/report/`.
+- [x] **T10.67 Assistant APIs** `FE+BE` (A02, A03, A09):
+  - one active token per patient/doctor/day; patient lookup by phone (earlier);
+  - **Appointments** (`/assistant/appointments`, `GET /assistant/queue/appointments/?date=`): bookings at the clinic for a day with who it is for, doctor, time, phone and check-in state; search, filters (not checked in / in queue / seen) and **one-step check-in** that issues the token linked to the booking;
+  - **Patients** (`/assistant/patients`, `GET /assistant/queue/patients/?q=`): people with a token or booking at this clinic — last visit, visits, next booking; no health data;
+  - also: a person can no longer book the same doctor twice on the same day.
 - [x] **T10.68 Honest wait estimate** `BE` — `wait_estimate()` returns `minutes` (null when there are no completed visits), `patients_ahead`, `per_patient_minutes`, `samples` and `basis` (TODAY / LAST_30_DAYS / NONE). It is in the assign-token response as `wait_estimate`.
 - [x] **T10.69 Consent fields** `BE` — `terms_accepted_at` and `terms_version` on `User` (migration `accounts/0003`); `CURRENT_TERMS_VERSION` in `apps/accounts/terms.py`; the profile returns `terms_accepted` and `terms_version_current`.
-- [ ] **T10.70 SMS preview / resend** `BE` (A07).
-- [ ] **T10.71 Private data export** `BE` (P34).
+- [x] **T10.70 Token message preview / resend** `FE+BE` (A07) — each queue row on the desk shows the message status ("Message sent (delivery not confirmed)", "Message failed", "No email — tell them in person"). Clicking it shows the exact text that was emailed, with "Send again". The status is stored on the queue entry (migration `appointments/0003`). API `GET/POST /assistant/queue/{id}/message/`.
+- [x] **T10.71 Private data export** `FE+BE` (P34) — "Download my data" on the Privacy page: a ZIP with `data.json` (account, health and family profiles, readings, alerts, medicines and dose log, records with values, prescriptions, lab orders, appointments, tokens, reports, sharing passes and access log, Ask AI conversations, notices), the original record files, the monthly report PDFs, and a README. It contains only the account's own data and never another person's. The patient is notified. Patients only; API `GET /auth/export/`.
 - [x] **T10.72 Unverified doctors** `BE` — assign-token refuses a doctor whose BM&DC registration is not verified (400 `DOCTOR_NOT_VERIFIED`); the desk UI already hid them.
 - [x] **T10.73 Alert audit** `FE+BE` — `acknowledged_at` / `acknowledged_by` on `DangerAlert` (migration `health_logs/0002`); the first acknowledgement is kept if repeated; the alert history shows "Seen <time> by <name>".
 - [x] **T10.74 Upload date timezone bug** `BE` — uploads without a date now use the Dhaka calendar day (`timezone.localdate()`), not UTC; tested at 03:30 Dhaka.
@@ -785,9 +819,12 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
   - Fixed: new `GET /documents/{id}/file/`, which checks the owner or an active share, writes doctor opens to the audit trail, and sends `no-store`.
   - Fixed: `file_url` and `pdf_url` point at authenticated endpoints; Django no longer serves `/media/`, and nginx returns 404 for it.
   - Fixed: both frontends fetch the file with the user's token.
-- [ ] **T10.84 Real SMS gateway** `BE` (security/ops) — `SMSGatewayService.send_sms` with a key set only logs "Dispatched" and returns success; no SMS provider is called. Phone-only accounts therefore receive no sign-in code in production unless they also have an email.
-  - Done so far: without `SMS_API_KEY`, SMS is simulated only when `DEBUG`; in production it returns failure and does not log the message text (which can contain the OTP). The email backend no longer prints OTPs to the console outside `DEBUG`.
-  - Remaining: integrate a Bangladesh SMS provider (delivery status, retries) and show "SMS not sent" honestly where it is used.
+- [x] **T10.84 Email-only verification** `FE+BE` (decision 2026-12-04: no SMS gateway for now):
+  - Email is required at sign-up; codes always go to the account's email, including when signing in with the mobile number. The response never reveals the address.
+  - Accounts with no email (e.g. created at a clinic desk) get a clear "no email address" message (409 `NO_EMAIL_ON_ACCOUNT`) instead of a fake "sent"; a failed email returns 503 `CODE_NOT_SENT`.
+  - SMS is never reported as sent outside development; walk-in token messages say "No email on file, so no message was sent" for phone-only patients.
+  - The clinic desk can add an optional email when registering a **new** walk-in patient so they can sign in later (existing accounts are never changed from the desk).
+  - An SMS provider can be added later if wanted (not planned).
 
 ### 10.I Mobile app — after the web app — `DEFERRED`
 
@@ -831,6 +868,11 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
 | 2026-12-04 | 10 | T10.60, T10.62, T10.75 | Step 8: family profiles (API with safe delete, Family page, "Viewing" switcher driving Home/Records/Medications/Alerts/uploads/QR/booking); patient lists default to own profile (`scope_to_profile`); follow-up tracking for patients (book pre-filled) and doctors (due list); appointments store the family member; pre-visit summaries scoped to that person; backend 1284 passed | Claude Code |
 | 2026-12-04 | 10 | T10.49, T10.50, T10.61, T10.69, T10.78 (+T10.84 opened) | Step 9: in-app notifications (model, signals, API, header bell); terms consent (fields, `/auth/consent/`, `/terms`, required checkbox, gate for existing accounts); phone-first sign-in with required mobile number (no more placeholder numbers) and 6-box code entry with distinct error states; reminder-time editing for confirmed medicines; SMS/OTP no longer logged or faked outside `DEBUG`; backend 1287 passed; browser QA 32/32 | Claude Code |
 | 2026-12-04 | 10 | T10.34, T10.72, T10.73, T10.74 | Step 10: record page with Structured / Original / Details tabs, staged processing, side-by-side review with unsaved-changes guard, "Record saved" provenance, delete with consequences; details before upload kept over AI guesses (`document_date_source`, `confirmed_at`, migration documents/0003); medical timeline; unverified doctors refused tokens; alert acknowledgement audit (migration health_logs/0002); Dhaka upload date; dialogs now announce as dialogs and take focus; backend 1291 passed; browser QA 29/29 | Claude Code |
+| 2026-12-04 | 10 | T10.52, T10.84, T10.95 (+T10.50 text) | Step 11 (product decisions): email-only verification (email required, phone sign-in emails the code, honest no-email/not-sent states, optional email at the desk); general alert ranges with doctor-adjusted personal ranges during a visit (bounded, emergency levels only more sensitive, audited, patient notified; migration health_logs/0003); staff approval by an administrator in Django admin with audit and notices, assistant sign-up picks a clinic (migrations doctors/0002, clinics/0002, notifications/0002); demo Terms & Privacy for legal review (`docs/legal/terms-and-privacy-draft.md`, `/terms`); backend 1298 passed; browser QA 23/23 | Claude Code |
+| 2026-12-04 | 10 | T10.35, T10.36, T10.37 | Step 12: Ask AI rebuilt (history, record/general/explain-a-record modes, numbered sources, per-person context; fixed silently broken AI context and family mixing; migration ai_services/0002); per-record QR pass picker and sharing history with who-viewed-what (doctor IP no longer exposed to patients); profile editing, Privacy and Help pages; backend 1302 passed; browser QA 28/28 | Claude Code |
+| 2026-12-04 | 10 | T10.28, T10.32, T10.33 | Step 13: honest medicine supply (untracked until entered; set / refill / stop; run-out date; refill-soon list; migration medications/0003); heart rate as its own entry and notes on BP/weight (migration health_logs/0004); Trends page with ranges, gaps, warning lines and every reading with its source; patient screens complete; backend 1304 passed; browser QA 16/16 | Claude Code |
+| 2026-12-05 | 10 | T10.39, T10.48, T10.65, T10.67 | Step 14: webcam QR scanning (BarcodeDetector or jsqr) with validating state and identity/scope confirmation; family passes now show the family member, not the account holder; doctor patient registry and history; assistant appointments with one-step check-in, clinic patient registry, desk settings; duplicate same-day bookings refused; doctor and assistant screens complete; backend 1308 passed; browser QA 21/21 (real decode via fake camera) | Claude Code |
+| 2026-12-05 | 10 | T10.63, T10.64, T10.66, T10.70, T10.71 | Step 15: lab orders end to end (doctor orders during consultation, patient attaches a record, doctor reviews on the new Lab results page; notices both ways; older-result warning); doctor-built patient report PDF limited to the pass; temporary report share links (hashed token, expiry, view count, revoke); patient data export ZIP; token message preview and resend with stored status; migrations appointments/0003, notifications/0003, prescriptions/0003, reports/0005; Section 10.H complete; backend 1313 passed; browser QA 19/19 | Claude Code |
 
 ---
 

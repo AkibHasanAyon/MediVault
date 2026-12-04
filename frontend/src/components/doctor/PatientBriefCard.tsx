@@ -90,7 +90,15 @@ export const PatientBriefCard: React.FC<PatientBriefCardProps> = ({ scan, onExpi
       {/* Patient identity */}
       <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-slate-100 mb-4">
         <div>
-          <h3 className="text-lg font-bold text-medivault-navy">{scan.patient.name}</h3>
+          <h3 className="text-lg font-bold text-medivault-navy">
+            {scan.patient.name}
+            {scan.patient.age != null && <span className="text-sm font-medium text-slate-500"> · {scan.patient.age} years</span>}
+          </h3>
+          {scan.patient.family_member && (
+            <p className="text-xs font-semibold text-amber-800">
+              {scan.patient.family_member.relationship} on {scan.patient.account_holder_name}'s account
+            </p>
+          )}
           <p className="text-xs text-slate-500 mt-0.5">
             {scan.patient.phone}
             {scan.patient.blood_group && scan.patient.blood_group !== 'UNKNOWN' ? ` • Blood group ${scan.patient.blood_group}` : ''}

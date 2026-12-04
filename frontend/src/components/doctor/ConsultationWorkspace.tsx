@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { FileText, ClipboardList, ExternalLink, ChevronLeft, FileDown } from 'lucide-react';
+import { FileText, ClipboardList, ExternalLink, ChevronLeft, FileDown, SlidersHorizontal, FlaskConical } from 'lucide-react';
+import { AlertRangesEditor } from './AlertRangesEditor';
+import { LabOrdersPanel, PatientReportPanel } from './ConsultationLabAndReport';
 import { DoctorScanResult } from '../../api/sharing';
 import { documentsApi, MedicalDocument, openDocumentFile } from '../../api/documents';
 import { prescriptionsApi, PrescriptionSummary } from '../../api/prescriptions';
 import { EmptyState, ErrorRetry, LoadingBlock, ProvenanceBadge } from '../common/States';
 import { getApiErrorMessage } from '../../utils/apiError';
 
-type Tab = 'RECORDS' | 'RX';
+type Tab = 'RECORDS' | 'RX' | 'RANGES' | 'LABS' | 'REPORT';
 
 /**
  * Consultation workspace under the brief (Designs D03/D07): the records the patient shared and
@@ -50,11 +52,14 @@ export const ConsultationWorkspace: React.FC<{ scan: DoctorScanResult }> = ({ sc
 
   return (
     <section className="bg-white rounded-card border border-slate-200">
-      <div role="tablist" className="flex border-b border-slate-200 px-2">
+      <div role="tablist" className="flex border-b border-slate-200 px-2 overflow-x-auto">
         {(
           [
             ['RECORDS', `Shared records (${docs.length})`, FileText],
             ['RX', 'Your past prescriptions', ClipboardList],
+            ['RANGES', 'Alert ranges', SlidersHorizontal],
+            ['LABS', 'Lab tests', FlaskConical],
+            ['REPORT', 'Report', FileText],
           ] as const
         ).map(([key, label, Icon]) => (
           <button
@@ -62,7 +67,7 @@ export const ConsultationWorkspace: React.FC<{ scan: DoctorScanResult }> = ({ sc
             role="tab"
             aria-selected={tab === key}
             onClick={() => setTab(key)}
-            className={`flex items-center gap-1.5 px-4 min-h-touch text-label border-b-2 -mb-px ${
+            className={`flex items-center gap-1.5 px-4 min-h-touch text-label border-b-2 -mb-px whitespace-nowrap ${
               tab === key ? 'border-medivault-primary text-medivault-primaryDark' : 'border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -187,6 +192,9 @@ export const ConsultationWorkspace: React.FC<{ scan: DoctorScanResult }> = ({ sc
               ))}
             </ul>
           ))}
+        {tab === 'RANGES' && <AlertRangesEditor patientId={scan.patient.id} patientName={scan.patient.name} />}
+        {tab === 'LABS' && <LabOrdersPanel patientId={scan.patient.id} patientName={scan.patient.name} />}
+        {tab === 'REPORT' && <PatientReportPanel patientId={scan.patient.id} patientName={scan.patient.name} />}
       </div>
     </section>
   );

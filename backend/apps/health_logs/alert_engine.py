@@ -18,33 +18,42 @@ class DangerAlertEngine:
     CRISIS_SYSTOLIC_THRESHOLD = 180
     CRISIS_DIASTOLIC_THRESHOLD = 120
 
-    @classmethod
-    def is_glucose_danger(cls, val) -> bool:
-        return val is not None and (val < cls.HYPOGLYCEMIA_THRESHOLD_MMOL or val > cls.HYPERGLYCEMIA_THRESHOLD_MMOL)
+    @staticmethod
+    def _r(ranges):
+        # `ranges` = ranges.effective(...)['values']; None = universal defaults.
+        from .ranges import DEFAULTS
+        return ranges or DEFAULTS
 
     @classmethod
-    def is_bp_crisis(cls, sys, dia) -> bool:
-        return (sys is not None and sys > cls.CRISIS_SYSTOLIC_THRESHOLD) or (
-            dia is not None and dia > cls.CRISIS_DIASTOLIC_THRESHOLD
+    def is_glucose_danger(cls, val, ranges=None) -> bool:
+        r = cls._r(ranges)
+        return val is not None and (val < r['glucose_danger_low'] or val > r['glucose_danger_high'])
+
+    @classmethod
+    def is_bp_crisis(cls, sys, dia, ranges=None) -> bool:
+        r = cls._r(ranges)
+        return (sys is not None and sys > r['bp_crisis_systolic']) or (
+            dia is not None and dia > r['bp_crisis_diastolic']
         )
 
     @classmethod
-    def evaluate_glucose(cls, log: BloodGlucoseLog) -> Optional[DangerAlert]:
+    def evaluate_glucose(cls, log: BloodGlucoseLog, ranges=None) -> Optional[DangerAlert]:
+        r = cls._r(ranges)
         val = log.glucose_value_mmol
         alert_type = None
         instruction = ""
 
-        if val < cls.HYPOGLYCEMIA_THRESHOLD_MMOL:
+        if val < r['glucose_danger_low']:
             alert_type = DangerAlert.AlertType.HYPOGLYCEMIA
             instruction = (
                 "Take 15g fast-acting sugar immediately (1/2 cup fruit juice or 3 candies). "
                 "Rest and re-check blood glucose in 15 minutes. "
                 "Call National Emergency 999 if feeling faint or unresponsive."
             )
-        elif val > cls.HYPERGLYCEMIA_THRESHOLD_MMOL:
+        elif val > r['glucose_danger_high']:
             alert_type = DangerAlert.AlertType.HYPERGLYCEMIA
             instruction = (
-                "Critical high blood glucose level (> 16.0 mmol/L). "
+                f"Critical high blood glucose level (> {r['glucose_danger_high']} mmol/L). "
                 "Drink plenty of water to prevent severe dehydration, monitor for ketones, "
                 "and contact your physician immediately. If vomiting, call 999."
             )
@@ -63,7 +72,7 @@ class DangerAlertEngine:
         return None
 
     @classmethod
-    def evaluate_blood_pressure(cls, log: BloodPressureLog) -> Optional[DangerAlert]:
+    def evaluate_blood_pressure(cls, log: BloodPressureLog, ranges=None) -> Optional[DangerAlert]:
         """
         Evaluates Hypertensive Crisis using standardized AHA / Bangladesh Clinical Protocol.
         Standard OR logic: Systolic > 180 OR Diastolic > 120 triggers crisis.
@@ -71,10 +80,11 @@ class DangerAlertEngine:
         sys = log.systolic_mmHg
         dia = log.diastolic_mmHg
 
-        if cls.is_bp_crisis(sys, dia):
+        r = cls._r(ranges)
+        if cls.is_bp_crisis(sys, dia, r):
             instruction = (
                 "Hypertensive Crisis detected! Rest calmly for 5 minutes and repeat measurement. "
-                "If reading remains above 180/120 or you experience severe headache, blurred vision, "
+                f"If reading remains above {r['bp_crisis_systolic']}/{r['bp_crisis_diastolic']} or you experience severe headache, blurred vision, "
                 "chest discomfort or breathlessness, call National Emergency 999 or proceed to nearest hospital emergency room immediately."
             )
             alert = DangerAlert.objects.create(
@@ -92,8 +102,85 @@ class DangerAlertEngine:
 
         return None
 
+    @staticmethod
+    def _who(eff):
+        ov = eff.get("override") if eff else None
+        name = ov.set_by.user.full_name if ov and ov.set_by else "your doctor"
+        return name
+
     @classmethod
-    def assess_glucose(cls, val: Decimal, reading_type: str = 'FASTING') -> dict:
+    def assess_glucose_personal(cls, val, reading_type, eff) -> dict:
+        r, who = eff["values"], cls._who(eff)
+        val = Decimal(str(val))
+        ctx = (reading_type or 'FASTING').upper()
+        base = {"range_source": "DOCTOR", "range_set_by": who}
+        if val < r['glucose_danger_low']:
+            return {**base, "is_out_of_range": True, "severity": "CRITICAL", "status": "CRITICAL_HYPOGLYCEMIA",
+                    "warning_title": "Severe Low Blood Sugar (Hypoglycemia Danger)",
+                    "warning_message": f"Your blood sugar ({val} mmol/L) is below {r['glucose_danger_low']} mmol/L, the emergency level {who} set for you.",
+                    "recommendation": "Take 15g fast-acting sugar immediately (1/2 cup fruit juice, 3 candies, or 1 tablespoon honey/sugar). Rest quietly and re-check blood sugar in 15 minutes. Call National Emergency 999 if feeling faint or unresponsive.",
+                    "is_emergency": True}
+        if val > r['glucose_danger_high']:
+            return {**base, "is_out_of_range": True, "severity": "CRITICAL", "status": "CRITICAL_HYPERGLYCEMIA",
+                    "warning_title": "Severe High Blood Sugar (Hyperglycemia Crisis)",
+                    "warning_message": f"Your blood sugar ({val} mmol/L) is above {r['glucose_danger_high']} mmol/L, the emergency level {who} set for you.",
+                    "recommendation": "Drink plenty of plain water, monitor for ketones, and contact your physician or nearest emergency clinic immediately. If vomiting or breathing rapidly, call 999.",
+                    "is_emergency": True}
+        if val < r['glucose_low']:
+            return {**base, "is_out_of_range": True, "severity": "WARNING", "status": "LOW_GLUCOSE",
+                    "warning_title": "Below your target range",
+                    "warning_message": f"Your blood sugar ({val} mmol/L) is below {r['glucose_low']} mmol/L, the lower limit {who} set for you.",
+                    "recommendation": "Have a light snack with carbohydrates and watch for trembling, dizziness or sweating. Follow the plan your doctor gave you.",
+                    "is_emergency": False}
+        high = r['glucose_fasting_high'] if ctx == 'FASTING' else r['glucose_after_meal_high']
+        label = "fasting" if ctx == 'FASTING' else "after-meal / random"
+        if val >= high:
+            return {**base, "is_out_of_range": True, "severity": "WARNING", "status": "ABOVE_TARGET",
+                    "warning_title": "Above your target range",
+                    "warning_message": f"Your {label} reading ({val} mmol/L) is at or above {high} mmol/L, the limit {who} set for you.",
+                    "recommendation": "Follow your doctor's plan for high readings, take medicines as prescribed, and mention repeated high readings at your next visit.",
+                    "is_emergency": False}
+        return {**base, "is_out_of_range": False, "severity": "NORMAL", "status": "WITHIN_TARGET",
+                "warning_title": "Within your target range",
+                "warning_message": f"Your {label} reading ({val} mmol/L) is within the range {who} set for you.",
+                "recommendation": "Keep following your plan.", "is_emergency": False}
+
+    @classmethod
+    def assess_blood_pressure_personal(cls, sys, dia, pulse, eff) -> dict:
+        r, who = eff["values"], cls._who(eff)
+        base = {"range_source": "DOCTOR", "range_set_by": who}
+        pulse_warning = ""
+        if pulse and pulse < 50:
+            pulse_warning = f" Pulse of {pulse} bpm is slow (bradycardia)."
+        elif pulse and pulse > 100:
+            pulse_warning = f" Pulse of {pulse} bpm is fast (tachycardia)."
+        if sys > r['bp_crisis_systolic'] or dia > r['bp_crisis_diastolic']:
+            return {**base, "is_out_of_range": True, "severity": "CRITICAL", "status": "HYPERTENSIVE_CRISIS",
+                    "warning_title": f"Blood pressure crisis (> {r['bp_crisis_systolic']} / {r['bp_crisis_diastolic']} mmHg)",
+                    "warning_message": f"Your blood pressure ({sys}/{dia} mmHg) is above the emergency level {who} set for you.{pulse_warning}",
+                    "recommendation": "Rest calmly in a seated position for 5 minutes and repeat the measurement. If it stays this high or you have severe headache, blurred vision, chest discomfort or shortness of breath, call 999 or go to the nearest hospital emergency room.",
+                    "is_emergency": True}
+        if sys >= r['bp_systolic_high'] or dia >= r['bp_diastolic_high']:
+            return {**base, "is_out_of_range": True, "severity": "WARNING", "status": "ABOVE_TARGET",
+                    "warning_title": "Above your target range",
+                    "warning_message": f"Your blood pressure ({sys}/{dia} mmHg) is at or above {r['bp_systolic_high']}/{r['bp_diastolic_high']} mmHg, the limit {who} set for you.{pulse_warning}",
+                    "recommendation": "Rest for 15 minutes and measure again. Take prescribed medicines as directed and mention repeated high readings to your doctor.",
+                    "is_emergency": False}
+        if sys < r['bp_systolic_low'] or dia < r['bp_diastolic_low']:
+            return {**base, "is_out_of_range": True, "severity": "WARNING", "status": "BELOW_TARGET",
+                    "warning_title": "Below your target range",
+                    "warning_message": f"Your blood pressure ({sys}/{dia} mmHg) is below {r['bp_systolic_low']}/{r['bp_diastolic_low']} mmHg, the lower limit {who} set for you.{pulse_warning}",
+                    "recommendation": "Sit or lie down, drink fluids and avoid standing up quickly. Contact your doctor if you feel dizzy or faint.",
+                    "is_emergency": False}
+        return {**base, "is_out_of_range": bool(pulse_warning), "severity": "WARNING" if pulse_warning else "NORMAL",
+                "status": "WITHIN_TARGET", "warning_title": "Within your target range",
+                "warning_message": f"Your blood pressure ({sys}/{dia} mmHg) is within the range {who} set for you.{pulse_warning}",
+                "recommendation": "Keep following your plan.", "is_emergency": False}
+
+    @classmethod
+    def assess_glucose(cls, val: Decimal, reading_type: str = 'FASTING', eff=None) -> dict:
+        if val is not None and eff and eff.get("custom"):
+            return cls.assess_glucose_personal(val, reading_type, eff)
         """
         Evaluates a blood glucose value against clinical guidelines (ADA / WHO / Bangladesh Clinical Guidelines).
         Returns whether the value is out of normal range, severity level, warning message, and actionable recommendation.
@@ -246,11 +333,13 @@ class DangerAlertEngine:
                 }
 
     @classmethod
-    def assess_blood_pressure(cls, sys: int, dia: int, pulse: Optional[int] = None) -> dict:
+    def assess_blood_pressure(cls, sys: int, dia: int, pulse: Optional[int] = None, eff=None) -> dict:
         """
-        Evaluates blood pressure readings against standardized AHA and Bangladesh National Guidelines.
-        Returns staging, out-of-range status, severity, warning message, and actionable recommendation.
+        Evaluates blood pressure readings against standardized AHA and Bangladesh National Guidelines,
+        or against the personal ranges a doctor set (`eff` from ranges.effective()).
         """
+        if sys is not None and dia is not None and eff and eff.get("custom"):
+            return cls.assess_blood_pressure_personal(sys, dia, pulse, eff)
         if sys is None or dia is None:
             return {
                 "is_out_of_range": False,

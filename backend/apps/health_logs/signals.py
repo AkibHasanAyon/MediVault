@@ -25,10 +25,12 @@ def on_glucose_logged(sender, instance, created, update_fields=None, **kwargs):
     if _only_flag_update(update_fields, 'is_danger'):
         return
 
-    is_danger_now = DangerAlertEngine.is_glucose_danger(instance.glucose_value_mmol)
+    from .ranges import effective
+    r = effective(instance.patient, instance.family_member_id)["values"]  # personal ranges if a doctor set them
+    is_danger_now = DangerAlertEngine.is_glucose_danger(instance.glucose_value_mmol, r)
 
     if is_danger_now and (created or not instance.is_danger):
-        alert = DangerAlertEngine.evaluate_glucose(instance)
+        alert = DangerAlertEngine.evaluate_glucose(instance, r)
         if alert:
             instance.is_danger = True
             instance.save(update_fields=['is_danger'])
@@ -47,10 +49,12 @@ def on_blood_pressure_logged(sender, instance, created, update_fields=None, **kw
     if _only_flag_update(update_fields, 'is_crisis'):
         return
 
-    is_crisis_now = DangerAlertEngine.is_bp_crisis(instance.systolic_mmHg, instance.diastolic_mmHg)
+    from .ranges import effective
+    r = effective(instance.patient, instance.family_member_id)["values"]
+    is_crisis_now = DangerAlertEngine.is_bp_crisis(instance.systolic_mmHg, instance.diastolic_mmHg, r)
 
     if is_crisis_now and (created or not instance.is_crisis):
-        alert = DangerAlertEngine.evaluate_blood_pressure(instance)
+        alert = DangerAlertEngine.evaluate_blood_pressure(instance, r)
         if alert:
             instance.is_crisis = True
             instance.save(update_fields=['is_crisis'])

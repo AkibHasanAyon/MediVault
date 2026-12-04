@@ -67,3 +67,38 @@ class DrugInteractionRule(TimeStampedUUIDModel):
     def __str__(self):
         return f"[{self.severity}] {self.drug_a_generic} + {self.drug_b_generic}"
 
+
+class LabOrder(TimeStampedUUIDModel):
+    """
+    Tests a doctor asked the patient to do (design D07a, D11). Testing happens outside MediVault:
+    no lab booking or completion is claimed. The patient attaches the result document, which also
+    lets this doctor open that document; the doctor then marks it reviewed.
+    """
+    class Status(models.TextChoices):
+        ORDERED = 'ORDERED', _('Ordered — waiting for the result')
+        RESULT_LINKED = 'RESULT_LINKED', _('Result attached — waiting for review')
+        REVIEWED = 'REVIEWED', _('Reviewed by the doctor')
+        CANCELLED = 'CANCELLED', _('Cancelled')
+
+    doctor = models.ForeignKey('doctors.DoctorProfile', on_delete=models.CASCADE, related_name='lab_orders')
+    patient = models.ForeignKey('patients.PatientProfile', on_delete=models.CASCADE, related_name='lab_orders')
+    family_member = models.ForeignKey('patients.FamilyMember', on_delete=models.CASCADE, null=True, blank=True,
+                                      related_name='lab_orders')
+    clinic = models.ForeignKey('clinics.Clinic', on_delete=models.SET_NULL, null=True, blank=True, related_name='lab_orders')
+    tests = models.TextField(help_text=_("One test per line, e.g. Lipid profile"))
+    notes = models.TextField(blank=True, default='')
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.ORDERED, db_index=True)
+    result_document = models.ForeignKey('documents.MedicalDocument', on_delete=models.SET_NULL, null=True, blank=True,
+                                        related_name='lab_orders_as_result')
+    result_linked_at = models.DateTimeField(null=True, blank=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_note = models.TextField(blank=True, default='')
+
+    class Meta:
+        verbose_name = _('Lab Order')
+        verbose_name_plural = _('Lab Orders')
+        ordering = ['-created_at']
+
+    @property
+    def test_list(self):
+        return [t.strip() for t in self.tests.splitlines() if t.strip()]

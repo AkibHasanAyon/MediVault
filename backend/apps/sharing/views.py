@@ -106,6 +106,52 @@ class GenerateQRView(APIView):
         }, status=status.HTTP_201_CREATED)
 
 
+
+def _scan_subject(patient, scope):
+    """
+    Who the doctor is about to treat. For a family profile's pass this is that person — their
+    name, age and blood group — not the account holder's (allergies are only kept for holders).
+    """
+    from apps.patients.models import FamilyMember
+    from django.utils import timezone as tz
+
+    def age(dob):
+        if not dob:
+            return None
+        t = tz.localdate()
+        return t.year - dob.year - ((t.month, t.day) < (dob.month, dob.day))
+
+    fm = None
+    fm_id = (scope or {}).get('family_member_id')
+    if fm_id:
+        fm = FamilyMember.objects.filter(id=fm_id, primary_account=patient).first()
+    if fm:
+        return {
+            "id": str(patient.id),
+            "name": fm.full_name,
+            "phone": patient.user.phone_number,
+            "family_member": {"id": str(fm.id), "name": fm.full_name, "relationship": fm.get_relationship_display()},
+            "account_holder_name": patient.user.full_name,
+            "age": age(fm.date_of_birth),
+            "gender": fm.gender,
+            "blood_group": fm.blood_group,
+            "known_allergies": None,
+            "height_cm": None,
+        }
+    return {
+        "id": str(patient.id),
+        "name": patient.user.full_name,
+        "phone": patient.user.phone_number,
+        "family_member": None,
+        "account_holder_name": None,
+        "age": age(patient.date_of_birth),
+        "gender": patient.gender,
+        "blood_group": patient.blood_group,
+        "known_allergies": patient.known_allergies,
+        "height_cm": float(patient.height_cm) if patient.height_cm else None,
+    }
+
+
 class DoctorScanQRView(APIView):
     """
     POST /api/v1/sharing/scan/
@@ -180,14 +226,7 @@ class DoctorScanQRView(APIView):
             "data": {
                 "share_id": str(share.id),
                 "expires_at": share.expires_at.isoformat(),
-                "patient": {
-                    "id": str(patient.id),
-                    "name": patient.user.full_name,
-                    "phone": patient.user.phone_number,
-                    "blood_group": patient.blood_group,
-                    "known_allergies": patient.known_allergies,
-                    "height_cm": float(patient.height_cm) if patient.height_cm else None,
-                },
+                "patient": _scan_subject(patient, scope),
                 "ten_second_brief": brief_data,
                 "permitted_documents": documents_data,
                 "active_medications": meds_data,
@@ -236,7 +275,7 @@ class ConsultationShareViewSet(viewsets.ReadOnlyModelViewSet):
     def get_queryset(self):
         user = self.request.user
         if hasattr(user, 'patient_profile'):
-            return ConsultationShare.objects.filter(patient=user.patient_profile).prefetch_related('audit_logs')
+            return ConsultationShare.objects.filter(patient=user.patient_profile).select_related('doctor__user', 'patient__user').prefetch_related('audit_logs__doctor__user')
         elif hasattr(user, 'doctor_profile'):
             return ConsultationShare.objects.filter(doctor=user.doctor_profile).prefetch_related('audit_logs')
         return ConsultationShare.objects.none()

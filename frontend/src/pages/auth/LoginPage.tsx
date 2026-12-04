@@ -64,6 +64,17 @@ export const LoginPage: React.FC = () => {
   const [bloodGroup, setBloodGroup] = useState<string>('UNKNOWN');
   const [dob, setDob] = useState('');
   const [acceptTerms, setAcceptTerms] = useState(false);
+  // Clinic assistants name their clinic; an administrator then approves the desk (T10.52).
+  const [clinics, setClinics] = useState<Array<{ id: string; name: string; branch: string }> | null>(null);
+  const [clinicId, setClinicId] = useState('');
+
+  useEffect(() => {
+    if (mode !== 'REGISTER' || role !== 'ASSISTANT' || clinics !== null) return;
+    authApi
+      .publicClinics()
+      .then(setClinics)
+      .catch(() => setClinics([]));
+  }, [mode, role, clinics]);
 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
@@ -93,7 +104,7 @@ export const LoginPage: React.FC = () => {
   const sentNotice = (id: Identifier) =>
     id.kind === 'email'
       ? `We sent a 6-digit code to ${id.value}. Check your inbox and spam folder.`
-      : `We sent a 6-digit code for ${id.value}. It arrives by SMS, or by email if your account has one.`;
+      : `We sent a 6-digit code to the email address on the account for ${id.value}. Check your inbox and spam folder.`;
 
   const handleLoginRequest = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -136,8 +147,12 @@ export const LoginPage: React.FC = () => {
       return;
     }
     const email = regEmail.trim().toLowerCase();
-    if (email && !parseIdentifier(email)) {
-      setErrorMsg('Check the email address, or leave it empty.');
+    if (!parseIdentifier(email) || !email.includes('@')) {
+      setErrorMsg('Enter a valid email address. Your sign-in code is sent there.');
+      return;
+    }
+    if (role === 'ASSISTANT' && !clinicId) {
+      setErrorMsg('Choose the clinic where you work.');
       return;
     }
     if (!acceptTerms) {
@@ -149,17 +164,18 @@ export const LoginPage: React.FC = () => {
       await register({
         full_name: fullName.trim(),
         phone_number: cleanPhone(phone),
-        email: email || undefined,
+        email,
         role,
         accept_terms: true,
         bmdc_number: role === 'DOCTOR' ? bmdcNumber.trim() : undefined,
+        clinic_id: role === 'ASSISTANT' ? clinicId : undefined,
         specialty: role === 'DOCTOR' ? specialty.trim() : undefined,
         gender: role === 'PATIENT' ? gender : undefined,
         blood_group: role === 'PATIENT' ? bloodGroup : undefined,
         date_of_birth: role === 'PATIENT' && dob ? dob : undefined,
       });
       setResendIn(60);
-      const id: Identifier = email ? { kind: 'email', value: email } : { kind: 'phone', value: cleanPhone(phone) };
+      const id: Identifier = { kind: 'email', value: email };
       goToOtp(id, `Account created. ${sentNotice(id)}`);
     } catch (err: any) {
       const errors = err?.response?.data?.errors || {};
@@ -169,6 +185,7 @@ export const LoginPage: React.FC = () => {
           first('email') ||
           first('accept_terms') ||
           first('bmdc_number') ||
+          first('clinic_id') ||
           err?.response?.data?.message ||
           'Registration failed. Please check your details.',
       );
@@ -316,7 +333,7 @@ export const LoginPage: React.FC = () => {
                   className="w-full pl-11 pr-4 py-3 border border-slate-300 rounded-xl text-body font-medium focus:ring-2 focus:ring-teal-500 focus:outline-none"
                 />
               </div>
-              <p className="text-caption text-slate-500 mt-1.5">We will send you a 6-digit code. No password needed.</p>
+              <p className="text-caption text-slate-500 mt-1.5">We email you a 6-digit code. No password needed.</p>
             </div>
 
             <button
@@ -375,13 +392,14 @@ export const LoginPage: React.FC = () => {
 
             <div>
               <label htmlFor="reg-email" className="block text-label text-slate-700 mb-1.5">
-                Email (ইমেইল) <span className="text-caption font-normal text-slate-500">— optional</span>
+                Email (ইমেইল) <span className="text-rose-500">*</span>
               </label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
                 <input
                   id="reg-email"
                   type="email"
+                  required
                   autoComplete="email"
                   placeholder="name@example.com"
                   value={regEmail}
@@ -389,7 +407,7 @@ export const LoginPage: React.FC = () => {
                   className="w-full pl-10 pr-3.5 py-2.5 border border-slate-300 rounded-xl text-body font-medium focus:ring-2 focus:ring-teal-500 focus:outline-none"
                 />
               </div>
-              <p className="text-caption text-slate-500 mt-1">If you add one, sign-in codes are sent there.</p>
+              <p className="text-caption text-slate-500 mt-1">Your 6-digit sign-in code is sent here. You can still sign in with your mobile number.</p>
             </div>
 
             <div>
@@ -448,6 +466,35 @@ export const LoginPage: React.FC = () => {
                     className="w-full px-3 py-2 bg-white border border-teal-200 rounded-lg text-secondary font-medium focus:outline-none focus:ring-2 focus:ring-teal-500"
                   />
                 </div>
+                <p className="sm:col-span-2 text-caption text-teal-900">
+                  A MediVault administrator checks your BM&amp;DC registration before you can see patient records or prescribe.
+                </p>
+              </div>
+            )}
+
+            {role === 'ASSISTANT' && (
+              <div className="p-3 bg-teal-50/60 rounded-xl border border-teal-100 space-y-1">
+                <label htmlFor="reg-clinic" className="block text-caption font-bold text-teal-900">
+                  Clinic where you work <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  id="reg-clinic"
+                  value={clinicId}
+                  onChange={(e) => setClinicId(e.target.value)}
+                  className="w-full px-3 min-h-touch bg-white border border-teal-200 rounded-lg text-secondary focus:outline-none focus:ring-2 focus:ring-teal-500"
+                >
+                  <option value="">{clinics === null ? 'Loading clinics…' : 'Choose a clinic'}</option>
+                  {(clinics || []).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                      {c.branch ? `, ${c.branch}` : ''}
+                    </option>
+                  ))}
+                </select>
+                {clinics !== null && clinics.length === 0 && (
+                  <p className="text-caption text-rose-700">No clinics are listed yet. Ask your clinic to contact MediVault.</p>
+                )}
+                <p className="text-caption text-teal-900">A MediVault administrator approves your desk after your clinic confirms you.</p>
               </div>
             )}
 
@@ -517,7 +564,7 @@ export const LoginPage: React.FC = () => {
 
             <button
               type="submit"
-              disabled={isLoading || !fullName.trim() || !phone.trim() || !acceptTerms}
+              disabled={isLoading || !fullName.trim() || !phone.trim() || !regEmail.trim() || !acceptTerms || (role === 'ASSISTANT' && !clinicId)}
               className="w-full min-h-touch bg-medivault-primary text-white rounded-xl text-label hover:bg-medivault-primaryDark transition flex items-center justify-center space-x-2 shadow-sm disabled:opacity-50"
             >
               <span>{isLoading ? 'Creating account…' : 'Create account & send code'}</span>

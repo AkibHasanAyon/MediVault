@@ -15,6 +15,14 @@ import { PatientFamilyPage } from '../pages/patient/PatientFamilyPage';
 import { PatientMedicationDetailPage } from '../pages/patient/PatientMedicationDetailPage';
 import { PatientRecordDetailPage } from '../pages/patient/PatientRecordDetailPage';
 import { PatientTimelinePage } from '../pages/patient/PatientTimelinePage';
+import { PatientSharingPage } from '../pages/patient/PatientSharingPage';
+import { PatientTrendsPage } from '../pages/patient/PatientTrendsPage';
+import { PatientProfileEditPage } from '../pages/patient/PatientProfileEditPage';
+import { PrivacyPage } from '../pages/common/PrivacyPage';
+import { HelpPage } from '../pages/common/HelpPage';
+import { DoctorPatientsPage, DoctorPatientHistoryPage } from '../pages/doctor/DoctorPatientsPage';
+import { DoctorLabResultsPage } from '../pages/doctor/DoctorLabResultsPage';
+import { AssistantAppointmentsPage, AssistantPatientsPage } from '../pages/assistant/AssistantRegistryPages';
 import { DoctorChamberPage } from '../pages/doctor/DoctorChamberPage';
 import { DoctorDashboardPage } from '../pages/doctor/DoctorDashboardPage';
 import { DoctorPrescriptionsPage } from '../pages/doctor/DoctorPrescriptionsPage';
@@ -52,6 +60,11 @@ export const AppRoutes: React.FC = () => {
           <Route path="/patient/alerts" element={<PatientAlertsPage />} />
           <Route path="/patient/family" element={<PatientFamilyPage />} />
           <Route path="/patient/more" element={<MorePage />} />
+          <Route path="/patient/sharing" element={<PatientSharingPage />} />
+          <Route path="/patient/trends" element={<PatientTrendsPage />} />
+          <Route path="/patient/profile" element={<PatientProfileEditPage />} />
+          <Route path="/patient/privacy" element={<PrivacyPage />} />
+          <Route path="/patient/help" element={<HelpPage />} />
         </Route>
       </Route>
 
@@ -62,6 +75,11 @@ export const AppRoutes: React.FC = () => {
           <Route path="/doctor/chamber" element={<DoctorChamberPage />} />
           <Route path="/doctor/prescriptions" element={<DoctorPrescriptionsPage />} />
           <Route path="/doctor/more" element={<MorePage />} />
+          <Route path="/doctor/patients" element={<DoctorPatientsPage />} />
+          <Route path="/doctor/lab-results" element={<DoctorLabResultsPage />} />
+          <Route path="/doctor/patients/:patientId" element={<DoctorPatientHistoryPage />} />
+          <Route path="/doctor/privacy" element={<PrivacyPage />} />
+          <Route path="/doctor/help" element={<HelpPage />} />
         </Route>
       </Route>
 
@@ -70,6 +88,10 @@ export const AppRoutes: React.FC = () => {
         <Route element={<AppShell />}>
           <Route path="/assistant" element={<AssistantDeskPage />} />
           <Route path="/assistant/more" element={<MorePage />} />
+          <Route path="/assistant/appointments" element={<AssistantAppointmentsPage />} />
+          <Route path="/assistant/patients" element={<AssistantPatientsPage />} />
+          <Route path="/assistant/privacy" element={<PrivacyPage />} />
+          <Route path="/assistant/help" element={<HelpPage />} />
         </Route>
       </Route>
 

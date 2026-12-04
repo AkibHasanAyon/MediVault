@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, CheckCheck, AlertTriangle, Pill, FileText, Eye, Ticket, CalendarClock } from 'lucide-react';
+import { Bell, CheckCheck, AlertTriangle, Pill, FileText, Eye, Ticket, CalendarClock, ShieldCheck, SlidersHorizontal, FlaskConical, Download } from 'lucide-react';
 import { notificationsApi, AppNotification, NotificationKind } from '../../api/notifications';
 
 const POLL_MS = 60_000;
+export const NOTIFICATIONS_REFRESH_EVENT = 'medivault:notifications-refresh';
 
 const KIND_ICON: Record<NotificationKind, { Icon: React.FC<{ className?: string }>; cls: string }> = {
   DANGER_ALERT: { Icon: AlertTriangle, cls: 'text-rose-600' },
@@ -13,6 +14,13 @@ const KIND_ICON: Record<NotificationKind, { Icon: React.FC<{ className?: string 
   RECORDS_OPENED: { Icon: Eye, cls: 'text-sky-700' },
   QUEUE_TOKEN: { Icon: Ticket, cls: 'text-medivault-primary' },
   FOLLOW_UP: { Icon: CalendarClock, cls: 'text-amber-700' },
+  ACCOUNT_APPROVED: { Icon: ShieldCheck, cls: 'text-emerald-700' },
+  ALERT_RANGES: { Icon: SlidersHorizontal, cls: 'text-medivault-primary' },
+  LAB_ORDER: { Icon: FlaskConical, cls: 'text-medivault-primary' },
+  LAB_RESULT: { Icon: FlaskConical, cls: 'text-amber-700' },
+  LAB_REVIEWED: { Icon: FlaskConical, cls: 'text-emerald-700' },
+  REPORT_VIEWED: { Icon: Eye, cls: 'text-sky-700' },
+  DATA_EXPORT: { Icon: Download, cls: 'text-slate-600' },
 };
 
 const timeAgo = (iso: string) => {
@@ -51,9 +59,12 @@ export const NotificationBell: React.FC = () => {
     }, POLL_MS);
     const onVisible = () => document.visibilityState === 'visible' && load();
     document.addEventListener('visibilitychange', onVisible);
+    // Other parts of the app can ask for an immediate refresh (e.g. after an approval check).
+    window.addEventListener(NOTIFICATIONS_REFRESH_EVENT, load);
     return () => {
       window.clearInterval(id);
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener(NOTIFICATIONS_REFRESH_EVENT, load);
     };
   }, [load]);
 

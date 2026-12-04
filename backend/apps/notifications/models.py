@@ -13,7 +13,14 @@ class Notification(TimeStampedUUIDModel):
         DOCUMENT_FAILED = 'DOCUMENT_FAILED', 'Document could not be read'
         RECORDS_OPENED = 'RECORDS_OPENED', 'A doctor opened your shared records'
         QUEUE_TOKEN = 'QUEUE_TOKEN', 'Queue token issued'
-        FOLLOW_UP = 'FOLLOW_UP', 'Follow-up reminder'
+        FOLLOW_UP = 'FOLLOW_UP'
+        ACCOUNT_APPROVED = 'ACCOUNT_APPROVED'
+        ALERT_RANGES = 'ALERT_RANGES'
+        LAB_ORDER = 'LAB_ORDER'
+        LAB_RESULT = 'LAB_RESULT'
+        LAB_REVIEWED = 'LAB_REVIEWED'
+        REPORT_VIEWED = 'REPORT_VIEWED'
+        DATA_EXPORT = 'DATA_EXPORT', 'Follow-up reminder'
 
     user = models.ForeignKey('accounts.User', on_delete=models.CASCADE, related_name='notifications')
     kind = models.CharField(max_length=30, choices=Kind.choices, db_index=True)

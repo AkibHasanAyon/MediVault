@@ -76,13 +76,11 @@ class TestRoleSelfAssignment:
         assert api_client.get('/api/v1/doctor/queue/live/').status_code != 403
 
     def test_assistant_is_not_auto_attached_to_first_clinic(self, api_client, clinic):
+        # Assistants must name their clinic (T10.52); without one nothing is created or attached.
         res = _register(api_client, role="ASSISTANT")
-        assert res.status_code == 201
-        assistant = User.objects.get(email="new.user@example.com")
-        assert not ClinicAssistantProfile.objects.filter(user=assistant).exists()
-
-        api_client.force_authenticate(user=assistant)
-        assert api_client.get('/api/v1/assistant/queue/today/').status_code == 403
+        assert res.status_code == 400 and "clinic_id" in res.data["errors"]
+        assert not User.objects.filter(email="new.user@example.com").exists()
+        assert not ClinicAssistantProfile.objects.exists()
 
     def test_assistant_requires_clinic_approval(self, api_client, clinic):
         res = _register(api_client, role="ASSISTANT", clinic_id=str(clinic.id))

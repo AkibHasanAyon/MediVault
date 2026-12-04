@@ -86,4 +86,10 @@ def documents_visible_to_doctor(doctor_profile):
     q = Q(pk__in=[])
     for share in active_shares_for_doctor(doctor_profile):
         q |= ShareScope(share).documents_q()
+    # Plus results the patient attached to this doctor's lab orders (T10.64): an explicit share.
+    from apps.prescriptions.models import LabOrder
+    linked = LabOrder.objects.filter(doctor=doctor_profile, result_document__isnull=False,
+                                     status__in=[LabOrder.Status.RESULT_LINKED, LabOrder.Status.REVIEWED]
+                                     ).values_list('result_document_id', flat=True)
+    q |= Q(pk__in=list(linked))
     return q

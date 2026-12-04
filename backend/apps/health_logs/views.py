@@ -6,6 +6,7 @@ from django.utils import timezone
 from datetime import timedelta
 
 from .models import (
+    PulseLog,
     BloodGlucoseLog,
     BloodPressureLog,
     WeightLog,
@@ -13,6 +14,7 @@ from .models import (
     DangerAlert,
 )
 from .serializers import (
+    PulseLogSerializer,
     BloodGlucoseLogSerializer,
     BloodPressureLogSerializer,
     WeightLogSerializer,
@@ -72,6 +74,11 @@ class BloodPressureViewSet(BasePatientScopedViewSet):
 class WeightViewSet(BasePatientScopedViewSet):
     queryset = WeightLog.objects.select_related('patient', 'family_member').all()
     serializer_class = WeightLogSerializer
+
+
+class PulseViewSet(BasePatientScopedViewSet):
+    queryset = PulseLog.objects.select_related('patient', 'family_member').all()
+    serializer_class = PulseLogSerializer
 
 
 class SymptomNoteViewSet(BasePatientScopedViewSet):
@@ -191,3 +198,99 @@ class VitalsSummaryView(APIView):
         }
         return Response({"success": True, "data": data}, status=status.HTTP_200_OK)
 
+
+class AlertRangesView(APIView):
+    """
+    GET /api/v1/health-logs/alert-ranges/[?family_member_id=] — the warning and emergency ranges
+    that apply to this person: universal defaults, or the personal ranges a doctor set (read-only).
+    """
+    permission_classes = [permissions.IsAuthenticated, IsPatient]
+
+    def get(self, request):
+        from apps.patients.models import FamilyMember
+        from .ranges import effective, describe
+        patient = request.user.patient_profile
+        fm_id = uuid_param(request, 'family_member_id')
+        if fm_id and not FamilyMember.objects.filter(id=fm_id, primary_account=patient).exists():
+            return Response({"error": "Family profile not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response({"success": True, "data": describe(effective(patient, fm_id))})
+
+
+class DoctorAlertRangesView(APIView):
+    """
+    GET / PUT / DELETE /api/v1/doctor/patients/{patient_id}/alert-ranges/
+    A verified doctor reads or sets this patient's personal alert ranges ONLY while holding an
+    active consultation share from them (during the visit). The share decides which profile
+    (account holder or family member). PUT needs a reason; empty fields use the universal default;
+    emergency levels can only be made more sensitive. DELETE returns to the universal ranges.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _context(self, request, patient_id):
+        from apps.common.permissions import is_verified_doctor
+        from apps.sharing.services.scope import active_share_for, ShareScope
+        if not is_verified_doctor(request.user):
+            return None, Response({"error": "Only verified doctors can change alert ranges."}, status=status.HTTP_403_FORBIDDEN)
+        share = active_share_for(request.user.doctor_profile, patient_id)
+        if share is None:
+            return None, Response({"code": "NO_ACTIVE_CONSULTATION",
+                                   "error": "Alert ranges can only be changed during a consultation, while the patient's QR share is active."},
+                                  status=status.HTTP_403_FORBIDDEN)
+        return (share, ShareScope(share).family_member_id), None
+
+    def _audit(self, request, share, summary):
+        from apps.sharing.models import ShareAuditLog
+        ShareAuditLog.objects.create(share=share, doctor=request.user.doctor_profile, action_summary=summary[:255],
+                                     ip_address=request.META.get('REMOTE_ADDR'), user_agent=request.META.get('HTTP_USER_AGENT', '')[:500])
+
+    def get(self, request, patient_id):
+        from .ranges import effective, describe
+        ctx, denied = self._context(request, patient_id)
+        if denied:
+            return denied
+        share, fm_id = ctx
+        return Response({"success": True, "data": describe(effective(share.patient, fm_id))})
+
+    def put(self, request, patient_id):
+        from django.db import transaction
+        from apps.notifications.inbox import notify
+        from .models import AlertRangeOverride
+        from .ranges import effective, describe, clean_override
+        ctx, denied = self._context(request, patient_id)
+        if denied:
+            return denied
+        share, fm_id = ctx
+        cleaned, errors = clean_override(request.data)
+        reason = str(request.data.get('reason', '')).strip()
+        if len(reason) < 5:
+            errors['reason'] = ["Say why these ranges suit this patient (the patient sees this)."]
+        if errors:
+            return Response({"success": False, "errors": errors, "message": "Please check the ranges."}, status=status.HTTP_400_BAD_REQUEST)
+        doctor = request.user.doctor_profile
+        with transaction.atomic():
+            AlertRangeOverride.objects.filter(patient=share.patient, family_member_id=fm_id, is_active=True).update(is_active=False)
+            if any(v is not None for v in cleaned.values()):
+                AlertRangeOverride.objects.create(patient=share.patient, family_member_id=fm_id, set_by=doctor, reason=reason,
+                                                  **{k: v for k, v in cleaned.items() if v is not None})
+        eff = effective(share.patient, fm_id)
+        who = f" for {eff['override'].family_member.full_name}" if eff['override'] and eff['override'].family_member else ""
+        self._audit(request, share, "Changed personal alert ranges" if eff["custom"] else "Reset alert ranges to general ranges")
+        notify(share.patient.user, 'ALERT_RANGES',
+               f"{doctor.user.full_name} set personal alert ranges{who}" if eff["custom"] else f"{doctor.user.full_name} restored the general alert ranges",
+               f"Reason: {reason}. They apply to new readings.", '/patient/alerts#ranges')
+        return Response({"success": True, "data": describe(eff)})
+
+    def delete(self, request, patient_id):
+        from apps.notifications.inbox import notify
+        from .models import AlertRangeOverride
+        from .ranges import effective, describe
+        ctx, denied = self._context(request, patient_id)
+        if denied:
+            return denied
+        share, fm_id = ctx
+        changed = AlertRangeOverride.objects.filter(patient=share.patient, family_member_id=fm_id, is_active=True).update(is_active=False)
+        if changed:
+            self._audit(request, share, "Reset alert ranges to general ranges")
+            notify(share.patient.user, 'ALERT_RANGES', f"{request.user.doctor_profile.user.full_name} restored the general alert ranges",
+                   "They apply to new readings.", '/patient/alerts#ranges')
+        return Response({"success": True, "data": describe(effective(share.patient, fm_id))})

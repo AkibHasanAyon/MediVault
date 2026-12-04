@@ -79,7 +79,8 @@ class DoctorBriefService:
                 "name": m.name,
                 "strength": m.strength,
                 "dosage_pattern": m.dosage_pattern,
-                "refill_remaining_doses": m.refill_remaining_doses
+                # Only a supply the patient entered is meaningful (T10.28).
+                "refill_remaining_doses": m.refill_remaining_doses if m.supply_updated_at else None
             }
             for m in active_meds
         ]

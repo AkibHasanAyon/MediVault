@@ -1,3 +1,5 @@
+import type { AlertRanges } from '../api/alertRanges';
+
 export interface ClinicalAssessment {
   isOutOfRange: boolean;
   severity: 'NORMAL' | 'ELEVATED' | 'WARNING' | 'HIGH' | 'CRITICAL';
@@ -13,11 +15,13 @@ export interface ClinicalAssessment {
  */
 export function assessGlucose(
   valueMmol: number | null | undefined,
-  context: 'FASTING' | 'POST_MEAL' | 'BEDTIME' | 'RANDOM' | string = 'FASTING'
+  context: 'FASTING' | 'POST_MEAL' | 'BEDTIME' | 'RANDOM' | string = 'FASTING',
+  ranges?: AlertRanges | null
 ): ClinicalAssessment | null {
   if (valueMmol === null || valueMmol === undefined || isNaN(valueMmol) || valueMmol <= 0) {
     return null;
   }
+  if (ranges?.is_custom) return assessGlucosePersonal(Number(valueMmol.toFixed(1)), context, ranges);
 
   const val = Number(valueMmol.toFixed(1));
   const ctx = (context || 'FASTING').toUpperCase();
@@ -176,7 +180,8 @@ export function assessGlucose(
 export function assessBloodPressure(
   systolic: number | null | undefined,
   diastolic: number | null | undefined,
-  pulse?: number | null | undefined
+  pulse?: number | null | undefined,
+  ranges?: AlertRanges | null
 ): ClinicalAssessment | null {
   if (
     systolic === null ||
@@ -194,6 +199,7 @@ export function assessBloodPressure(
   const sys = Math.round(systolic);
   const dia = Math.round(diastolic);
   const pls = pulse && !isNaN(pulse) ? Math.round(pulse) : undefined;
+  if (ranges?.is_custom) return assessBloodPressurePersonal(sys, dia, pls, ranges);
 
   let pulseNote = '';
   let pulseWarning = '';
@@ -303,3 +309,120 @@ export function assessBloodPressure(
   };
 }
 
+
+/*
+ * Personal ranges a doctor set during a visit (same rules as backend DangerAlertEngine.*_personal).
+ * Used only when `ranges.is_custom`; otherwise the general guideline grading above applies.
+ */
+const who = (r: AlertRanges) => r.set_by_name || 'your doctor';
+
+function assessGlucosePersonal(val: number, context: string, r: AlertRanges): ClinicalAssessment {
+  const v = r.values;
+  const ctx = (context || 'FASTING').toUpperCase();
+  if (val < v.glucose_danger_low) {
+    return {
+      isOutOfRange: true,
+      severity: 'CRITICAL',
+      status: 'CRITICAL_HYPOGLYCEMIA',
+      isEmergency: true,
+      warningTitle: 'Severe Low Blood Sugar (Hypoglycemia Danger)',
+      warningMessage: `Your blood sugar (${val} mmol/L) is below ${v.glucose_danger_low} mmol/L, the emergency level ${who(r)} set for you.`,
+      recommendation:
+        'Take 15g of fast-acting sugar immediately (1/2 cup fruit juice, 3 candies, or 1 tablespoon honey/sugar). Rest and re-check in 15 minutes. Call 999 if feeling faint or unresponsive.',
+    };
+  }
+  if (val > v.glucose_danger_high) {
+    return {
+      isOutOfRange: true,
+      severity: 'CRITICAL',
+      status: 'CRITICAL_HYPERGLYCEMIA',
+      isEmergency: true,
+      warningTitle: 'Severe High Blood Sugar (Hyperglycemia Crisis)',
+      warningMessage: `Your blood sugar (${val} mmol/L) is above ${v.glucose_danger_high} mmol/L, the emergency level ${who(r)} set for you.`,
+      recommendation:
+        'Drink plenty of plain water, monitor for ketones, and contact your physician or the nearest emergency clinic. If vomiting or breathing rapidly, call 999.',
+    };
+  }
+  if (val < v.glucose_low) {
+    return {
+      isOutOfRange: true,
+      severity: 'WARNING',
+      status: 'LOW_GLUCOSE',
+      isEmergency: false,
+      warningTitle: 'Below your target range',
+      warningMessage: `Your blood sugar (${val} mmol/L) is below ${v.glucose_low} mmol/L, the lower limit ${who(r)} set for you.`,
+      recommendation: 'Have a light snack with carbohydrates and watch for trembling, dizziness or sweating. Follow the plan your doctor gave you.',
+    };
+  }
+  const high = ctx === 'FASTING' ? v.glucose_fasting_high : v.glucose_after_meal_high;
+  const label = ctx === 'FASTING' ? 'fasting' : 'after-meal / random';
+  if (val >= high) {
+    return {
+      isOutOfRange: true,
+      severity: 'WARNING',
+      status: 'ABOVE_TARGET',
+      isEmergency: false,
+      warningTitle: 'Above your target range',
+      warningMessage: `Your ${label} reading (${val} mmol/L) is at or above ${high} mmol/L, the limit ${who(r)} set for you.`,
+      recommendation: "Follow your doctor's plan for high readings, take medicines as prescribed, and mention repeated high readings at your next visit.",
+    };
+  }
+  return {
+    isOutOfRange: false,
+    severity: 'NORMAL',
+    status: 'WITHIN_TARGET',
+    isEmergency: false,
+    warningTitle: 'Within your target range',
+    warningMessage: `Your ${label} reading (${val} mmol/L) is within the range ${who(r)} set for you.`,
+    recommendation: 'Keep following your plan.',
+  };
+}
+
+function assessBloodPressurePersonal(sys: number, dia: number, pulse: number | undefined, r: AlertRanges): ClinicalAssessment {
+  const v = r.values;
+  const pulseWarning =
+    pulse && pulse < 50 ? ` Pulse of ${pulse} bpm is slow (bradycardia).` : pulse && pulse > 100 ? ` Pulse of ${pulse} bpm is fast (tachycardia).` : '';
+  if (sys > v.bp_crisis_systolic || dia > v.bp_crisis_diastolic) {
+    return {
+      isOutOfRange: true,
+      severity: 'CRITICAL',
+      status: 'HYPERTENSIVE_CRISIS',
+      isEmergency: true,
+      warningTitle: `Blood pressure crisis (> ${v.bp_crisis_systolic} / ${v.bp_crisis_diastolic} mmHg)`,
+      warningMessage: `Your blood pressure (${sys}/${dia} mmHg) is above the emergency level ${who(r)} set for you.${pulseWarning}`,
+      recommendation:
+        'Rest calmly for 5 minutes and measure again. If it stays this high or you have severe headache, blurred vision, chest discomfort or shortness of breath, call 999 or go to the nearest hospital emergency room.',
+    };
+  }
+  if (sys >= v.bp_systolic_high || dia >= v.bp_diastolic_high) {
+    return {
+      isOutOfRange: true,
+      severity: 'WARNING',
+      status: 'ABOVE_TARGET',
+      isEmergency: false,
+      warningTitle: 'Above your target range',
+      warningMessage: `Your blood pressure (${sys}/${dia} mmHg) is at or above ${v.bp_systolic_high}/${v.bp_diastolic_high} mmHg, the limit ${who(r)} set for you.${pulseWarning}`,
+      recommendation: 'Rest for 15 minutes and measure again. Take prescribed medicines as directed and mention repeated high readings to your doctor.',
+    };
+  }
+  if (sys < v.bp_systolic_low || dia < v.bp_diastolic_low) {
+    return {
+      isOutOfRange: true,
+      severity: 'WARNING',
+      status: 'BELOW_TARGET',
+      isEmergency: false,
+      warningTitle: 'Below your target range',
+      warningMessage: `Your blood pressure (${sys}/${dia} mmHg) is below ${v.bp_systolic_low}/${v.bp_diastolic_low} mmHg, the lower limit ${who(r)} set for you.${pulseWarning}`,
+      recommendation: 'Sit or lie down, drink fluids and avoid standing up quickly. Contact your doctor if you feel dizzy or faint.',
+    };
+  }
+  return {
+    isOutOfRange: Boolean(pulseWarning),
+    severity: pulseWarning ? 'WARNING' : 'NORMAL',
+    status: 'WITHIN_TARGET',
+    isEmergency: false,
+    warningTitle: 'Within your target range',
+    warningMessage: `Your blood pressure (${sys}/${dia} mmHg) is within the range ${who(r)} set for you.${pulseWarning}`,
+    recommendation: 'Keep following your plan.',
+  };
+}

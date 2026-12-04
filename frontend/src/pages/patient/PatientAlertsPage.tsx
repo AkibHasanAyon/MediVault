@@ -1,25 +1,18 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { ShieldAlert, CheckCircle2, PhoneCall, Info } from 'lucide-react';
 import { EmptyState, ErrorRetry, LoadingBlock } from '../../components/common/States';
 import { vitalsApi, DangerAlert } from '../../api/vitals';
 import { getApiErrorMessage } from '../../utils/apiError';
 import { useToast } from '../../context/ToastContext';
+import { alertRangesApi, AlertRanges } from '../../api/alertRanges';
+import { AlertRangesTable } from '../../components/patient/AlertRangesTable';
 
 const ALERT_LABEL: Record<string, string> = {
   HYPOGLYCEMIA: 'Low blood glucose',
   HYPERGLYCEMIA: 'Very high blood glucose',
   HYPERTENSIVE_CRISIS: 'Blood pressure crisis range',
 };
-
-/**
- * The thresholds the backend alert engine uses (apps/health_logs/alert_engine.py). Shown as
- * proposed values: the design (P31c) requires clinical approval before they are final.
- */
-const THRESHOLDS = [
-  { name: 'Low blood glucose (hypoglycaemia)', rule: 'Below 3.9 mmol/L' },
-  { name: 'Very high blood glucose (hyperglycaemia)', rule: 'Above 16.0 mmol/L' },
-  { name: 'Blood pressure crisis range', rule: 'Systolic above 180 or diastolic above 120 mmHg' },
-];
 
 type Filter = 'ALL' | 'OPEN' | 'SEEN';
 
@@ -30,6 +23,20 @@ export const PatientAlertsPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('ALL');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [ranges, setRanges] = useState<AlertRanges | null>(null);
+
+  useEffect(() => {
+    alertRangesApi
+      .mine()
+      .then(setRanges)
+      .catch(() => setRanges(null));
+  }, []);
+
+  // Opened from a "your doctor changed your ranges" notice: go straight to the ranges.
+  const location = useLocation();
+  useEffect(() => {
+    if (ranges && location.hash === '#ranges') document.getElementById('ranges')?.scrollIntoView({ block: 'start' });
+  }, [ranges, location.hash]);
 
   const load = useCallback(async () => {
     try {
@@ -140,24 +147,36 @@ export const PatientAlertsPage: React.FC = () => {
         </ul>
       )}
 
-      <section className="bg-white rounded-card border border-slate-200 p-4 sm:p-5">
-        <h2 className="text-card-title text-slate-900 flex items-center gap-2">
-          <Info className="w-5 h-5 text-medivault-info" /> When MediVault raises an alert
+      <section id="ranges" className="bg-white rounded-card border border-slate-200 p-4 sm:p-5 space-y-3 scroll-mt-40" aria-labelledby="ranges-title">
+        <h2 id="ranges-title" className="text-card-title text-slate-900 flex items-center gap-2">
+          <Info className="w-5 h-5 text-medivault-info" /> When MediVault warns you
         </h2>
-        <p className="text-caption text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 inline-block mt-2">
-          Proposed thresholds — require clinical approval
-        </p>
-        <dl className="mt-3 divide-y divide-slate-100">
-          {THRESHOLDS.map((th) => (
-            <div key={th.name} className="py-2 flex flex-wrap justify-between gap-2">
-              <dt className="text-body text-slate-900">{th.name}</dt>
-              <dd className="text-body font-semibold text-slate-900">{th.rule}</dd>
-            </div>
-          ))}
-        </dl>
-        <p className="text-caption text-slate-500 mt-2">
-          Your doctor may set different targets for you. Follow their advice over these general ranges.
-        </p>
+        {!ranges ? (
+          <p className="text-secondary text-slate-500">Loading your ranges…</p>
+        ) : (
+          <>
+            <p className="text-secondary text-slate-700">
+              {ranges.is_custom ? (
+                <>
+                  <strong>{ranges.set_by_name || 'Your doctor'}</strong> set personal ranges for you
+                  {ranges.set_at ? ` on ${new Date(ranges.set_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}.
+                  {ranges.reason ? ` Reason: “${ranges.reason}”.` : ''} Only a doctor can change them, during a visit.
+                </>
+              ) : (
+                <>These are the general ranges. Your doctor can set personal ranges for you during a visit.</>
+              )}
+            </p>
+            <AlertRangesTable ranges={ranges} />
+            {!ranges.is_custom && (
+              <p className="text-caption text-slate-500">
+                With the general ranges, blood pressure warnings are graded in steps (elevated, stage 1, stage 2) from 121/81 mmHg.
+              </p>
+            )}
+            <p className="text-caption text-slate-500">
+              Warnings can be wrong if a reading was entered incorrectly. If you feel severely unwell, call 999 whatever the app shows.
+            </p>
+          </>
+        )}
       </section>
     </main>
   );

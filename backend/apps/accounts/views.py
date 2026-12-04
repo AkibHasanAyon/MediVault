@@ -20,6 +20,39 @@ from .services.otp_service import OTPService, OTPCooldownActive
 from apps.notifications.services import MessagingService
 
 
+NO_EMAIL_MESSAGE = (
+    "This account has no email address. MediVault sends sign-in codes by email only — "
+    "ask the clinic desk or MediVault support to add your email."
+)
+
+
+def send_verification_code(user, enforce_cooldown=True):
+    """
+    Issue a code and email it. Returns None when sent, or the error Response to return.
+    Codes are sent by email only (no SMS gateway); a phone number can still be used to sign in,
+    the code then goes to the account's email.
+    """
+    if not user.email:
+        return Response({"success": False, "code": "NO_EMAIL_ON_ACCOUNT", "message": NO_EMAIL_MESSAGE},
+                        status=status.HTTP_409_CONFLICT)
+    try:
+        otp_code = OTPService.generate_otp(user.email, secondary_identifier=user.phone_number,
+                                           enforce_cooldown=enforce_cooldown)
+    except OTPCooldownActive as exc:
+        return Response(
+            {"success": False, "message": str(exc), "data": {"resend_countdown_seconds": exc.seconds_remaining}},
+            status=status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+    sent = MessagingService.send_otp(recipient_phone=user.phone_number, recipient_email=user.email,
+                                     otp_code=otp_code, user_name=user.full_name)
+    if not sent:
+        return Response({"success": False, "code": "CODE_NOT_SENT",
+                         "message": "We could not send the code to your email. Please try again in a few minutes."},
+                        status=status.HTTP_503_SERVICE_UNAVAILABLE)
+    return None
+
+
+
 class RegisterView(views.APIView):
     """
     Registers a new user (Patient, Doctor, or Clinic Assistant).
@@ -35,11 +68,22 @@ class RegisterView(views.APIView):
 
         # A real Bangladesh mobile number is required (T10.49). Generated placeholder numbers
         # could belong to a real person, blocking their sign-up and mis-matching walk-in lookups.
+        missing = {}
         if not data.get('phone_number'):
-            return Response(
-                {"success": False, "errors": {"phone_number": ["Enter your mobile number."]}, "message": "Validation failed."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            missing['phone_number'] = ["Enter your mobile number."]
+        if not data.get('email'):
+            # Verification codes are sent by email only.
+            missing['email'] = ["Enter your email address. Your sign-in code is sent there."]
+        if str(data.get('role', '')).upper() == 'ASSISTANT':
+            # An administrator approves the desk for a named clinic (T10.52).
+            from apps.clinics.models import Clinic
+            clinic_ok = False
+            try:
+                clinic_ok = bool(data.get('clinic_id')) and Clinic.objects.filter(id=data.get('clinic_id'), is_active=True).exists()
+            except (ValueError, DjangoValidationError):
+                clinic_ok = False
+            if not clinic_ok:
+                missing['clinic_id'] = ["Choose the clinic where you work."]
         accepted = str(request.data.get('accept_terms', '')).lower() in ('true', '1', 'yes', 'on')
 
         # If no password provided, supply a compliant temporary password
@@ -48,6 +92,8 @@ class RegisterView(views.APIView):
 
         serializer = UserRegistrationSerializer(data=data)
         errors = {} if serializer.is_valid() else dict(serializer.errors)
+        for field, msgs in missing.items():
+            errors.setdefault(field, msgs)
         if not accepted:
             errors['accept_terms'] = ["Please read and accept the Terms of use and Privacy notice."]
         if errors:
@@ -118,22 +164,9 @@ class RegisterView(views.APIView):
                     }
                 )
 
-        identifier = user.email or user.phone_number
-        secondary = user.phone_number if identifier == user.email else user.email
-        try:
-            otp_code = OTPService.generate_otp(identifier, secondary_identifier=secondary, enforce_cooldown=True)
-        except OTPCooldownActive as exc:
-            return Response(
-                {"success": False, "message": str(exc), "data": {"resend_countdown_seconds": exc.seconds_remaining}},
-                status=status.HTTP_429_TOO_MANY_REQUESTS,
-            )
-
-        MessagingService.send_otp(
-            recipient_phone=user.phone_number,
-            recipient_email=user.email,
-            otp_code=otp_code,
-            user_name=user.full_name
-        )
+        problem = send_verification_code(user)
+        if problem is not None:
+            return problem
 
         delivery_channel = MessagingService.get_backend()
         message = (
@@ -292,31 +325,17 @@ class RequestOTPView(views.APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
 
-        identifier = user.email or user.phone_number
-        secondary = user.phone_number if identifier == user.email else user.email
-        try:
-            otp_code = OTPService.generate_otp(identifier, secondary_identifier=secondary, enforce_cooldown=True)
-        except OTPCooldownActive as exc:
-            return Response(
-                {"success": False, "message": str(exc), "data": {"resend_countdown_seconds": exc.seconds_remaining}},
-                status=status.HTTP_429_TOO_MANY_REQUESTS,
-            )
+        problem = send_verification_code(user)
+        if problem is not None:
+            return problem
 
-        MessagingService.send_otp(
-            recipient_phone=user.phone_number,
-            recipient_email=user.email,
-            otp_code=otp_code,
-            user_name=user.full_name
-        )
-
-        delivery_channel = MessagingService.get_backend()
         return Response(
             {
                 "success": True,
                 # Never echo the account's other identifier (email <-> phone) back to the caller.
-                "message": "Verification code dispatched.",
+                "message": "Verification code sent by email.",
                 "data": {
-                    "channel": delivery_channel,
+                    "channel": "email",
                     "resend_countdown_seconds": OTPService.RESEND_COOLDOWN_SECONDS,
                 }
             },
@@ -352,30 +371,17 @@ class ResendOTPView(views.APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
 
-        identifier = user.email or user.phone_number
-        secondary = user.phone_number if identifier == user.email else user.email
-        try:
-            otp_code = OTPService.generate_otp(identifier, secondary_identifier=secondary, enforce_cooldown=True)
-        except OTPCooldownActive as exc:
-            return Response(
-                {"success": False, "message": str(exc), "data": {"resend_countdown_seconds": exc.seconds_remaining}},
-                status=status.HTTP_429_TOO_MANY_REQUESTS,
-            )
-
-        MessagingService.send_otp(
-            recipient_phone=user.phone_number,
-            recipient_email=user.email,
-            otp_code=otp_code,
-            user_name=user.full_name
-        )
+        problem = send_verification_code(user)
+        if problem is not None:
+            return problem
 
         return Response(
             {
                 "success": True,
-                "message": "Fresh 6-digit verification code dispatched.",
+                "message": "A new code was sent by email.",
                 "data": {
                     "resend_countdown_seconds": 60,
-                    "channel": MessagingService.get_backend()
+                    "channel": "email",
                 }
             },
             status=status.HTTP_200_OK
@@ -406,6 +412,8 @@ def _clinic_doctor_rows(associations):
             "specialty": a.doctor.primary_specialty,
             "chamber_number": a.chamber_number,
             "is_verified": a.doctor.is_verified_practitioner,
+            "session_days": a.session_days,
+            "session_hours": f"{a.session_start_time:%H:%M}–{a.session_end_time:%H:%M}" if a.session_start_time and a.session_end_time else "",
         }
         for a in associations
     ]
@@ -420,6 +428,16 @@ def build_profile_payload(user) -> dict:
     """
     data = UserSerializer(user).data
     data['terms_accepted'] = has_current_consent(user)
+    if hasattr(user, 'patient_profile'):
+        pp = user.patient_profile
+        data['health_profile'] = {
+            'date_of_birth': str(pp.date_of_birth) if pp.date_of_birth else None,
+            'gender': pp.gender,
+            'blood_group': pp.blood_group,
+            'height_cm': float(pp.height_cm) if pp.height_cm is not None else None,
+            'known_allergies': pp.known_allergies,
+            'emergency_contact_phone': pp.emergency_contact_phone,
+        }
     data['terms_version_current'] = CURRENT_TERMS_VERSION
     if hasattr(user, 'patient_profile'):
         data['patient_profile_id'] = str(user.patient_profile.id)
@@ -428,6 +446,7 @@ def build_profile_payload(user) -> dict:
         data['doctor_profile_id'] = str(dp.id)
         data['bmdc_number'] = getattr(dp, 'bmdc_number', '')
         data['is_verified_practitioner'] = dp.is_verified_practitioner
+        data['verified_at'] = dp.verified_at.isoformat() if dp.verified_at else None
         data['specialty'] = dp.primary_specialty
         clinics = [
             {
@@ -445,6 +464,7 @@ def build_profile_payload(user) -> dict:
         ap = user.assistant_profile
         data['assistant_profile_id'] = str(ap.id)
         data['desk_serial'] = ap.desk_serial
+        data['desk_active'] = ap.is_active
         if ap.clinic:
             data['clinic_id'] = str(ap.clinic.id)
             data['clinic_name'] = ap.clinic.name
@@ -465,23 +485,55 @@ class UserProfileView(views.APIView):
         data = build_profile_payload(user)
         return Response({"success": True, "data": data, **data})
 
+    PATIENT_FIELDS = {'full_name', 'date_of_birth', 'gender', 'blood_group', 'height_cm', 'known_allergies',
+                      'emergency_contact_phone'}
+
     def patch(self, request):
         """
-        Self-service profile settings. Only the UI language can be changed here; identity fields
-        (name, phone, email, role) are not self-editable through this endpoint.
+        Self-service settings (T10.37). Everyone: preferred_language. Patients also: their name and
+        health profile. Role, phone and email are never editable here (phone/email changes need
+        verification; staff names appear on prescriptions and are changed by an administrator).
         """
+        from .serializers import PatientSelfProfileSerializer
         user = request.user
-        unknown = set(request.data) - {'preferred_language'}
+        allowed = {'preferred_language'} | (self.PATIENT_FIELDS if hasattr(user, 'patient_profile') else set())
+        if hasattr(user, 'assistant_profile'):
+            allowed |= {'desk_serial'}
+        unknown = set(request.data) - allowed
         if unknown:
             return Response({"error": f"These fields cannot be changed here: {', '.join(sorted(unknown))}."},
                             status=status.HTTP_403_FORBIDDEN)
-        lang = request.data.get('preferred_language')
-        valid = {c[0] for c in User.Language.choices}
-        if lang not in valid:
-            return Response({"preferred_language": [f"Choose one of: {', '.join(sorted(valid))}."]},
-                            status=status.HTTP_400_BAD_REQUEST)
-        user.preferred_language = lang
-        user.save(update_fields=['preferred_language'])
+        if 'preferred_language' in request.data:
+            lang = request.data.get('preferred_language')
+            valid = {c[0] for c in User.Language.choices}
+            if lang not in valid:
+                return Response({"preferred_language": [f"Choose one of: {', '.join(sorted(valid))}."]},
+                                status=status.HTTP_400_BAD_REQUEST)
+            user.preferred_language = lang
+            user.save(update_fields=['preferred_language'])
+        if 'desk_serial' in request.data:
+            label = str(request.data.get('desk_serial') or '').strip()
+            if not 1 <= len(label) <= 50:
+                return Response({"success": False, "errors": {"desk_serial": ["Use 1–50 characters, e.g. Desk-2."]}},
+                                status=status.HTTP_400_BAD_REQUEST)
+            ap = user.assistant_profile
+            ap.desk_serial = label
+            ap.save(update_fields=['desk_serial'])
+        patient_data = {k: v for k, v in request.data.items() if k in self.PATIENT_FIELDS}
+        if patient_data:
+            ser = PatientSelfProfileSerializer(data=patient_data, partial=True)
+            if not ser.is_valid():
+                return Response({"success": False, "errors": ser.errors, "message": "Please check your details."},
+                                status=status.HTTP_400_BAD_REQUEST)
+            v = dict(ser.validated_data)
+            if 'full_name' in v:
+                user.full_name = v.pop('full_name')
+                user.save(update_fields=['full_name'])
+            if v:
+                pp = user.patient_profile
+                for k, val in v.items():
+                    setattr(pp, k, val)
+                pp.save(update_fields=list(v))
         data = build_profile_payload(user)
         return Response({"success": True, "data": data, **data})
 
@@ -504,3 +556,24 @@ class ConsentView(views.APIView):
         user.terms_version = CURRENT_TERMS_VERSION
         user.save(update_fields=['terms_accepted_at', 'terms_version'])
         return Response({"success": True, "data": build_profile_payload(user)})
+
+
+class DataExportView(views.APIView):
+    """GET /api/v1/auth/export/ — the patient's own data as a ZIP (T10.71, design P34)."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        from django.http import HttpResponse
+        from apps.notifications.inbox import notify
+        from .export import build_export
+        user = request.user
+        if not hasattr(user, 'patient_profile'):
+            return Response({"error": "Data export is available for patient accounts."}, status=status.HTTP_403_FORBIDDEN)
+        data = build_export(user)
+        notify(user, 'DATA_EXPORT', "Your data was downloaded",
+               f"A copy of your MediVault data was downloaded on {timezone.localtime():%d %b %Y at %H:%M}. "
+               "If this was not you, sign out everywhere and contact support.", '/patient/privacy')
+        resp = HttpResponse(data, content_type='application/zip')
+        resp['Content-Disposition'] = f'attachment; filename="medivault-export-{timezone.localdate()}.zip"'
+        resp['Cache-Control'] = 'no-store'
+        return resp

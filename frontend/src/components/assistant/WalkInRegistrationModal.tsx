@@ -18,9 +18,9 @@ type NotificationStatus = 'SUBMITTED' | 'FAILED' | 'NO_CONTACT';
 
 /** Honest SMS wording (PRD AS-7): "submitted" is not "delivered". */
 const NOTIFICATION_TEXT: Record<NotificationStatus, { text: string; tone: string }> = {
-  SUBMITTED: { text: 'Token message submitted to the patient. Delivery is not confirmed.', tone: 'text-slate-600' },
+  SUBMITTED: { text: 'Token email sent to the patient. Delivery is not confirmed.', tone: 'text-slate-600' },
   FAILED: { text: 'The token message could not be sent. Tell the patient their token number in person.', tone: 'text-rose-700' },
-  NO_CONTACT: { text: 'No phone or email on file, so no message was sent. Tell the patient their token number.', tone: 'text-amber-700' },
+  NO_CONTACT: { text: 'No email on file, so no message was sent (MediVault does not send SMS). Tell the patient their token number.', tone: 'text-amber-700' },
 };
 
 export const WalkInRegistrationModal: React.FC<WalkInRegistrationModalProps> = ({
@@ -33,6 +33,7 @@ export const WalkInRegistrationModal: React.FC<WalkInRegistrationModalProps> = (
   const verifiedDoctors = doctors.filter((d) => d.is_verified);
   const [phone, setPhone] = useState('');
   const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
   const [gender, setGender] = useState('MALE');
   const [doctorId, setDoctorId] = useState('');
   // Step 1 (design A03/A03a): look the number up before registering anyone.
@@ -82,7 +83,7 @@ export const WalkInRegistrationModal: React.FC<WalkInRegistrationModalProps> = (
       const res = await queueApi.assignToken({
         patient_phone: phone.trim(),
         // Existing patients keep their registered name; only new patients send one.
-        ...(lookup.found ? {} : { patient_name: name.trim(), gender }),
+        ...(lookup.found ? {} : { patient_name: name.trim(), gender, ...(email.trim() ? { patient_email: email.trim() } : {}) }),
         ...(lookup.found && forWhom ? { family_member_id: forWhom } : {}),
         doctor_id: doctorId,
         clinic_id: clinicId,
@@ -108,6 +109,7 @@ export const WalkInRegistrationModal: React.FC<WalkInRegistrationModalProps> = (
     setError(null);
     setPhone('');
     setName('');
+    setEmail('');
     setGender('MALE');
     setLookup(null);
     setForWhom('');
@@ -272,6 +274,22 @@ export const WalkInRegistrationModal: React.FC<WalkInRegistrationModalProps> = (
                   onChange={(e) => setName(e.target.value)}
                   className="w-full p-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none"
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Email <span className="font-normal text-slate-500">(optional)</span>
+                </label>
+                <input
+                  type="email"
+                  placeholder="name@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full p-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                />
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Needed for the patient to sign in to MediVault later and to get their token by email. Codes are sent by email only.
+                </p>
               </div>
 
               <div>

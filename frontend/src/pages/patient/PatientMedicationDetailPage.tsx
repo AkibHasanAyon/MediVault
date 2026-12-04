@@ -6,6 +6,7 @@ import { medicationsApi, Medication, DoseLog, MedicationAdherenceStats } from '.
 import { prescriptionsApi } from '../../api/prescriptions';
 import { getApiErrorMessage } from '../../utils/apiError';
 import { ReminderTimesEditor } from '../../components/patient/ReminderTimesEditor';
+import { SupplyEditor } from '../../components/patient/SupplyEditor';
 
 const ACTION_LABEL: Record<DoseLog['action'], { label: string; cls: string; Icon: React.FC<{ className?: string }> }> = {
   TAKEN: { label: 'Taken', cls: 'text-emerald-700', Icon: CheckCircle2 },
@@ -108,13 +109,14 @@ export const PatientMedicationDetailPage: React.FC = () => {
               <div>
                 <dt className="text-caption text-slate-500">Supply</dt>
                 <dd className={med.refill_alert ? 'text-amber-800 font-semibold' : 'text-slate-900'}>
-                  {med.refill_remaining_doses} doses left{med.refill_alert ? ' — refill soon' : ''}
+                  {med.supply_tracked ? `${med.refill_remaining_doses} doses left${med.refill_alert ? ' — refill soon' : ''}` : 'Not tracked'}
                 </dd>
               </div>
             </dl>
           </section>
 
           {med.review_status === 'CONFIRMED' && med.is_active && <ReminderTimesEditor med={med} onSaved={setMed} />}
+          {med.review_status === 'CONFIRMED' && med.is_active && <SupplyEditor med={med} onSaved={setMed} />}
 
           <section className="bg-white rounded-card border border-slate-200 p-5">
             <h2 className="text-section text-slate-900">Last 30 days</h2>

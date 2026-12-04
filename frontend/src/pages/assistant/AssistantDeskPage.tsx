@@ -6,6 +6,7 @@ import { useQueueWebSocket } from '../../hooks/useQueueWebSocket';
 import { Users, UserPlus, Tv, TrendingUp, Clock, CheckCircle2, AlertCircle } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { PendingApprovalCard } from '../../components/common/PendingApprovalCard';
 
 export const AssistantDeskPage: React.FC = () => {
   const { user } = useAuth();
@@ -39,6 +40,26 @@ export const AssistantDeskPage: React.FC = () => {
   useQueueWebSocket(clinicId, undefined, () => {
     loadData();
   });
+
+  // Until an administrator approves the desk (T10.52), the queue tools stay closed.
+  if (user?.desk_active === false || !clinicId) {
+    return (
+      <main className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-4">
+        <h1 className="text-page-title text-slate-900">Clinic desk</h1>
+        <PendingApprovalCard title={clinicId ? 'Your desk is waiting for approval' : 'No clinic is linked to this account'}>
+          {clinicId ? (
+            <p>
+              You registered for {user?.clinic_name}
+              {user?.clinic_branch ? `, ${user.clinic_branch}` : ''}. A MediVault administrator activates your desk once the clinic
+              confirms you. Issuing tokens and the live queue open after that.
+            </p>
+          ) : (
+            <p>Ask MediVault support to link your account to your clinic. The desk opens once it is linked and approved.</p>
+          )}
+        </PendingApprovalCard>
+      </main>
+    );
+  }
 
   return (
     <div className="flex-1 flex flex-col">

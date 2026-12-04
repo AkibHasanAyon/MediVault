@@ -85,6 +85,15 @@ class AppointmentSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"clinic": "This clinic is not taking appointments."})
         if day is not None and day < timezone.localdate():
             raise serializers.ValidationError({"scheduled_date": "Choose today or a future date."})
+        # One active booking per person, doctor and day.
+        request = self.context.get('request')
+        patient = getattr(getattr(request, 'user', None), 'patient_profile', None)
+        if patient is not None and doctor is not None and day is not None and Appointment.objects.filter(
+            patient=patient, family_member=attrs.get('family_member'), doctor=doctor, scheduled_date=day,
+            status=Appointment.Status.BOOKED,
+        ).exists():
+            raise serializers.ValidationError(
+                {"scheduled_date": "There is already a booking with this doctor on this day. Cancel it first to change the time."})
         return attrs
 
 
@@ -111,6 +120,8 @@ class QueueEntrySerializer(serializers.ModelSerializer):
             'family_member',
             'family_member_name',
             'appointment',
+            'notification_status',
+            'notified_at',
             'token_number',
             'token_display',
             'queue_date',
@@ -121,7 +132,7 @@ class QueueEntrySerializer(serializers.ModelSerializer):
             'created_at',
             'updated_at',
         ]
-        read_only_fields = ['id', 'token_number', 'token_display', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'token_number', 'token_display', 'notification_status', 'notified_at', 'created_at', 'updated_at']
 
 
 class AssignTokenSerializer(serializers.Serializer):

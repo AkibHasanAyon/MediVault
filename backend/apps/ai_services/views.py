@@ -112,18 +112,39 @@ class AskAIView(APIView):
 
         patient = user.patient_profile
 
-        # Get or create conversation thread
+        # Get or create conversation thread. Mode, person and record are fixed at the start.
         if conv_id:
             try:
-                conversation = AIConversation.objects.get(id=conv_id, patient=patient)
+                conversation = AIConversation.objects.select_related('family_member', 'document').get(id=conv_id, patient=patient)
             except AIConversation.DoesNotExist:
                 return Response({"error": "Conversation not found or access denied."}, status=status.HTTP_404_NOT_FOUND)
         else:
+            from apps.documents.models import MedicalDocument
+            from apps.patients.models import FamilyMember
+            family_member, document = None, None
+            if data.get('document_id'):
+                document = MedicalDocument.objects.filter(id=data['document_id'], patient=patient).select_related('family_member').first()
+                if document is None:
+                    return Response({"error": "Record not found."}, status=status.HTTP_404_NOT_FOUND)
+                family_member = document.family_member
+                mode = AIConversation.Mode.DOCUMENT
+            else:
+                mode = data.get('mode') or AIConversation.Mode.RECORDS
+                if mode == AIConversation.Mode.DOCUMENT:
+                    return Response({"document_id": ["Choose the record to explain."]}, status=status.HTTP_400_BAD_REQUEST)
+                if data.get('family_member_id') and mode == AIConversation.Mode.RECORDS:
+                    family_member = FamilyMember.objects.filter(id=data['family_member_id'], primary_account=patient).first()
+                    if family_member is None:
+                        return Response({"error": "Family profile not found."}, status=status.HTTP_404_NOT_FOUND)
             first_words = " ".join(question.split()[:5])
+            title = f"{first_words}..." if len(first_words) < len(question) else question
+            if document is not None:
+                title = f"Explain: {document.title or document.get_document_type_display()}"
             conversation = AIConversation.objects.create(
                 patient=patient,
-                title=f"{first_words}..." if len(first_words) < len(question) else question,
-                language='bn' if lang in ['bn', 'banglish'] else 'en'
+                title=title[:255],
+                language='bn' if lang in ['bn', 'banglish'] else 'en',
+                mode=mode, family_member=family_member, document=document,
             )
 
         # 1. Check for unsafe medical prescription / diagnosis request
@@ -155,90 +176,46 @@ class AskAIView(APIView):
                 "message_id": str(ai_msg.id)
             }, status=status.HTTP_200_OK)
 
-        # 2. Build holistic Patient Health Profile Context
-        patient_summary = [f"Patient Name: {user.full_name}"]
-        if patient.blood_group:
-            patient_summary.append(f"Blood Group: {patient.blood_group}")
-        if patient.gender:
-            patient_summary.append(f"Gender: {patient.gender}")
-        if patient.date_of_birth:
-            patient_summary.append(f"Date of Birth: {patient.date_of_birth}")
-
-        # Active Medications
-        try:
-            from apps.medications.models import PatientMedicationSchedule
-            active_meds = PatientMedicationSchedule.objects.filter(patient=patient, is_active=True)
-            if active_meds.exists():
-                med_list = [f"- {m.brand_name} {m.dosage_pattern} ({m.timing_relation or 'as directed'})" for m in active_meds[:8]]
-                patient_summary.append("Active Prescribed Medications:\n" + "\n".join(med_list))
-        except Exception:
-            pass
-
-        # Recent Vitals
-        try:
-            from apps.health_logs.models import BloodGlucoseLog, BloodPressureLog, WeightLog
-            recent_glucose = BloodGlucoseLog.objects.filter(patient=patient).order_by('-measurement_date', '-measurement_time').first()
-            if recent_glucose:
-                patient_summary.append(f"Latest Blood Glucose: {recent_glucose.glucose_value} mmol/L ({recent_glucose.meal_context}) on {recent_glucose.measurement_date}")
-
-            recent_bp = BloodPressureLog.objects.filter(patient=patient).order_by('-measurement_date', '-measurement_time').first()
-            if recent_bp:
-                patient_summary.append(f"Latest Blood Pressure: {recent_bp.systolic}/{recent_bp.diastolic} mmHg on {recent_bp.measurement_date}")
-
-            recent_weight = WeightLog.objects.filter(patient=patient).order_by('-measurement_date').first()
-            if recent_weight:
-                patient_summary.append(f"Latest Weight: {recent_weight.weight_kg} kg")
-        except Exception:
-            pass
-
-        # Recent Uploaded Medical Documents & Structured Findings
-        try:
-            from apps.documents.models import MedicalDocument, DocumentEntity
-            recent_docs = MedicalDocument.objects.filter(patient=patient).order_by('-document_date')[:5]
-            if recent_docs.exists():
-                docs_summary = []
-                for d in recent_docs:
-                    clinician = f"by {d.issuing_doctor_name}" if d.issuing_doctor_name else ""
-                    clinic = f"at {d.issuing_clinic_name}" if d.issuing_clinic_name else ""
-                    docs_summary.append(f"- {d.title or d.document_type} ({d.document_date}) {clinician} {clinic}".strip())
-                patient_summary.append("Uploaded Health Documents:\n" + "\n".join(docs_summary))
-
-            # Include All Recent Extracted Lab Findings across patient's documents
-            recent_entities = DocumentEntity.objects.filter(
-                document__patient=patient
-            ).select_related('document').order_by('-document__document_date', '-created_at')[:40]
-            if recent_entities.exists():
-                lab_lines = []
-                for e in recent_entities:
-                    ref = f" (Ref: {e.reference_range})" if e.reference_range else ""
-                    unit = f" {e.unit}" if e.unit else ""
-                    lab_lines.append(f"- {e.entity_name}: {e.entity_value}{unit}{ref} [from {e.document.title}]")
-                patient_summary.append("Recent Laboratory Findings & Measurements (From Uploaded Reports):\n" + "\n".join(lab_lines))
-        except Exception:
-            pass
-
-        # 3. Retrieve relevant document chunks via RAG
-        retriever = RAGRetriever()
-        chunks = retriever.retrieve_context(patient_id=str(patient.id), query_text=question, top_k=4)
-
-        # Only records that actually match the question are cited (PRD AI-1). Unmatched recent
-        # records may give the model background but are labelled as such and never cited.
-        matched_chunks = [c for c in chunks if c.get('matched', True)]
-        context_blocks = []
-        cited_ids = []
-        for c in matched_chunks:
-            if c.get("document_id"):
+        # 2-3. Context for this conversation's mode, for this person only (T10.35).
+        from .context import build_profile_context, build_document_context, profile_documents
+        mode = conversation.mode
+        matched_chunks, cited_ids = [], []
+        if mode == AIConversation.Mode.GENERAL:
+            patient_profile_str = "General education mode: no personal records are attached."
+            context_str = "None. Do not refer to or guess anything about the person's own health records."
+            mode_directive = ("Answer as general health education only. Say clearly that the answer is not personalised "
+                              "and does not interpret the person's records.")
+        elif mode == AIConversation.Mode.DOCUMENT and conversation.document_id:
+            doc = conversation.document
+            patient_profile_str = f"Person: {conversation.family_member.full_name if conversation.family_member else user.full_name}"
+            context_str = build_document_context(doc)
+            cited_ids = [str(doc.id)]
+            matched_chunks = [{"document_id": str(doc.id), "title": doc.title or doc.get_document_type_display(),
+                               "date": str(doc.document_date), "type": doc.document_type, "matched": True,
+                               "content": context_str[:600]}]
+            mode_directive = ("Explain ONLY this record in simple words. Restate values exactly as written; where the source gives "
+                              "no reference range, say so and do not label the value normal or abnormal. Do not diagnose or "
+                              "suggest treatment changes. End by suggesting what the person could ask their doctor.")
+        else:
+            patient_profile_str = build_profile_context(patient, conversation.family_member)
+            retriever = RAGRetriever()
+            allowed = {str(i) for i in profile_documents(patient, conversation.family_member).values_list('id', flat=True)}
+            chunks = [c for c in retriever.retrieve_context(patient_id=str(patient.id), query_text=question, top_k=6)
+                      if c.get('document_id') and str(c['document_id']) in allowed][:4]
+            # Only records that actually match the question are cited (PRD AI-1).
+            matched_chunks = [c for c in chunks if c.get('matched', True)]
+            context_blocks = []
+            for c in matched_chunks:
                 cited_ids.append(c["document_id"])
-            context_blocks.append(f"Document [{c['title']} | Date: {c.get('date')}]:\n{c['content']}")
-
-        context_str = "\n\n---\n\n".join(context_blocks) if context_blocks else "No specific document excerpts found."
-        background = [c for c in chunks if not c.get('matched', True)]
-        if background:
-            context_str += (
-                "\n\n=== RECENT RECORDS (NOT MATCHED TO THE QUESTION; never cite them as the answer) ===\n"
-                + "\n\n---\n\n".join(f"Document [{c['title']} | Date: {c.get('date')}]:\n{c['content']}" for c in background)
-            )
-        patient_profile_str = "\n".join(patient_summary)
+                context_blocks.append(f"Document [{c['title']} | Date: {c.get('date')}]:\n{c['content']}")
+            context_str = "\n\n---\n\n".join(context_blocks) if context_blocks else "No specific document excerpts found."
+            background = [c for c in chunks if not c.get('matched', True)]
+            if background:
+                context_str += (
+                    "\n\n=== RECENT RECORDS (NOT MATCHED TO THE QUESTION; never cite them as the answer) ===\n"
+                    + "\n\n---\n\n".join(f"Document [{c['title']} | Date: {c.get('date')}]:\n{c['content']}" for c in background)
+                )
+            mode_directive = "Use only this person's records above; if they do not answer the question, say so."
 
         # 4. Build multi-turn context (last 6 messages)
         recent_messages = conversation.messages.order_by('-created_at')[:6]
@@ -265,6 +242,7 @@ class AskAIView(APIView):
             f"{question}\n\n"
             f"(Instruction: Be a warm, conversational personal health assistant and friend. "
             f"{lang_directive} "
+            f"{mode_directive} "
             f"Use clean markdown formatting with clear headings, bullet points, and bold text for readability. "
             f"Do not prescribe new prescription medications.)"
         )
@@ -288,6 +266,17 @@ class AskAIView(APIView):
                 answer = completion.choices[0].message.content.strip()
             except Exception as e:
                 logger.error("OpenAI API call failed in AskAIView: %s", str(e))
+
+        if not answer and mode == AIConversation.Mode.DOCUMENT and conversation.document_id:
+            from .context import offline_document_answer
+            answer = offline_document_answer(conversation.document, english=(lang == 'en'))
+        if not answer and mode == AIConversation.Mode.GENERAL:
+            answer = (
+                "General health questions need the AI service, which is not available right now. Please try again later, "
+                "or ask your doctor."
+                if lang == 'en' else
+                "সাধারণ স্বাস্থ্য প্রশ্নের উত্তর দিতে AI পরিষেবা লাগে, যা এই মুহূর্তে পাওয়া যাচ্ছে না। পরে আবার চেষ্টা করুন অথবা আপনার ডাক্তারকে জিজ্ঞাসা করুন।"
+            )
 
         if not answer:
             # Fallback friendly response when offline
@@ -332,7 +321,8 @@ class AskAIView(APIView):
             "answer": answer,
             "is_refusal": False,
             "cited_documents": matched_chunks,
-            "message_id": str(ai_msg.id)
+            "message_id": str(ai_msg.id),
+            "mode": conversation.mode,
         }, status=status.HTTP_200_OK)
 
 
@@ -347,7 +337,12 @@ class AIConversationViewSet(viewsets.ModelViewSet):
         user = self.request.user
         if not hasattr(user, 'patient_profile'):
             return AIConversation.objects.none()
-        return AIConversation.objects.filter(patient=user.patient_profile).prefetch_related('messages')
+        qs = AIConversation.objects.filter(patient=user.patient_profile).select_related('family_member', 'document')
+        if self.action == 'list':
+            # History follows the profile being viewed; general questions belong to the account holder.
+            from apps.common.params import scope_to_profile
+            qs = scope_to_profile(qs, self.request)
+        return qs
 
     def perform_create(self, serializer):
         if not hasattr(self.request.user, 'patient_profile'):

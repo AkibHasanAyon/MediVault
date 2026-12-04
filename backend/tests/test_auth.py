@@ -31,6 +31,7 @@ class TestAuthenticationEndpoints:
         User.objects.create_user(phone_number="+8801712345678", password="pwd", full_name="User 1")
         payload = {
             "phone_number": "01712345678",
+            "email": "user2@example.com",
             "password": "StrongPassword#2026",
             "full_name": "User 2"
         }

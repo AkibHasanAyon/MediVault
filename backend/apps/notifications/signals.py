@@ -50,8 +50,8 @@ def on_records_opened(sender, instance, created, **kwargs):
     if created and instance.action_summary == "Authorized consultation access via QR scan":
         notify(instance.share.patient.user, N.Kind.RECORDS_OPENED,
                f"{instance.doctor.user.full_name} opened your shared records",
-               "Access ends when the pass expires. You can revoke it any time under More > Active sharing.",
-               '/patient/more')
+               "Access ends when the pass expires. You can revoke it any time under More > Sharing history.",
+               '/patient/sharing')
 
 
 @receiver(pre_save, sender='documents.MedicalDocument')

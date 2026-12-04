@@ -7,7 +7,14 @@ export type NotificationKind =
   | 'DOCUMENT_FAILED'
   | 'RECORDS_OPENED'
   | 'QUEUE_TOKEN'
-  | 'FOLLOW_UP';
+  | 'FOLLOW_UP'
+  | 'ACCOUNT_APPROVED'
+  | 'ALERT_RANGES'
+  | 'LAB_ORDER'
+  | 'LAB_RESULT'
+  | 'LAB_REVIEWED'
+  | 'REPORT_VIEWED'
+  | 'DATA_EXPORT';
 
 export interface AppNotification {
   id: string;

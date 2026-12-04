@@ -63,10 +63,11 @@ def log_dose(medication, reminder, action_val, scheduled_time, skip_reason=""):
         )
         created = True
 
-    if now_taken and not was_taken and medication.refill_remaining_doses > 0:
+    tracked = medication.supply_updated_at is not None
+    if tracked and now_taken and not was_taken and medication.refill_remaining_doses > 0:
         medication.refill_remaining_doses -= 1
         medication.save(update_fields=['refill_remaining_doses'])
-    elif was_taken and not now_taken:
+    elif tracked and was_taken and not now_taken:
         medication.refill_remaining_doses += 1
         medication.save(update_fields=['refill_remaining_doses'])
 
@@ -169,6 +170,43 @@ class MedicationViewSet(viewsets.ModelViewSet):
                     MedicationReminder.objects.create(medication=medication, reminder_time=t,
                                                       label=f"Dose at {t.strftime('%H:%M')}", is_enabled=True)
         medication.refresh_from_db()
+        return Response({"success": True, "data": MedicationSerializer(medication).data})
+
+    @action(detail=True, methods=['post'], url_path='supply')
+    def set_supply(self, request, pk=None):
+        """
+        POST /api/v1/medications/{id}/supply/ (T10.28)
+          {"doses_on_hand": 28}  -> start or reset tracking with this count
+          {"add_doses": 30}      -> a refill was bought; add to the current count
+          {"doses_on_hand": null} -> stop tracking
+        Taking a dose counts down; refill alerts use the estimate only while tracking.
+        """
+        medication = self.get_object()
+        data = request.data
+        if 'add_doses' in data:
+            if medication.supply_updated_at is None:
+                return Response({"add_doses": ["Enter how many doses you have first."]}, status=status.HTTP_400_BAD_REQUEST)
+            try:
+                n = int(data.get('add_doses'))
+            except (TypeError, ValueError):
+                n = -1
+            if not 1 <= n <= 1000:
+                return Response({"add_doses": ["Enter a number from 1 to 1000."]}, status=status.HTTP_400_BAD_REQUEST)
+            medication.refill_remaining_doses = min(medication.refill_remaining_doses + n, 32767)
+        elif data.get('doses_on_hand') is None and 'doses_on_hand' in data:
+            medication.supply_updated_at = None
+            medication.save(update_fields=['supply_updated_at'])
+            return Response({"success": True, "data": MedicationSerializer(medication).data})
+        else:
+            try:
+                n = int(data.get('doses_on_hand'))
+            except (TypeError, ValueError):
+                n = -1
+            if not 0 <= n <= 2000:
+                return Response({"doses_on_hand": ["Enter a number from 0 to 2000."]}, status=status.HTTP_400_BAD_REQUEST)
+            medication.refill_remaining_doses = n
+        medication.supply_updated_at = timezone.now()
+        medication.save(update_fields=['refill_remaining_doses', 'supply_updated_at'])
         return Response({"success": True, "data": MedicationSerializer(medication).data})
 
     @action(detail=True, methods=['get'], url_path='history')

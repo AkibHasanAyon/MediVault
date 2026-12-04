@@ -146,8 +146,9 @@ export const vitalsApi = {
   },
 
   /** pulse_bpm is optional: never send a value the patient did not enter. */
-  logBP: async (log: { systolic_mmHg: number; diastolic_mmHg: number; pulse_bpm?: number; recorded_at?: string }) => {
+  logBP: async (log: { systolic_mmHg: number; diastolic_mmHg: number; pulse_bpm?: number; recorded_at?: string; notes?: string }) => {
     const payload: Record<string, unknown> = { systolic_mmHg: log.systolic_mmHg, diastolic_mmHg: log.diastolic_mmHg };
+    if (log.notes) payload.notes = log.notes;
     if (log.pulse_bpm != null && Number.isFinite(log.pulse_bpm)) payload.pulse_bpm = log.pulse_bpm;
     if (log.recorded_at) payload.recorded_at = log.recorded_at;
     const { data } = await apiClient.post('/health-logs/blood-pressure/', { ...payload, ...profileBody() });
@@ -160,9 +161,21 @@ export const vitalsApi = {
     return data.data || data;
   },
 
-  logWeight: async (log: { weight_kg: number; height_cm?: number; recorded_at?: string }) => {
+  logWeight: async (log: { weight_kg: number; height_cm?: number; recorded_at?: string; notes?: string }) => {
     const { data } = await apiClient.post('/health-logs/weight/', { ...log, ...profileBody() });
     return data;
+  },
+
+  /** Heart rate as its own entry: POST /health-logs/pulse/. */
+  logPulse: async (log: { pulse_bpm: number; at_rest?: boolean | null; notes?: string; recorded_at?: string }) => {
+    const { data } = await apiClient.post('/health-logs/pulse/', { ...log, ...profileBody() });
+    return data;
+  },
+
+  /** Readings of one kind within a date range, for Trends (newest first). */
+  getRange: async <T = any>(kind: 'glucose' | 'blood-pressure' | 'weight' | 'pulse', start: string, end: string): Promise<T[]> => {
+    const { data } = await apiClient.get(`/health-logs/${kind}/?start_date=${start}&end_date=${end}${profileQuery('&')}`);
+    return data.results || data.data || data;
   },
 
   /** POST /health-logs/symptoms/ (SymptomNoteSerializer). */

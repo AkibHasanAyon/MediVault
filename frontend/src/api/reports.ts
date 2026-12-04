@@ -20,7 +20,33 @@ export interface MonthlyReport {
   created_at: string;
 }
 
+export interface ReportShareLink {
+  id: string;
+  status: 'ACTIVE' | 'EXPIRED' | 'REVOKED';
+  created_at: string;
+  expires_at: string;
+  revoked_at: string | null;
+  view_count: number;
+  last_viewed_at: string | null;
+  /** Only returned once, when the link is created. */
+  path?: string;
+}
+
 export const reportsApi = {
+  /** Temporary read-only links to one report (P30). */
+  shareLinks: async (reportId: string): Promise<ReportShareLink[]> => {
+    const { data } = await apiClient.get(`/reports/${reportId}/share-links/`);
+    return data.data || [];
+  },
+  createShareLink: async (reportId: string, days: 1 | 3 | 7): Promise<ReportShareLink> => {
+    const { data } = await apiClient.post(`/reports/${reportId}/share-links/`, { expires_in_days: days });
+    return data.data;
+  },
+  revokeShareLink: async (linkId: string): Promise<ReportShareLink> => {
+    const { data } = await apiClient.post(`/reports/share-links/${linkId}/revoke/`);
+    return data.data;
+  },
+
   list: async (): Promise<MonthlyReport[]> => {
     const { data } = await apiClient.get('/reports/');
     return data?.results || data?.data || data || [];
