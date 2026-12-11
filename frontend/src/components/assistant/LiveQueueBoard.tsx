@@ -5,6 +5,7 @@ import { queueStateLabel } from '../../utils/queueLabels';
 import { getApiErrorMessage } from '../../utils/apiError';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { TokenMessageDialog, MESSAGE_LABEL } from './TokenMessageDialog';
+import { t, msg, getLanguage, dateLocale } from '../../i18n';
 
 interface LiveQueueBoardProps {
   entries: QueueEntry[];
@@ -24,22 +25,22 @@ interface Action {
 /** Buttons offered per state — mirrors the backend state machine (apps/appointments/services/queue_state.py). */
 const ACTIONS: Record<State, Action[]> = {
   WAITING: [
-    { label: 'Call', to: 'CALLED_IN', style: 'primary' },
-    { label: 'Skip', to: 'SKIPPED', style: 'quiet', confirm: 'Skip this patient for now? They can be returned to the queue later.' },
-    { label: 'No-show', to: 'NO_SHOW', style: 'danger', confirm: 'Mark this patient as not present? This counts towards today’s no-show rate.' },
+    { label: msg('Call'), to: 'CALLED_IN', style: 'primary' },
+    { label: msg('Skip'), to: 'SKIPPED', style: 'quiet', confirm: msg('Skip this patient for now? They can be returned to the queue later.') },
+    { label: msg('No-show'), to: 'NO_SHOW', style: 'danger', confirm: msg('Mark this patient as not present? This counts towards today’s no-show rate.') },
   ],
   CALLED_IN: [
-    { label: 'In chamber', to: 'IN_CHAMBER', style: 'primary' },
-    { label: 'Undo call', to: 'WAITING', style: 'quiet' },
-    { label: 'Skip', to: 'SKIPPED', style: 'quiet', confirm: 'Skip this patient for now? They can be returned to the queue later.' },
-    { label: 'No-show', to: 'NO_SHOW', style: 'danger', confirm: 'Mark this patient as not present? This counts towards today’s no-show rate.' },
+    { label: msg('In chamber'), to: 'IN_CHAMBER', style: 'primary' },
+    { label: msg('Undo call'), to: 'WAITING', style: 'quiet' },
+    { label: msg('Skip'), to: 'SKIPPED', style: 'quiet', confirm: msg('Skip this patient for now? They can be returned to the queue later.') },
+    { label: msg('No-show'), to: 'NO_SHOW', style: 'danger', confirm: msg('Mark this patient as not present? This counts towards today’s no-show rate.') },
   ],
-  IN_CHAMBER: [{ label: 'Done', to: 'DONE', style: 'primary', confirm: 'Mark this consultation as finished? This cannot be undone.' }],
+  IN_CHAMBER: [{ label: msg('Done'), to: 'DONE', style: 'primary', confirm: msg('Mark this consultation as finished? This cannot be undone.') }],
   SKIPPED: [
-    { label: 'Return to queue', to: 'WAITING', style: 'primary' },
-    { label: 'No-show', to: 'NO_SHOW', style: 'danger', confirm: 'Mark this patient as not present?' },
+    { label: msg('Return to queue'), to: 'WAITING', style: 'primary' },
+    { label: msg('No-show'), to: 'NO_SHOW', style: 'danger', confirm: msg('Mark this patient as not present?') },
   ],
-  NO_SHOW: [{ label: 'Return to queue', to: 'WAITING', style: 'quiet', confirm: 'The patient has arrived after all? They go back to waiting.' }],
+  NO_SHOW: [{ label: msg('Return to queue'), to: 'WAITING', style: 'quiet', confirm: msg('The patient has arrived after all? They go back to waiting.') }],
   DONE: [],
 };
 
@@ -58,7 +59,7 @@ const STATE_BADGE: Record<State, string> = {
   NO_SHOW: 'bg-rose-100 text-rose-800',
 };
 
-const hhmm = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : null);
+const hhmm = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' }) : null);
 
 export const LiveQueueBoard: React.FC<LiveQueueBoardProps> = ({ entries, onRefresh }) => {
   const [error, setError] = useState<string | null>(null);
@@ -86,7 +87,7 @@ export const LiveQueueBoard: React.FC<LiveQueueBoardProps> = ({ entries, onRefre
       await queueApi.updateStatus(entry.id, to);
     } catch (err) {
       // The server refuses illegal queue moves (e.g. a second patient called in) with a reason.
-      setError(`${entry.token_display}: ${getApiErrorMessage(err, 'Could not update this token. Please refresh and try again.')}`);
+      setError(`${entry.token_display}: ${getApiErrorMessage(err, t('Could not update this token. Please refresh and try again.'))}`);
     } finally {
       setBusyId(null);
       setPending(null);
@@ -100,11 +101,11 @@ export const LiveQueueBoard: React.FC<LiveQueueBoardProps> = ({ entries, onRefre
     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
       <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
         <div>
-          <h3 className="text-base font-bold text-medivault-navy">Today's Chamber Serial Board</h3>
-          <p className="text-xs text-slate-500">Live roster with sequential token dispatch</p>
+          <h3 className="text-base font-bold text-medivault-navy">{t('Today\'s Chamber Serial Board')}</h3>
+          <p className="text-xs text-slate-500">{t('Live roster with sequential token dispatch')}</p>
         </div>
         <span className="text-xs font-bold text-teal-800 bg-teal-50 border border-teal-200 px-3 py-1 rounded-full">
-          {entries.length} Total Patients
+          {t('{0} Total Patients', entries.length)}
         </span>
       </div>
 
@@ -114,7 +115,7 @@ export const LiveQueueBoard: React.FC<LiveQueueBoardProps> = ({ entries, onRefre
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </span>
-          <button onClick={() => setError(null)} aria-label="Dismiss" className="text-rose-500 hover:text-rose-700">
+          <button onClick={() => setError(null)} aria-label={t('Dismiss')} className="text-rose-500 hover:text-rose-700">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -124,19 +125,19 @@ export const LiveQueueBoard: React.FC<LiveQueueBoardProps> = ({ entries, onRefre
         <table className="w-full text-left text-xs">
           <thead className="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-200 text-[11px]">
             <tr>
-              <th className="px-6 py-3">Token</th>
-              <th className="px-6 py-3">Patient Name & Phone</th>
-              <th className="px-6 py-3">Doctor Chamber</th>
-              <th className="px-6 py-3">In line</th>
-              <th className="px-6 py-3">State</th>
-              <th className="px-6 py-3 text-right">Actions</th>
+              <th className="px-6 py-3">{t('Token')}</th>
+              <th className="px-6 py-3">{t('Patient Name & Phone')}</th>
+              <th className="px-6 py-3">{t('Doctor Chamber')}</th>
+              <th className="px-6 py-3">{t('In line')}</th>
+              <th className="px-6 py-3">{t('State')}</th>
+              <th className="px-6 py-3 text-right">{t('Actions')}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {entries.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-6 py-10 text-center text-slate-500">
-                  No serial tokens issued today. Use "Issue Serial Token" to register walk-ins.
+                  {t('No serial tokens issued today. Use "Issue Serial Token" to register walk-ins.')}
                 </td>
               </tr>
             ) : (
@@ -155,23 +156,23 @@ export const LiveQueueBoard: React.FC<LiveQueueBoardProps> = ({ entries, onRefre
                           onClick={() => setMessageFor(entry)}
                           className={`text-[11px] underline ${MESSAGE_LABEL[entry.notification_status].cls}`}
                         >
-                          {MESSAGE_LABEL[entry.notification_status].text}
+                          {t(MESSAGE_LABEL[entry.notification_status].text)}
                         </button>
                       )}
                     </td>
                     <td className="px-6 py-4 text-slate-600">{entry.doctor_name}</td>
                     <td className="px-6 py-4 text-slate-600 font-medium">
-                      {positions[entry.id] ? `#${positions[entry.id]}` : entry.state === 'CALLED_IN' ? 'Called' : '—'}
+                      {positions[entry.id] ? `#${positions[entry.id]}` : entry.state === 'CALLED_IN' ? t('Called') : '—'}
                     </td>
                     <td className="px-6 py-4">
                       <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold ${STATE_BADGE[entry.state]}`}>
-                        {queueStateLabel(entry.state)}
+                        {queueStateLabel(entry.state, getLanguage())}
                       </span>
                       {(called || finished) && (
                         <span className="block text-[11px] text-slate-500 mt-1">
-                          {called ? `Called ${called}` : ''}
+                          {called ? t('Called {0}', called) : ''}
                           {called && finished ? ' · ' : ''}
-                          {finished ? `Finished ${finished}` : ''}
+                          {finished ? t('Finished {0}', finished) : ''}
                         </span>
                       )}
                     </td>
@@ -179,11 +180,11 @@ export const LiveQueueBoard: React.FC<LiveQueueBoardProps> = ({ entries, onRefre
                       <div className="flex flex-wrap justify-end gap-1">
                         {ACTIONS[entry.state].map((action) => (
                           <button
-                            key={action.label}
+                            key={t(action.label)}
                             onClick={() => onAction(entry, action)}
                             className={`px-2.5 py-1.5 rounded-lg font-bold text-[11px] ${BTN[action.style]}`}
                           >
-                            {action.label}
+                            {t(action.label)}
                           </button>
                         ))}
                       </div>
@@ -199,15 +200,15 @@ export const LiveQueueBoard: React.FC<LiveQueueBoardProps> = ({ entries, onRefre
       <TokenMessageDialog entry={messageFor} onClose={() => setMessageFor(null)} onChanged={onRefresh} />
       <ConfirmDialog
         isOpen={!!pending}
-        title={pending ? `${pending.action.label}: ${pending.entry.token_display}` : ''}
-        confirmLabel={pending?.action.label || 'Confirm'}
+        title={pending ? `${t(pending.action.label)}: ${pending.entry.token_display}` : ''}
+        confirmLabel={pending ? t(pending.action.label) : t('Confirm')}
         tone={pending?.action.style === 'danger' ? 'danger' : 'default'}
         busy={!!pending && busyId === pending.entry.id}
         onConfirm={() => pending && run(pending.entry, pending.action.to)}
         onCancel={() => setPending(null)}
       >
         <p>
-          <strong>{pending?.entry.patient_name}</strong> — {pending?.action.confirm}
+          <strong>{pending?.entry.patient_name}</strong> — {pending?.action.confirm ? t(pending.action.confirm) : ''}
         </p>
       </ConfirmDialog>
     </div>

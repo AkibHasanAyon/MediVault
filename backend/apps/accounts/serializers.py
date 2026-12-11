@@ -2,6 +2,7 @@ import re
 from rest_framework import serializers
 from django.contrib.auth.password_validation import validate_password
 from .models import User
+from apps.common.i18n import tr
 
 def validate_bangladeshi_phone(value: str) -> str:
     """Validates and formats Bangladesh phone numbers into E.164 (+8801XXXXXXXXX)."""
@@ -14,7 +15,7 @@ def validate_bangladeshi_phone(value: str) -> str:
     pattern = r'^\+8801[3-9]\d{8}$'
     if not re.match(pattern, cleaned):
         raise serializers.ValidationError(
-            "Enter a valid Bangladesh mobile number (e.g. +8801712345678 or 01712345678)."
+            tr("Enter a valid Bangladesh mobile number (e.g. +8801712345678 or 01712345678).")
         )
     return cleaned
 
@@ -58,14 +59,14 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
     def validate_phone_number(self, value):
         formatted = validate_bangladeshi_phone(value)
         if User.objects.filter(phone_number=formatted).exists():
-            raise serializers.ValidationError("An account with this phone number already exists.")
+            raise serializers.ValidationError(tr("An account with this phone number already exists."))
         return formatted
 
     def validate_email(self, value):
         if value:
             norm = value.strip().lower()
             if User.objects.filter(email__iexact=norm).exists():
-                raise serializers.ValidationError("An account with this email address already exists.")
+                raise serializers.ValidationError(tr("An account with this email address already exists."))
             return norm
         return None
 
@@ -76,7 +77,7 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
 
     def validate_role(self, value):
         if value not in self.SELF_REGISTRABLE_ROLES:
-            raise serializers.ValidationError("This role cannot be self-registered.")
+            raise serializers.ValidationError(tr("This role cannot be self-registered."))
         return value
 
     def create(self, validated_data):
@@ -121,7 +122,7 @@ class PatientSelfProfileSerializer(serializers.Serializer):
         from datetime import date
         from django.utils import timezone
         if value and (value > timezone.localdate() or value < date(1900, 1, 1)):
-            raise serializers.ValidationError("Enter a real date of birth.")
+            raise serializers.ValidationError(tr("Enter a real date of birth."))
         return value
 
     def validate_known_allergies(self, value):

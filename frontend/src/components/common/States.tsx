@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertCircle, Inbox, RefreshCw, Bot, BadgeCheck, Stethoscope, User as UserIcon } from 'lucide-react';
+import { t, msg } from '../../i18n';
 
 /** Shared loading / empty / error states (Designs/07 Components and States). */
 
@@ -42,7 +43,7 @@ export const ErrorRetry: React.FC<{
         disabled={retrying}
         className="px-3 py-1.5 rounded-lg bg-white border border-rose-300 text-rose-800 text-label hover:bg-rose-100 disabled:opacity-50"
       >
-        {retrying ? 'Retrying…' : 'Try again'}
+        {retrying ? t('Retrying…') : t('Try again')}
       </button>
     )}
   </div>
@@ -51,11 +52,11 @@ export const ErrorRetry: React.FC<{
 export type Provenance = 'AI_UNVERIFIED' | 'AI_EXTRACTED' | 'USER_CONFIRMED' | 'CLINICIAN_AUTHORED' | 'PATIENT_ENTERED';
 
 const PROVENANCE: Record<Provenance, { label: string; cls: string; Icon: React.FC<{ className?: string }> }> = {
-  AI_UNVERIFIED: { label: 'AI-extracted • unverified', cls: 'bg-amber-50 text-amber-800 border-amber-200', Icon: Bot },
-  AI_EXTRACTED: { label: 'AI-extracted', cls: 'bg-teal-50 text-teal-800 border-teal-200', Icon: Bot },
-  USER_CONFIRMED: { label: 'User-confirmed', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200', Icon: BadgeCheck },
-  CLINICIAN_AUTHORED: { label: 'Clinician-authored', cls: 'bg-sky-50 text-sky-800 border-sky-200', Icon: Stethoscope },
-  PATIENT_ENTERED: { label: 'Patient-entered', cls: 'bg-slate-100 text-slate-700 border-slate-200', Icon: UserIcon },
+  AI_UNVERIFIED: { label: msg('AI-extracted • unverified'), cls: 'bg-amber-50 text-amber-800 border-amber-200', Icon: Bot },
+  AI_EXTRACTED: { label: msg('AI-extracted'), cls: 'bg-teal-50 text-teal-800 border-teal-200', Icon: Bot },
+  USER_CONFIRMED: { label: msg('User-confirmed'), cls: 'bg-emerald-50 text-emerald-800 border-emerald-200', Icon: BadgeCheck },
+  CLINICIAN_AUTHORED: { label: msg('Clinician-authored'), cls: 'bg-sky-50 text-sky-800 border-sky-200', Icon: Stethoscope },
+  PATIENT_ENTERED: { label: msg('Patient-entered'), cls: 'bg-slate-100 text-slate-700 border-slate-200', Icon: UserIcon },
 };
 
 /** "Provenance is visible": the source label travels with the content (Designs/00, 01). */
@@ -64,7 +65,7 @@ export const ProvenanceBadge: React.FC<{ kind: Provenance }> = ({ kind }) => {
   return (
     <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-caption font-semibold ${p.cls}`}>
       <p.Icon className="w-3 h-3" />
-      {p.label}
+      {t(p.label)}
     </span>
   );
 };

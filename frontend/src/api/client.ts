@@ -1,4 +1,5 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
+import { getLanguage } from '../i18n';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api/v1';
 
@@ -16,6 +17,8 @@ apiClient.interceptors.request.use(
     if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`;
     }
+    // Server messages (errors, guidance, the doctor brief) come back in the language chosen here.
+    if (config.headers) config.headers['Accept-Language'] = getLanguage();
     return config;
   },
   (error: AxiosError) => Promise.reject(error)

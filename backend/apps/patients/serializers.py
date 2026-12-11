@@ -2,6 +2,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from .models import FamilyMember
+from apps.common.i18n import tr
 
 
 class FamilyMemberSerializer(serializers.ModelSerializer):
@@ -22,10 +23,10 @@ class FamilyMemberSerializer(serializers.ModelSerializer):
     def validate_full_name(self, value):
         value = (value or '').strip()
         if len(value) < 2:
-            raise serializers.ValidationError("Enter the family member's name.")
+            raise serializers.ValidationError(tr("Enter the family member's name."))
         return value
 
     def validate_date_of_birth(self, value):
         if value and value > timezone.localdate():
-            raise serializers.ValidationError("Date of birth cannot be in the future.")
+            raise serializers.ValidationError(tr("Date of birth cannot be in the future."))
         return value

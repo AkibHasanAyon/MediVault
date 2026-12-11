@@ -4,6 +4,7 @@ import { PatientLabOrders } from '../../components/patient/PatientLabOrders';
 import { ErrorRetry, LoadingBlock } from '../../components/common/States';
 import { documentsApi, MedicalDocument } from '../../api/documents';
 import { getApiErrorMessage } from '../../utils/apiError';
+import { t } from '../../i18n';
 
 /** Patient Records (Designs P12–P19): upload, processing, review and the document list. */
 export const PatientRecordsPage: React.FC = () => {
@@ -16,7 +17,7 @@ export const PatientRecordsPage: React.FC = () => {
       setDocuments(await documentsApi.getTimeline());
       setError(null);
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Your records could not be loaded.'));
+      setError(getApiErrorMessage(err, t('Your records could not be loaded.')));
     }
   }, []);
 
@@ -34,7 +35,7 @@ export const PatientRecordsPage: React.FC = () => {
     <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-4">
       {error && <ErrorRetry message={error} onRetry={retry} retrying={retrying} />}
       {documents && <PatientLabOrders documents={documents} />}
-      {documents === null && !error ? <LoadingBlock label="Loading your records…" /> : <DocumentVault documents={documents || []} onRefresh={load} />}
+      {documents === null && !error ? <LoadingBlock label={t('Loading your records…')} /> : <DocumentVault documents={documents || []} onRefresh={load} />}
     </main>
   );
 };

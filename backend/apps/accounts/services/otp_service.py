@@ -6,6 +6,8 @@ from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 
+from apps.common.i18n import msg
+
 logger = logging.getLogger('medivault.auth')
 
 
@@ -92,11 +94,11 @@ class OTPService:
 
         code = submitted_code.strip() if submitted_code else ""
         if not code or len(code) != 6 or not code.isdigit():
-            return False, "Please enter a valid 6-digit verification code."
+            return False, msg("Please enter a valid 6-digit verification code.")
 
         norm = cls._normalize(identifier)
         if not norm:
-            return False, "Identifier is required."
+            return False, msg("Identifier is required.")
 
         with transaction.atomic():
             token = (
@@ -106,26 +108,26 @@ class OTPService:
                 .first()
             )
             if token is None:
-                return False, "Verification code has expired or was not requested. Please request a new code."
+                return False, msg("Verification code has expired or was not requested. Please request a new code.")
 
             # All copies of this issuance (same salt) share one state.
             issuance = OTPToken.objects.select_for_update().filter(salt=token.salt, is_used=False)
 
             if token.expires_at < timezone.now():
                 issuance.update(is_used=True)
-                return False, "Verification code has expired. Please request a new code."
+                return False, msg("Verification code has expired. Please request a new code.")
 
             if token.attempts >= cls.MAX_ATTEMPTS:
                 issuance.update(is_used=True)
-                return False, "Maximum verification attempts exceeded. Please request a new code."
+                return False, msg("Maximum verification attempts exceeded. Please request a new code.")
 
             if cls._hash(token.salt, code) != token.code_hash:
                 attempts = token.attempts + 1
                 if attempts >= cls.MAX_ATTEMPTS:
                     issuance.update(attempts=attempts, is_used=True)
-                    return False, "Maximum verification attempts exceeded. Please request a new code."
+                    return False, msg("Maximum verification attempts exceeded. Please request a new code.")
                 issuance.update(attempts=attempts)
                 return False, f"Invalid OTP code. {cls.MAX_ATTEMPTS - attempts} attempt(s) remaining."
 
             issuance.update(is_used=True)  # single use, for every identifier
-            return True, "Verification successful."
+            return True, msg("Verification successful.")

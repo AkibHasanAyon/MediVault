@@ -4,6 +4,7 @@ from rest_framework.views import APIView
 
 from apps.common.permissions import is_verified_doctor
 from apps.appointments.services.follow_ups import follow_ups_due_for_doctor, follow_ups_for_patient
+from apps.common.i18n import tr
 
 
 class PatientFollowUpsView(APIView):
@@ -12,7 +13,7 @@ class PatientFollowUpsView(APIView):
 
     def get(self, request):
         if not hasattr(request.user, 'patient_profile'):
-            return Response({"error": "Only patients have follow-ups here."}, status=status.HTTP_403_FORBIDDEN)
+            return Response({"error": tr("Only patients have follow-ups here.")}, status=status.HTTP_403_FORBIDDEN)
         return Response({"success": True, "data": follow_ups_for_patient(request.user.patient_profile)})
 
 
@@ -22,7 +23,7 @@ class DoctorFollowUpsDueView(APIView):
 
     def get(self, request):
         if not is_verified_doctor(request.user):
-            return Response({"error": "Access restricted to verified medical doctors."}, status=status.HTTP_403_FORBIDDEN)
+            return Response({"error": tr("Access restricted to verified medical doctors.")}, status=status.HTTP_403_FORBIDDEN)
         try:
             within = max(0, min(int(request.query_params.get('within_days', 7)), 90))
         except ValueError:

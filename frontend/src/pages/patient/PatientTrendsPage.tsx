@@ -7,6 +7,7 @@ import { alertRangesApi, AlertRanges } from '../../api/alertRanges';
 import { useActiveProfile } from '../../context/ActiveProfileContext';
 import { ErrorRetry, LoadingBlock, EmptyState } from '../../components/common/States';
 import { getApiErrorMessage } from '../../utils/apiError';
+import { t, pl, msg, dateLocale } from '../../i18n';
 
 type Metric = 'GLUCOSE' | 'BP' | 'WEIGHT' | 'PULSE';
 type Range = 7 | 30 | 90;
@@ -21,17 +22,17 @@ interface Reading {
 }
 
 const METRICS: Array<{ key: Metric; label: string; unit: string }> = [
-  { key: 'GLUCOSE', label: 'Glucose', unit: 'mmol/L' },
-  { key: 'BP', label: 'Blood pressure', unit: 'mmHg' },
-  { key: 'WEIGHT', label: 'Weight', unit: 'kg' },
-  { key: 'PULSE', label: 'Heart rate', unit: 'bpm' },
+  { key: 'GLUCOSE', label: msg('Glucose'), unit: 'mmol/L' },
+  { key: 'BP', label: msg('Blood pressure'), unit: 'mmHg' },
+  { key: 'WEIGHT', label: msg('Weight'), unit: 'kg' },
+  { key: 'PULSE', label: msg('Heart rate'), unit: 'bpm' },
 ];
 
-const CONTEXT: Record<string, string> = { FASTING: 'Fasting', POST_MEAL: 'After a meal', BEDTIME: 'Bedtime', RANDOM: 'Random' };
+const CONTEXT: Record<string, string> = { FASTING: msg('Fasting'), POST_MEAL: msg('After a meal'), BEDTIME: msg('Bedtime'), RANDOM: msg('Random') };
 const GAP_MS = 36 * 60 * 60 * 1000; // readings further apart than this are not joined by a line
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const day = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const day = (ms: number) => new Date(ms).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' });
+const clock = (ms: number) => new Date(ms).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
 
 /** Insert a null point inside long gaps so the line breaks there instead of drawing a made-up slope. */
 const withGaps = (rows: Reading[], keys: string[]) => {
@@ -77,64 +78,64 @@ export const PatientTrendsPage: React.FC = () => {
     try {
       let out: Reading[] = [];
       if (metric === 'GLUCOSE') {
-        const logs = await vitalsApi.getRange<any>('glucose', startIso, endIso);
+        const logs = await vitalsApi.getRange('glucose', startIso, endIso);
         out = logs.map((g) => ({
           t: Date.parse(g.recorded_at),
           values: { value: Number(g.glucose_value_mmol) },
-          label: `${Number(g.glucose_value_mmol).toFixed(1)} mmol/L`,
-          context: CONTEXT[g.reading_type] || g.reading_type || 'Context not recorded',
+          label: t('{0} mmol/L', Number(g.glucose_value_mmol).toFixed(1)),
+          context: t(CONTEXT[g.reading_type] || g.reading_type || 'Context not recorded'),
           notes: g.notes || '',
-          source: 'Entered manually',
+          source: t('Entered manually'),
         }));
       } else if (metric === 'BP') {
-        const logs = await vitalsApi.getRange<any>('blood-pressure', startIso, endIso);
+        const logs = await vitalsApi.getRange('blood-pressure', startIso, endIso);
         out = logs.map((b) => ({
           t: Date.parse(b.recorded_at),
           values: { systolic: b.systolic_mmHg, diastolic: b.diastolic_mmHg },
-          label: `${b.systolic_mmHg}/${b.diastolic_mmHg} mmHg${b.pulse_bpm ? ` · ${b.pulse_bpm} bpm` : ''}`,
+          label: t('{0}/{1} mmHg{2}', b.systolic_mmHg, b.diastolic_mmHg, b.pulse_bpm ? t(' · {0} bpm', b.pulse_bpm) : ''),
           context: '',
           notes: b.notes || '',
-          source: 'Entered manually',
+          source: t('Entered manually'),
         }));
       } else if (metric === 'WEIGHT') {
-        const logs = await vitalsApi.getRange<any>('weight', startIso, endIso);
+        const logs = await vitalsApi.getRange('weight', startIso, endIso);
         out = logs.map((w) => ({
           t: Date.parse(w.recorded_at),
           values: { value: Number(w.weight_kg) },
-          label: `${Number(w.weight_kg).toFixed(1)} kg${w.bmi ? ` · BMI ${w.bmi}` : ''}`,
+          label: t('{0} kg{1}', Number(w.weight_kg).toFixed(1), w.bmi ? t(' · BMI {0}', w.bmi) : ''),
           context: '',
           notes: w.notes || '',
-          source: 'Entered manually',
+          source: t('Entered manually'),
         }));
       } else {
         const [hr, bp] = await Promise.all([
-          vitalsApi.getRange<any>('pulse', startIso, endIso),
-          vitalsApi.getRange<any>('blood-pressure', startIso, endIso),
+          vitalsApi.getRange('pulse', startIso, endIso),
+          vitalsApi.getRange('blood-pressure', startIso, endIso),
         ]);
         out = [
           ...hr.map((p) => ({
             t: Date.parse(p.recorded_at),
             values: { value: p.pulse_bpm },
-            label: `${p.pulse_bpm} bpm`,
-            context: p.at_rest === true ? 'Resting' : p.at_rest === false ? 'After activity' : 'Resting status not recorded',
+            label: t('{0} bpm', p.pulse_bpm),
+            context: p.at_rest === true ? t('Resting') : p.at_rest === false ? t('After activity') : t('Resting status not recorded'),
             notes: p.notes || '',
-            source: 'Heart-rate entry',
+            source: t('Heart-rate entry'),
           })),
           ...bp
-            .filter((b) => b.pulse_bpm)
+            .filter((b): b is typeof b & { pulse_bpm: number } => !!b.pulse_bpm)
             .map((b) => ({
               t: Date.parse(b.recorded_at),
               values: { value: b.pulse_bpm },
-              label: `${b.pulse_bpm} bpm`,
-              context: 'Resting status not recorded',
+              label: t('{0} bpm', b.pulse_bpm),
+              context: t('Resting status not recorded'),
               notes: b.notes || '',
-              source: 'With a BP reading',
+              source: t('With a BP reading'),
             })),
         ];
       }
       setRows(out.filter((r) => Number.isFinite(r.t)).sort((a, b) => a.t - b.t));
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Readings could not be loaded.'));
+      setError(getApiErrorMessage(err, t('Readings could not be loaded.')));
     }
   };
 
@@ -150,13 +151,13 @@ export const PatientTrendsPage: React.FC = () => {
   const refLines =
     metric === 'GLUCOSE' && v
       ? [
-          { y: v.glucose_low, label: `Low warning ${v.glucose_low.toFixed(1)}` },
-          { y: v.glucose_fasting_high, label: `Fasting high ${v.glucose_fasting_high.toFixed(1)}` },
+          { y: v.glucose_low, label: t('Low warning {0}', v.glucose_low.toFixed(1)) },
+          { y: v.glucose_fasting_high, label: t('Fasting high {0}', v.glucose_fasting_high.toFixed(1)) },
         ]
       : metric === 'BP' && v
       ? [
-          { y: v.bp_systolic_high, label: `Systolic high ${v.bp_systolic_high}` },
-          { y: v.bp_diastolic_high, label: `Diastolic high ${v.bp_diastolic_high}` },
+          { y: v.bp_systolic_high, label: t('Systolic high {0}', v.bp_systolic_high) },
+          { y: v.bp_diastolic_high, label: t('Diastolic high {0}', v.bp_diastolic_high) },
         ]
       : [];
   const missingContext = rows?.filter((r) => /not recorded/.test(r.context)).length || 0;
@@ -164,15 +165,15 @@ export const PatientTrendsPage: React.FC = () => {
   return (
     <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-5">
       <Link to="/patient" className="inline-flex items-center gap-1 text-label text-medivault-primaryDark hover:underline">
-        <ArrowLeft className="w-4 h-4" /> Home
+        <ArrowLeft className="w-4 h-4" /> {t('Home')}
       </Link>
       <header>
-        <h1 className="text-page-title text-slate-900">Trends</h1>
-        <p className="text-secondary text-slate-600">{activeMember ? `${activeMember.full_name}'s` : 'Your'} readings over time. Days without a reading are left as gaps.</p>
+        <h1 className="text-page-title text-slate-900">{t('Trends')}</h1>
+        <p className="text-secondary text-slate-600">{t('{0} readings over time. Days without a reading are left as gaps.', activeMember ? t("{0}'s", activeMember.full_name) : t('Your'))}</p>
       </header>
 
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Reading">
+        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t('Reading')}>
           {METRICS.map((x) => (
             <button
               key={x.key}
@@ -181,11 +182,11 @@ export const PatientTrendsPage: React.FC = () => {
               onClick={() => setMetric(x.key)}
               className={`px-3 min-h-[36px] rounded-full border text-label ${metric === x.key ? 'bg-medivault-primary text-white border-medivault-primary' : 'bg-white text-slate-700 border-slate-300'}`}
             >
-              {x.label}
+              {t(x.label)}
             </button>
           ))}
         </div>
-        <div className="flex gap-1.5" role="radiogroup" aria-label="Date range">
+        <div className="flex gap-1.5" role="radiogroup" aria-label={t('Date range')}>
           {([7, 30, 90] as Range[]).map((r) => (
             <button
               key={r}
@@ -194,7 +195,7 @@ export const PatientTrendsPage: React.FC = () => {
               onClick={() => setRange(r)}
               className={`px-3 min-h-[36px] rounded-full border text-label ${range === r ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-700 border-slate-300'}`}
             >
-              {r} days
+              {t('{0} days', r)}
             </button>
           ))}
         </div>
@@ -203,14 +204,14 @@ export const PatientTrendsPage: React.FC = () => {
       {error ? (
         <ErrorRetry message={error} onRetry={load} />
       ) : rows === null ? (
-        <LoadingBlock label="Loading readings…" />
+        <LoadingBlock label={t('Loading readings…')} />
       ) : rows.length === 0 ? (
-        <EmptyState title={`No ${m.label.toLowerCase()} readings in the last ${range} days`} description="Log a reading from Home and it will appear here." />
+        <EmptyState title={t('No {0} readings in the last {1} days', t(m.label).toLowerCase(), range)} description={t('Log a reading from Home and it will appear here.')} />
       ) : (
         <>
-          <section className="bg-white rounded-card border border-slate-200 p-4" aria-label={`${m.label} chart`}>
+          <section className="bg-white rounded-card border border-slate-200 p-4" aria-label={t('{0} chart', t(m.label))}>
             <h2 className="text-card-title text-slate-900 mb-2">
-              {m.label} <span className="text-caption text-slate-500 font-normal">({m.unit})</span>
+              {t(m.label)} <span className="text-caption text-slate-500 font-normal">({m.unit})</span>
             </h2>
             {/* overflow-hidden: the chart's hidden tooltip box must not widen the page on phones */}
             <div className="h-72 overflow-hidden">
@@ -228,8 +229,8 @@ export const PatientTrendsPage: React.FC = () => {
                   />
                   <YAxis tick={{ fontSize: 11 }} domain={['auto', 'auto']} />
                   <Tooltip
-                    labelFormatter={(t) => `${day(Number(t))} ${clock(Number(t))}`}
-                    formatter={(val: any, name: any) => [val, name === 'value' ? m.label : name === 'systolic' ? 'Systolic' : 'Diastolic']}
+                    labelFormatter={(ms) => `${day(Number(ms))} ${clock(Number(ms))}`}
+                    formatter={(val, name) => [val, name === 'value' ? t(m.label) : name === 'systolic' ? t('Systolic') : t('Diastolic')]}
                   />
                   {metric === 'BP' && <Legend formatter={(n) => (n === 'systolic' ? 'Systolic' : 'Diastolic')} />}
                   {refLines.map((r) => (
@@ -242,24 +243,23 @@ export const PatientTrendsPage: React.FC = () => {
               </ResponsiveContainer>
             </div>
             <p className="text-caption text-slate-500 mt-2">
-              {rows.length} reading{rows.length === 1 ? '' : 's'} · {day(window_.start.getTime())} – {day(window_.end.getTime())} · gaps mean no reading (not filled in)
-              {refLines.length ? ` · dashed lines: ${ranges?.is_custom ? 'ranges your doctor set' : 'general warning levels'}` : ''}
+              {t('{0} reading{1} · {2} – {3} · gaps mean no reading (not filled in){4}', rows.length, pl(rows.length), day(window_.start.getTime()), day(window_.end.getTime()), refLines.length ? t(' · dashed lines: {0}', ranges?.is_custom ? t('ranges your doctor set') : t('general warning levels')) : '')}
             </p>
             {missingContext > 0 && (
-              <p className="text-caption text-amber-800 mt-1">{missingContext} reading{missingContext === 1 ? ' has' : 's have'} no resting status recorded.</p>
+              <p className="text-caption text-amber-800 mt-1">{missingContext === 1 ? t('1 reading has no resting status recorded.') : t('{0} readings have no resting status recorded.', missingContext)}</p>
             )}
           </section>
 
           <section className="bg-white rounded-card border border-slate-200 p-4" aria-labelledby="readings-h">
-            <h2 id="readings-h" className="text-card-title text-slate-900 mb-2">Individual readings</h2>
+            <h2 id="readings-h" className="text-card-title text-slate-900 mb-2">{t('Individual readings')}</h2>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-secondary">
                 <thead>
                   <tr className="text-caption text-slate-500 border-b border-slate-200">
-                    <th className="py-2 pr-3 font-semibold">When</th>
-                    <th className="py-2 pr-3 font-semibold">Reading</th>
-                    <th className="py-2 pr-3 font-semibold">Context &amp; notes</th>
-                    <th className="py-2 font-semibold">Source</th>
+                    <th className="py-2 pr-3 font-semibold">{t('When')}</th>
+                    <th className="py-2 pr-3 font-semibold">{t('Reading')}</th>
+                    <th className="py-2 pr-3 font-semibold">{t('Context & notes')}</th>
+                    <th className="py-2 font-semibold">{t('Source')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">

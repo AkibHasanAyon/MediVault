@@ -86,7 +86,7 @@ export const documentsApi = {
     return data.data || data;
   },
 
-  uploadDocument: async (formData: FormData): Promise<any> => {
+  uploadDocument: async (formData: FormData): Promise<MedicalDocument> => {
     // File the upload under the person currently being viewed.
     const member = getActiveFamilyMemberId();
     if (member && !formData.has('family_member_id')) formData.append('family_member_id', member);

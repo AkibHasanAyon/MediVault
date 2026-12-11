@@ -10,6 +10,7 @@ from ..serializers import (
 )
 from ..services.intake_synthesis import IntakeSynthesizer
 from apps.common.permissions import is_verified_doctor
+from apps.common.i18n import tr
 
 class AppointmentViewSet(viewsets.ModelViewSet):
     """
@@ -28,7 +29,7 @@ class AppointmentViewSet(viewsets.ModelViewSet):
 
     def _patient_only(self, request):
         if not hasattr(request.user, 'patient_profile'):
-            return Response({"error": "Only the patient can book or change their appointments."}, status=status.HTTP_403_FORBIDDEN)
+            return Response({"error": tr("Only the patient can book or change their appointments.")}, status=status.HTTP_403_FORBIDDEN)
         return None
 
     def create(self, request, *args, **kwargs):
@@ -65,7 +66,7 @@ class AppointmentViewSet(viewsets.ModelViewSet):
                     "success": True,
                     "data": PreAppointmentSummarySerializer(appointment.pre_summary).data
                 }, status=status.HTTP_200_OK)
-            return Response({"error": "Pre-appointment summary has not been submitted yet."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"error": tr("Pre-appointment summary has not been submitted yet.")}, status=status.HTTP_404_NOT_FOUND)
 
         # POST: Submit 3-question intake
         serializer = IntakeSubmissionSerializer(data=request.data)
@@ -81,7 +82,7 @@ class AppointmentViewSet(viewsets.ModelViewSet):
 
         return Response({
             "success": True,
-            "message": "Intake questionnaire successfully synthesized for consulting doctor.",
+            "message": tr("Intake questionnaire successfully synthesized for consulting doctor."),
             "data": PreAppointmentSummarySerializer(summary).data
         }, status=status.HTTP_201_CREATED)
 

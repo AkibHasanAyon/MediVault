@@ -10,6 +10,7 @@ import {
   Legend,
   ReferenceLine,
 } from 'recharts';
+import type { TooltipProps } from 'recharts';
 import {
   Activity,
   Plus,
@@ -17,7 +18,6 @@ import {
   Scale,
   Layers,
   AlertTriangle,
-  AlertCircle,
   CheckCircle2,
   ShieldAlert,
   PhoneCall,
@@ -33,13 +33,13 @@ const toLocalInput = (d: Date) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
-const COMMON_SYMPTOMS = ['Dizziness', 'Headache', 'Fatigue', 'Chest pain', 'Shortness of breath', 'Blurred vision', 'Nausea', 'Excessive thirst'];
+const COMMON_SYMPTOMS = [msg('Dizziness'), msg('Headache'), msg('Fatigue'), msg('Chest pain'), msg('Shortness of breath'), msg('Blurred vision'), msg('Nausea'), msg('Excessive thirst')];
 import { getApiErrorMessage } from '../../utils/apiError';
 
 const ALERT_LABEL: Record<string, string> = {
-  HYPOGLYCEMIA: 'Low blood glucose',
-  HYPERGLYCEMIA: 'Very high blood glucose',
-  HYPERTENSIVE_CRISIS: 'Blood pressure crisis range',
+  HYPOGLYCEMIA: msg('Low blood glucose'),
+  HYPERGLYCEMIA: msg('Very high blood glucose'),
+  HYPERTENSIVE_CRISIS: msg('Blood pressure crisis range'),
 };
 import {
   assessGlucose,
@@ -47,6 +47,7 @@ import {
   ClinicalAssessment,
 } from '../../utils/clinicalVitals';
 import { alertRangesApi, AlertRanges } from '../../api/alertRanges';
+import { t, pl, msg, dateLocale } from '../../i18n';
 
 interface VitalsDashboardProps {
   summary: VitalsSummary | null;
@@ -67,7 +68,14 @@ interface TrendPoint {
   weight?: number;
 }
 
-const CustomTooltip = ({ active, payload, label }: any) => {
+const GLUCOSE_CONTEXT_LABEL: Record<string, string> = {
+  FASTING: msg('Fasting'),
+  POST_MEAL: msg('2 h after meal'),
+  BEDTIME: msg('Bedtime'),
+  RANDOM: msg('Random'),
+};
+
+const CustomTooltip = ({ active, payload, label }: TooltipProps<number, string>) => {
   if (!active || !payload || !payload.length) return null;
   const point = payload[0]?.payload as TrendPoint;
 
@@ -82,9 +90,9 @@ const CustomTooltip = ({ active, payload, label }: any) => {
         <div className="flex items-center justify-between text-teal-300">
           <span className="flex items-center space-x-1.5">
             <span className="w-2 h-2 rounded-full bg-teal-400" />
-            <span>Glucose{point.glucoseContext ? ` (${point.glucoseContext})` : ''}:</span>
+            <span>{t('Glucose{0}:', point.glucoseContext ? ` (${point.glucoseContext})` : '')}</span>
           </span>
-          <span className="font-mono font-bold">{point.glucose} mmol/L</span>
+          <span className="font-mono font-bold">{t('{0} mmol/L', point.glucose)}</span>
         </div>
       )}
 
@@ -92,10 +100,10 @@ const CustomTooltip = ({ active, payload, label }: any) => {
         <div className="flex items-center justify-between text-rose-300">
           <span className="flex items-center space-x-1.5">
             <span className="w-2 h-2 rounded-full bg-rose-400" />
-            <span>Blood Pressure:</span>
+            <span>{t('Blood Pressure:')}</span>
           </span>
           <span className="font-mono font-bold">
-            {point.systolic}/{point.diastolic ?? '--'} mmHg
+            {t('{0}/{1} mmHg', point.systolic, point.diastolic ?? '--')}
           </span>
         </div>
       )}
@@ -104,9 +112,9 @@ const CustomTooltip = ({ active, payload, label }: any) => {
         <div className="flex items-center justify-between text-pink-300">
           <span className="flex items-center space-x-1.5">
             <span className="w-2 h-2 rounded-full bg-pink-400" />
-            <span>Pulse:</span>
+            <span>{t('Pulse:')}</span>
           </span>
-          <span className="font-mono font-bold">{point.pulse} bpm</span>
+          <span className="font-mono font-bold">{t('{0} bpm', point.pulse)}</span>
         </div>
       )}
 
@@ -114,9 +122,9 @@ const CustomTooltip = ({ active, payload, label }: any) => {
         <div className="flex items-center justify-between text-sky-300">
           <span className="flex items-center space-x-1.5">
             <span className="w-2 h-2 rounded-full bg-sky-400" />
-            <span>Weight:</span>
+            <span>{t('Weight:')}</span>
           </span>
-          <span className="font-mono font-bold">{point.weight} kg</span>
+          <span className="font-mono font-bold">{t('{0} kg', point.weight)}</span>
         </div>
       )}
     </div>
@@ -176,7 +184,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
 
   // Evaluate latest vitals for KPI status indicators
   const latestGlucoseVal = summary?.glucose?.latest?.glucose_value_mmol;
-  const latestGlucoseCtx = summary?.glucose?.latest?.context || 'FASTING';
+  const latestGlucoseCtx = summary?.glucose?.latest?.reading_type || 'FASTING';
   const latestGlucoseAssess =
     latestGlucoseVal !== undefined && latestGlucoseVal !== null
       ? assessGlucose(Number(latestGlucoseVal), latestGlucoseCtx, ranges)
@@ -197,7 +205,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
       setAcknowledgedIds((ids) => [...ids, alertId]);
       onRefresh();
     } catch (err) {
-      setAckError(getApiErrorMessage(err, 'Could not save. Please try again.'));
+      setAckError(getApiErrorMessage(err, t('Could not save. Please try again.')));
     } finally {
       setAckBusyId(null);
     }
@@ -243,51 +251,51 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
       (glucoseRes || []).forEach((g) => {
         const dt = new Date(g.recorded_at);
         const dateKey = dt.toISOString().slice(0, 16);
-        const dateLabel = dt.toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' });
-        const timeLabel = dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const dateLabel = dt.toLocaleDateString(dateLocale(), { month: 'numeric', day: 'numeric' });
+        const timeLabel = dt.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
 
         const existing = timelineMap.get(dateKey) || {
           id: dateKey,
           date: dateLabel,
           time: timeLabel,
-          fullDate: dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }),
+          fullDate: dt.toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric', year: 'numeric' }),
           rawTimestamp: dt.getTime(),
         };
         existing.glucose = typeof g.glucose_value_mmol === 'number' ? g.glucose_value_mmol : parseFloat(String(g.glucose_value_mmol));
-        existing.glucoseContext = g.context;
+        existing.glucoseContext = t(GLUCOSE_CONTEXT_LABEL[g.reading_type] || g.reading_type);
         timelineMap.set(dateKey, existing);
       });
 
       (bpRes || []).forEach((b) => {
         const dt = new Date(b.recorded_at);
         const dateKey = dt.toISOString().slice(0, 16);
-        const dateLabel = dt.toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' });
-        const timeLabel = dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const dateLabel = dt.toLocaleDateString(dateLocale(), { month: 'numeric', day: 'numeric' });
+        const timeLabel = dt.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
 
         const existing = timelineMap.get(dateKey) || {
           id: dateKey,
           date: dateLabel,
           time: timeLabel,
-          fullDate: dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }),
+          fullDate: dt.toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric', year: 'numeric' }),
           rawTimestamp: dt.getTime(),
         };
         existing.systolic = b.systolic_mmHg;
         existing.diastolic = b.diastolic_mmHg;
-        existing.pulse = b.pulse_bpm;
+        existing.pulse = b.pulse_bpm ?? undefined;
         timelineMap.set(dateKey, existing);
       });
 
       (weightRes || []).forEach((w) => {
         const dt = new Date(w.recorded_at);
         const dateKey = dt.toISOString().slice(0, 16);
-        const dateLabel = dt.toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' });
-        const timeLabel = dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const dateLabel = dt.toLocaleDateString(dateLocale(), { month: 'numeric', day: 'numeric' });
+        const timeLabel = dt.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
 
         const existing = timelineMap.get(dateKey) || {
           id: dateKey,
           date: dateLabel,
           time: timeLabel,
-          fullDate: dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }),
+          fullDate: dt.toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric', year: 'numeric' }),
           rawTimestamp: dt.getTime(),
         };
         existing.weight = typeof w.weight_kg === 'number' ? w.weight_kg : parseFloat(String(w.weight_kg));
@@ -311,13 +319,13 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
     setSubmitError(null);
     const takenAt = new Date(recordedAt);
     if (Number.isNaN(takenAt.getTime())) {
-      setSubmitError('Enter when this reading was taken.');
+      setSubmitError(t('Enter when this reading was taken.'));
       return;
     }
     const recorded_at = takenAt.toISOString();
     // A reading entered later than it was taken: the guidance shown must say so.
     const isBackdated = Date.now() - takenAt.getTime() > 60 * 60 * 1000;
-    const takenLabel = isBackdated ? ` — taken ${takenAt.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : '';
+    const takenLabel = isBackdated ? t(' — taken {0}', takenAt.toLocaleString(dateLocale(), { dateStyle: 'medium', timeStyle: 'short' })) : '';
     setIsSubmitting(true);
     try {
       let triggeredAlert: {
@@ -329,7 +337,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
       if (vitalType === 'GLUCOSE') {
         const val = parseFloat(glucoseVal);
         const localAssess = assessGlucose(val, context, ranges);
-        const res: any = await vitalsApi.logGlucose({
+        const res = await vitalsApi.logGlucose({
           glucose_value: val,
           unit: 'mmol',
           context,
@@ -341,7 +349,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
         if (isOut && localAssess) {
           triggeredAlert = {
             type: 'GLUCOSE',
-            readingLabel: `${val} mmol/L (${context === 'FASTING' ? 'Fasting' : context === 'POST_MEAL' ? 'Post Meal 2h' : context === 'BEDTIME' ? 'Bedtime' : 'Random'})${takenLabel}`,
+            readingLabel: t('{0} mmol/L ({1}){2}', val, t(GLUCOSE_CONTEXT_LABEL[context] || context), takenLabel),
             assessment: {
               ...localAssess,
               warningTitle: res?.clinical_assessment?.warning_title || localAssess.warningTitle,
@@ -356,7 +364,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
         const dia = parseInt(diastolic, 10);
         const pls = pulse ? parseInt(pulse, 10) : undefined;
         const localAssess = assessBloodPressure(sys, dia, pls, ranges);
-        const res: any = await vitalsApi.logBP({
+        const res = await vitalsApi.logBP({
           systolic_mmHg: sys,
           diastolic_mmHg: dia,
           pulse_bpm: pls,
@@ -388,7 +396,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
       } else if (vitalType === 'PULSE') {
         const bpm = parseInt(heartRate, 10);
         if (!Number.isFinite(bpm) || bpm < 25 || bpm > 250) {
-          setSubmitError('Enter a heart rate between 25 and 250 beats per minute.');
+          setSubmitError(t('Enter a heart rate between 25 and 250 beats per minute.'));
           return;
         }
         await vitalsApi.logPulse({
@@ -400,7 +408,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
       } else if (vitalType === 'SYMPTOM') {
         const tags = [...symptomTags, ...symptomOther.split(',').map((x) => x.trim())].filter(Boolean);
         if (tags.length === 0) {
-          setSubmitError('Choose or type at least one symptom.');
+          setSubmitError(t('Choose or type at least one symptom.'));
           return;
         }
         await vitalsApi.logSymptom({ symptom_tags: tags.join(', '), severity, notes: symptomNotes.trim(), recorded_at });
@@ -428,7 +436,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
         setPostSubmitAlert(triggeredAlert);
       }
     } catch (err) {
-      setSubmitError(getApiErrorMessage(err, 'This reading could not be saved. Please check the values and try again.'));
+      setSubmitError(getApiErrorMessage(err, t('This reading could not be saved. Please check the values and try again.')));
     } finally {
       setIsSubmitting(false);
     }
@@ -441,16 +449,16 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
         <div>
           <h2 className="text-lg font-bold text-medivault-navy flex items-center space-x-2">
             <Activity className="w-5 h-5 text-medivault-primary" />
-            <span>Health Vitals & Trends</span>
+            <span>{t('Health Vitals & Trends')}</span>
           </h2>
-          <p className="text-xs text-slate-500">90-day physiological monitoring (mmol/L & mmHg)</p>
+          <p className="text-xs text-slate-500">{t('90-day physiological monitoring (mmol/L & mmHg)')}</p>
           <Link to="/patient/trends" className="text-xs font-semibold text-medivault-primaryDark hover:underline">
-            See trends and every reading →
+            {t('See trends and every reading →')}
           </Link>
           {ranges?.is_custom && (
             <p className="text-xs text-medivault-primaryDark mt-0.5">
-              Warnings use the ranges {ranges.set_by_name || 'your doctor'} set for you.{' '}
-              <Link to="/patient/alerts" className="underline">See ranges</Link>
+              {t('Warnings use the ranges {0} set for you.', ranges.set_by_name || t('your doctor'))}{' '}
+              <Link to="/patient/alerts" className="underline">{t('See ranges')}</Link>
             </p>
           )}
         </div>
@@ -460,35 +468,35 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
             className="flex items-center space-x-1.5 px-3 py-1.5 bg-teal-50 text-medivault-primary border border-teal-200 rounded-lg text-xs font-semibold hover:bg-teal-100 transition"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Log Glucose</span>
+            <span>{t('Log Glucose')}</span>
           </button>
           <button
             onClick={() => openLog('BP')}
             className="flex items-center space-x-1.5 px-3 py-1.5 bg-rose-50 text-rose-600 border border-rose-200 rounded-lg text-xs font-semibold hover:bg-rose-100 transition"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Log BP</span>
+            <span>{t('Log BP')}</span>
           </button>
           <button
             onClick={() => openLog('WEIGHT')}
             className="flex items-center space-x-1.5 px-3 py-1.5 bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold hover:bg-slate-100 transition"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Log Weight</span>
+            <span>{t('Log Weight')}</span>
           </button>
           <button
             onClick={() => openLog('PULSE')}
             className="flex items-center space-x-1.5 px-3 py-1.5 bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold hover:bg-slate-100 transition"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Log Heart Rate</span>
+            <span>{t('Log Heart Rate')}</span>
           </button>
           <button
             onClick={() => openLog('SYMPTOM')}
             className="flex items-center space-x-1.5 px-3 py-1.5 bg-amber-50 text-amber-800 border border-amber-200 rounded-lg text-xs font-semibold hover:bg-amber-100 transition"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Log Symptoms</span>
+            <span>{t('Log Symptoms')}</span>
           </button>
         </div>
       </div>
@@ -501,7 +509,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
             <div className="flex items-start space-x-3">
               <ShieldAlert className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
               <h4 className="text-xs font-bold uppercase tracking-wider text-red-800">
-                Danger alert{activeAlerts.length === 1 ? '' : 's'} to review ({summary?.unacknowledged_danger_alerts_count ?? activeAlerts.length})
+                {t('Danger alert{0} to review ({1})', pl(activeAlerts.length), summary?.unacknowledged_danger_alerts_count ?? activeAlerts.length)}
               </h4>
             </div>
             <a
@@ -509,11 +517,11 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
               className="shrink-0 flex items-center space-x-1.5 px-3 py-1.5 bg-red-600 text-white rounded-lg text-xs font-bold hover:bg-red-700 shadow-sm"
             >
               <PhoneCall className="w-3.5 h-3.5" />
-              <span>Call 999</span>
+              <span>{t('Call 999')}</span>
             </a>
           </div>
           <p className="text-[11px] text-red-700 mt-1 ml-8">
-            If you feel severely unwell now, call 999 or go to the nearest hospital. Do not wait for the app.
+            {t('If you feel severely unwell now, call 999 or go to the nearest hospital. Do not wait for the app.')}
           </p>
           <ul className="mt-3 space-y-2">
             {activeAlerts.map((alert) => (
@@ -521,10 +529,10 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="text-xs">
                     <p className="font-bold text-red-900">
-                      {ALERT_LABEL[alert.alert_type] || alert.alert_type} • {alert.trigger_value}
+                      {t(ALERT_LABEL[alert.alert_type] || alert.alert_type)} • {alert.trigger_value}
                       {alert.family_member_name ? ` • ${alert.family_member_name}` : ''}
                     </p>
-                    <p className="text-[11px] text-red-700">Recorded {new Date(alert.created_at).toLocaleString()}</p>
+                    <p className="text-[11px] text-red-700">{t('Recorded {0}', new Date(alert.created_at).toLocaleString(dateLocale()))}</p>
                     <p className="text-red-800 mt-1 leading-relaxed">{alert.instruction_text}</p>
                   </div>
                   <button
@@ -533,7 +541,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                     disabled={ackBusyId === alert.id}
                     className="shrink-0 px-3 py-1.5 rounded-lg border border-red-300 bg-white text-red-800 text-xs font-bold hover:bg-red-100 disabled:opacity-50"
                   >
-                    {ackBusyId === alert.id ? 'Saving…' : 'I have seen this'}
+                    {ackBusyId === alert.id ? t('Saving…') : t('I have seen this')}
                   </button>
                 </div>
               </li>
@@ -541,7 +549,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
           </ul>
           {ackError && <p className="mt-2 text-xs text-red-800 font-semibold">{ackError}</p>}
           <Link to="/patient/alerts" className="inline-block mt-2 text-xs font-semibold text-red-800 underline">
-            See all alerts and thresholds
+            {t('See all alerts and thresholds')}
           </Link>
         </div>
       ) : null}
@@ -557,11 +565,11 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
             : 'bg-slate-50 border-slate-100'
         }`}>
           <div className="flex items-center justify-between text-slate-500 text-xs font-medium mb-1">
-            <span>Blood Glucose</span>
+            <span>{t('Blood Glucose')}</span>
             <div className="flex items-center space-x-1.5">
               {summary?.glucose?.latest && (
                 <span className="text-[11px] bg-slate-200/80 text-slate-700 px-2 py-0.5 rounded-full font-medium">
-                  {summary.glucose.latest.context}
+                  {t(GLUCOSE_CONTEXT_LABEL[summary.glucose.latest.reading_type] || summary.glucose.latest.reading_type)}
                 </span>
               )}
               {latestGlucoseAssess && (
@@ -577,12 +585,12 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                   }`}
                 >
                   {!latestGlucoseAssess.isOutOfRange
-                    ? 'Normal'
+                    ? t('Normal')
                     : latestGlucoseAssess.severity === 'CRITICAL'
-                    ? 'Critical'
+                    ? t('Critical')
                     : latestGlucoseAssess.severity === 'HIGH'
-                    ? 'High'
-                    : 'Elevated'}
+                    ? t('High')
+                    : t('Elevated')}
                 </span>
               )}
             </div>
@@ -594,9 +602,9 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
             <span className="text-xs text-slate-500 font-semibold">mmol/L</span>
           </div>
           <p className="text-[11px] text-slate-500 mt-2">
-            90-Day Avg:{' '}
+            {t('90-Day Avg:')}{' '}
             <strong className="text-slate-700">
-              {summary?.glucose?.avg_90_days ? `${summary.glucose.avg_90_days} mmol/L` : 'No logs'}
+              {summary?.glucose?.avg_90_days ? t('{0} mmol/L', summary.glucose.avg_90_days) : t('No logs')}
             </strong>
           </p>
 
@@ -610,7 +618,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
               <p className="mt-1 text-slate-600 text-[11px] leading-snug">
                 {latestGlucoseAssess.recommendation}
               </p>
-              <p className="mt-1 text-slate-500 text-[11px]">General guidance — follow your doctor’s plan.</p>
+              <p className="mt-1 text-slate-500 text-[11px]">{t('General guidance — follow your doctor’s plan.')}</p>
             </div>
           )}
         </div>
@@ -626,12 +634,12 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
           <div className="flex items-center justify-between text-slate-500 text-xs font-medium mb-1">
             <span className="flex items-center space-x-1">
               <Heart className="w-3.5 h-3.5 text-rose-500" />
-              <span>Blood Pressure</span>
+              <span>{t('Blood Pressure')}</span>
             </span>
             <div className="flex items-center space-x-1.5">
               {summary?.blood_pressure?.latest?.pulse_bpm && (
                 <span className="text-[11px] bg-slate-200/80 text-slate-700 px-2 py-0.5 rounded-full font-medium">
-                  {summary.blood_pressure.latest.pulse_bpm} bpm
+                  {t('{0} bpm', summary.blood_pressure.latest.pulse_bpm)}
                 </span>
               )}
               {latestBpAssess && (
@@ -649,14 +657,14 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                   }`}
                 >
                   {!latestBpAssess.isOutOfRange
-                    ? 'Normal'
+                    ? t('Normal')
                     : latestBpAssess.severity === 'CRITICAL'
-                    ? 'Crisis'
+                    ? t('Crisis')
                     : latestBpAssess.severity === 'HIGH'
-                    ? 'Stage 2'
+                    ? t('Stage 2')
                     : latestBpAssess.status === 'HYPOTENSION'
-                    ? 'Low BP'
-                    : 'Elevated'}
+                    ? t('Low BP')
+                    : t('Elevated')}
                 </span>
               )}
             </div>
@@ -670,11 +678,11 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
             <span className="text-xs text-slate-500 font-semibold">mmHg</span>
           </div>
           <p className="text-[11px] text-slate-500 mt-2">
-            90-Day Avg:{' '}
+            {t('90-Day Avg:')}{' '}
             <strong className="text-slate-700">
               {summary?.blood_pressure?.avg_systolic_90_days && summary?.blood_pressure?.avg_diastolic_90_days
                 ? `${summary.blood_pressure.avg_systolic_90_days}/${summary.blood_pressure.avg_diastolic_90_days}`
-                : 'No logs'}
+                : t('No logs')}
             </strong>
           </p>
 
@@ -688,7 +696,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
               <p className="mt-1 text-slate-600 text-[11px] leading-snug">
                 {latestBpAssess.recommendation}
               </p>
-              <p className="mt-1 text-slate-500 text-[11px]">General guidance — follow your doctor’s plan.</p>
+              <p className="mt-1 text-slate-500 text-[11px]">{t('General guidance — follow your doctor’s plan.')}</p>
             </div>
           )}
         </div>
@@ -698,7 +706,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
           <div className="flex items-center justify-between text-slate-500 text-xs font-medium mb-1">
             <span className="flex items-center space-x-1">
               <Scale className="w-3.5 h-3.5 text-medivault-primary" />
-              <span>Weight & BMI</span>
+              <span>{t('Weight & BMI')}</span>
             </span>
             {summary?.weight?.latest?.bmi_category && (
               <span className="text-[11px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
@@ -712,15 +720,15 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
             </span>
             <span className="text-xs text-slate-500 font-semibold">kg</span>
             {summary?.weight?.current_bmi && (
-              <span className="text-xs text-slate-400">| BMI {summary.weight.current_bmi}</span>
+              <span className="text-xs text-slate-400">{t('| BMI {0}', summary.weight.current_bmi)}</span>
             )}
           </div>
           <p className="text-[11px] text-slate-500 mt-2">
             {!summary?.weight?.latest
-              ? 'No weight logged yet'
+              ? t('No weight logged yet')
               : summary.weight.latest.height_cm
-              ? `Height: ${summary.weight.latest.height_cm} cm`
-              : `Logged ${new Date(summary.weight.latest.recorded_at).toLocaleDateString()} • add height for BMI`}
+              ? t('Height: {0} cm', summary.weight.latest.height_cm)
+              : t('Logged {0} • add height for BMI', new Date(summary.weight.latest.recorded_at).toLocaleDateString(dateLocale()))}
           </p>
         </div>
       </div>
@@ -738,7 +746,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
             }`}
           >
             <Layers className="w-3.5 h-3.5 text-slate-500" />
-            <span>All Trends (Dual Axis)</span>
+            <span>{t('All Trends (Dual Axis)')}</span>
           </button>
 
           <button
@@ -751,7 +759,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
             }`}
           >
             <Activity className="w-3.5 h-3.5 text-medivault-primary" />
-            <span>Blood Glucose</span>
+            <span>{t('Blood Glucose')}</span>
           </button>
 
           <button
@@ -764,7 +772,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
             }`}
           >
             <Heart className="w-3.5 h-3.5 text-rose-500" />
-            <span>Blood Pressure</span>
+            <span>{t('Blood Pressure')}</span>
           </button>
 
           <button
@@ -777,15 +785,15 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
             }`}
           >
             <Scale className="w-3.5 h-3.5 text-sky-600" />
-            <span>Weight</span>
+            <span>{t('Weight')}</span>
           </button>
         </div>
 
         {trendData.length > 0 && (
           <div className="text-[11px] text-slate-400 font-medium flex items-center space-x-2">
-            <span>{trendData.length} {trendData.length === 1 ? 'record' : 'records'} logged</span>
+            <span>{t('{0} record{1} logged', trendData.length, pl(trendData.length))}</span>
             {activeChartTab === 'ALL' && (
-              <span className="text-teal-700 font-semibold">• Left: BP & Weight | Right: Glucose</span>
+              <span className="text-teal-700 font-semibold">{t('• Left: BP & Weight | Right: Glucose')}</span>
             )}
           </div>
         )}
@@ -796,9 +804,9 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
         {trendData.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center border border-dashed border-slate-200 rounded-xl text-center p-6 bg-slate-50/50">
             <Activity className="w-8 h-8 text-slate-300 mb-2" />
-            <p className="text-sm font-semibold text-slate-600">No Vitals History Yet</p>
+            <p className="text-sm font-semibold text-slate-600">{t('No Vitals History Yet')}</p>
             <p className="text-xs text-slate-400 mt-1 max-w-sm">
-              Log your blood glucose, blood pressure, or weight above to begin generating your clinical trend chart.
+              {t('Log your blood glucose, blood pressure, or weight above to begin generating your clinical trend chart.')}
             </p>
           </div>
         ) : (
@@ -832,7 +840,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                     tickLine={false}
                     domain={[40, 'auto']}
                     tickFormatter={(v) => `${v}`}
-                    label={{ value: 'BP / Weight (mmHg / kg)', angle: -90, position: 'insideLeft', style: { fontSize: 10, fill: '#94A3B8' } }}
+                    label={{ value: t('BP / Weight (mmHg / kg)'), angle: -90, position: 'insideLeft', style: { fontSize: 10, fill: '#94A3B8' } }}
                   />
                   {/* Right Axis for Glucose */}
                   <YAxis
@@ -843,7 +851,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                     tickLine={false}
                     domain={[0, 16]}
                     tickFormatter={(v) => `${v}`}
-                    label={{ value: 'Glucose (mmol/L)', angle: 90, position: 'insideRight', style: { fontSize: 10, fill: '#087E8B' } }}
+                    label={{ value: t('Glucose (mmol/L)'), angle: 90, position: 'insideRight', style: { fontSize: 10, fill: '#087E8B' } }}
                   />
 
                   <Line connectNulls
@@ -854,7 +862,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                     strokeWidth={3}
                     dot={{ r: 5, fill: '#087E8B', stroke: '#fff', strokeWidth: 2 }}
                     activeDot={{ r: 7 }}
-                    name="Blood Glucose (mmol/L)"
+                    name={t('Blood Glucose (mmol/L)')}
                   />
                   <Line connectNulls
                     yAxisId="left"
@@ -864,7 +872,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                     strokeWidth={2.5}
                     dot={{ r: 4, fill: '#E76F51', stroke: '#fff', strokeWidth: 2 }}
                     activeDot={{ r: 6 }}
-                    name="Systolic BP (mmHg)"
+                    name={t('Systolic BP (mmHg)')}
                   />
                   <Line connectNulls
                     yAxisId="left"
@@ -875,7 +883,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                     strokeDasharray="4 4"
                     dot={{ r: 4, fill: '#F4A261', stroke: '#fff', strokeWidth: 1.5 }}
                     activeDot={{ r: 6 }}
-                    name="Diastolic BP (mmHg)"
+                    name={t('Diastolic BP (mmHg)')}
                   />
                   <Line connectNulls
                     yAxisId="left"
@@ -885,7 +893,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                     strokeWidth={2}
                     dot={{ r: 4, fill: '#0284C7', stroke: '#fff', strokeWidth: 2 }}
                     activeDot={{ r: 6 }}
-                    name="Weight (kg)"
+                    name={t('Weight (kg)')}
                   />
                 </>
               )}
@@ -899,9 +907,9 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                     domain={[0, 16]}
                     tickFormatter={(v) => `${v} mmol`}
                   />
-                  <ReferenceLine y={7.0} stroke="#10B981" strokeDasharray="3 3" label={{ value: 'Fasting Upper (7.0)', position: 'insideTopLeft', fill: '#10B981', fontSize: 10 }} />
-                  <ReferenceLine y={10.0} stroke="#F59E0B" strokeDasharray="3 3" label={{ value: 'Post-Meal Target (10.0)', position: 'insideTopLeft', fill: '#F59E0B', fontSize: 10 }} />
-                  <ReferenceLine y={4.0} stroke="#3B82F6" strokeDasharray="3 3" label={{ value: 'Fasting Lower (4.0)', position: 'insideBottomLeft', fill: '#3B82F6', fontSize: 10 }} />
+                  <ReferenceLine y={7.0} stroke="#10B981" strokeDasharray="3 3" label={{ value: t('Fasting Upper (7.0)'), position: 'insideTopLeft', fill: '#10B981', fontSize: 10 }} />
+                  <ReferenceLine y={10.0} stroke="#F59E0B" strokeDasharray="3 3" label={{ value: t('Post-Meal Target (10.0)'), position: 'insideTopLeft', fill: '#F59E0B', fontSize: 10 }} />
+                  <ReferenceLine y={4.0} stroke="#3B82F6" strokeDasharray="3 3" label={{ value: t('Fasting Lower (4.0)'), position: 'insideBottomLeft', fill: '#3B82F6', fontSize: 10 }} />
 
                   <Line connectNulls
                     type="monotone"
@@ -910,7 +918,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                     strokeWidth={3}
                     dot={{ r: 6, fill: '#087E8B', stroke: '#fff', strokeWidth: 2 }}
                     activeDot={{ r: 8 }}
-                    name="Blood Glucose (mmol/L)"
+                    name={t('Blood Glucose (mmol/L)')}
                   />
                 </>
               )}
@@ -924,8 +932,8 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                     domain={[40, 180]}
                     tickFormatter={(v) => `${v} mmHg`}
                   />
-                  <ReferenceLine y={120} stroke="#10B981" strokeDasharray="3 3" label={{ value: 'Normal Systolic (120)', position: 'insideTopLeft', fill: '#10B981', fontSize: 10 }} />
-                  <ReferenceLine y={80} stroke="#10B981" strokeDasharray="3 3" label={{ value: 'Normal Diastolic (80)', position: 'insideBottomLeft', fill: '#10B981', fontSize: 10 }} />
+                  <ReferenceLine y={120} stroke="#10B981" strokeDasharray="3 3" label={{ value: t('Normal Systolic (120)'), position: 'insideTopLeft', fill: '#10B981', fontSize: 10 }} />
+                  <ReferenceLine y={80} stroke="#10B981" strokeDasharray="3 3" label={{ value: t('Normal Diastolic (80)'), position: 'insideBottomLeft', fill: '#10B981', fontSize: 10 }} />
 
                   <Line connectNulls
                     type="monotone"
@@ -934,7 +942,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                     strokeWidth={3}
                     dot={{ r: 5, fill: '#E76F51', stroke: '#fff', strokeWidth: 2 }}
                     activeDot={{ r: 7 }}
-                    name="Systolic (mmHg)"
+                    name={t('Systolic (mmHg)')}
                   />
                   <Line connectNulls
                     type="monotone"
@@ -944,7 +952,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                     strokeDasharray="4 4"
                     dot={{ r: 5, fill: '#F4A261', stroke: '#fff', strokeWidth: 1.5 }}
                     activeDot={{ r: 7 }}
-                    name="Diastolic (mmHg)"
+                    name={t('Diastolic (mmHg)')}
                   />
                   <Line connectNulls
                     type="monotone"
@@ -990,53 +998,56 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
         onClose={() => setIsModalOpen(false)}
         title={
           vitalType === 'GLUCOSE'
-            ? 'Log Blood Glucose'
+            ? t('Log Blood Glucose')
             : vitalType === 'BP'
-            ? 'Log Blood Pressure'
+            ? t('Log Blood Pressure')
             : vitalType === 'WEIGHT'
-            ? 'Log Weight'
+            ? t('Log Weight')
             : vitalType === 'PULSE'
-            ? 'Log Heart Rate'
-            : 'Log Symptoms'
+            ? t('Log Heart Rate')
+            : t('Log Symptoms')
         }
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           {vitalType === 'GLUCOSE' && (
             <>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Glucose Reading (mmol/L)
+                <label htmlFor="log-field-1" className="block text-xs font-semibold text-slate-700 mb-1">
+                  {t('Glucose Reading (mmol/L)')}
                 </label>
                 <input
+                  id="log-field-1"
                   type="number"
                   step="0.1"
                   required
-                  placeholder="e.g. 5.6"
+                  placeholder={t('e.g. {0}', '5.6')}
                   value={glucoseVal}
                   onChange={(e) => setGlucoseVal(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:outline-none text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Measurement Context</label>
+                <label htmlFor="log-field-2" className="block text-xs font-semibold text-slate-700 mb-1">{t('Measurement Context')}</label>
                 <select
+                  id="log-field-2"
                   value={context}
                   onChange={(e) => setContext(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none"
                 >
-                  <option value="FASTING">Fasting (খালি পেটে)</option>
-                  <option value="POST_MEAL">Post Meal 2h (খাওয়ার ২ ঘণ্টা পর)</option>
-                  <option value="BEDTIME">Bedtime (রাতে ঘুমানোর আগে)</option>
-                  <option value="RANDOM">Random (যেকোনো সময়)</option>
+                  <option value="FASTING">{t('Fasting (খালি পেটে)')}</option>
+                  <option value="POST_MEAL">{t('Post Meal 2h (খাওয়ার ২ ঘণ্টা পর)')}</option>
+                  <option value="BEDTIME">{t('Bedtime (রাতে ঘুমানোর আগে)')}</option>
+                  <option value="RANDOM">{t('Random (যেকোনো সময়)')}</option>
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Notes (optional)</label>
+                <label htmlFor="log-field-3" className="block text-xs font-semibold text-slate-700 mb-1">{t('Notes (optional)')}</label>
                 <input
+                  id="log-field-3"
                   type="text"
                   maxLength={500}
                   value={glucoseNotes}
-                  placeholder="e.g. after a long walk, missed breakfast"
+                  placeholder={t('e.g. after a long walk, missed breakfast')}
                   onChange={(e) => setGlucoseNotes(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none"
                 />
@@ -1066,13 +1077,13 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                     <span className="font-semibold">{liveGlucoseAssessment.warningTitle}</span>
                     {liveGlucoseAssessment.isOutOfRange && (
                       <span className="ml-auto text-[11px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider bg-white/80 border border-current">
-                        Warning
+                        {t('Warning')}
                       </span>
                     )}
                   </div>
                   <p className="text-slate-700 leading-relaxed mb-2">{liveGlucoseAssessment.warningMessage}</p>
                   <div className="bg-white/85 rounded-lg p-2.5 border border-slate-200/60 shadow-2xs">
-                    <span className="font-bold text-slate-800">Recommendation: </span>
+                    <span className="font-bold text-slate-800">{t('Recommendation:')} </span>
                     <span className="text-slate-600">{liveGlucoseAssessment.recommendation}</span>
                   </div>
                 </div>
@@ -1084,22 +1095,24 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
             <>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Systolic (mmHg)</label>
+                  <label htmlFor="log-field-4" className="block text-xs font-semibold text-slate-700 mb-1">{t('Systolic (mmHg)')}</label>
                   <input
+                    id="log-field-4"
                     type="number"
                     required
-                    placeholder="e.g. 120"
+                    placeholder={t('e.g. {0}', '120')}
                     value={systolic}
                     onChange={(e) => setSystolic(e.target.value)}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Diastolic (mmHg)</label>
+                  <label htmlFor="log-field-5" className="block text-xs font-semibold text-slate-700 mb-1">{t('Diastolic (mmHg)')}</label>
                   <input
+                    id="log-field-5"
                     type="number"
                     required
-                    placeholder="e.g. 80"
+                    placeholder={t('e.g. {0}', '80')}
                     value={diastolic}
                     onChange={(e) => setDiastolic(e.target.value)}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
@@ -1107,10 +1120,11 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Pulse (BPM)</label>
+                <label htmlFor="log-field-6" className="block text-xs font-semibold text-slate-700 mb-1">{t('Pulse (BPM)')}</label>
                 <input
+                  id="log-field-6"
                   type="number"
-                  placeholder="e.g. 72"
+                  placeholder={t('e.g. {0}', '72')}
                   value={pulse}
                   onChange={(e) => setPulse(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
@@ -1143,24 +1157,25 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                     <span className="font-semibold">{liveBpAssessment.warningTitle}</span>
                     {liveBpAssessment.isOutOfRange && (
                       <span className="ml-auto text-[11px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider bg-white/80 border border-current">
-                        Warning
+                        {t('Warning')}
                       </span>
                     )}
                   </div>
                   <p className="text-slate-700 leading-relaxed mb-2">{liveBpAssessment.warningMessage}</p>
                   <div className="bg-white/85 rounded-lg p-2.5 border border-slate-200/60 shadow-2xs">
-                    <span className="font-bold text-slate-800">Recommendation: </span>
+                    <span className="font-bold text-slate-800">{t('Recommendation:')} </span>
                     <span className="text-slate-600">{liveBpAssessment.recommendation}</span>
                   </div>
                 </div>
               )}
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Notes (optional)</label>
+                <label htmlFor="log-field-7" className="block text-xs font-semibold text-slate-700 mb-1">{t('Notes (optional)')}</label>
                 <input
+                  id="log-field-7"
                   type="text"
                   maxLength={500}
                   value={otherNotes}
-                  placeholder="e.g. left arm, after rest, felt dizzy"
+                  placeholder={t('e.g. left arm, after rest, felt dizzy')}
                   onChange={(e) => setOtherNotes(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none"
                 />
@@ -1171,48 +1186,51 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
           {vitalType === 'WEIGHT' && (
             <div className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Body Weight (kg) <span className="text-rose-500">*</span>
+                <label htmlFor="log-field-8" className="block text-xs font-semibold text-slate-700 mb-1">
+                  {t('Body Weight (kg)')} <span className="text-rose-500">*</span>
                 </label>
                 <input
+                  id="log-field-8"
                   type="number"
                   step="0.1"
                   min="1"
                   max="400"
                   required
-                  placeholder="e.g. 68.5"
+                  placeholder={t('e.g. {0}', '68.5')}
                   value={weightKg}
                   onChange={(e) => setWeightKg(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none"
                 />
-                <p className="text-[11px] text-slate-400 mt-1">Acceptable range: 1.0 – 400.0 kg</p>
+                <p className="text-[11px] text-slate-400 mt-1">{t('Acceptable range: 1.0 – 400.0 kg')}</p>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Height (cm) <span className="text-slate-400 font-normal">(Optional, for BMI calculation)</span>
+                <label htmlFor="log-field-9" className="block text-xs font-semibold text-slate-700 mb-1">
+                  {t('Height (cm)')} <span className="text-slate-400 font-normal">{t('(Optional, for BMI calculation)')}</span>
                 </label>
                 <input
+                  id="log-field-9"
                   type="number"
                   step="0.5"
                   min="30"
                   max="300"
-                  placeholder={summary?.weight?.latest?.height_cm ? `Current: ${summary.weight.latest.height_cm} cm` : 'e.g. 172'}
+                  placeholder={summary?.weight?.latest?.height_cm ? t('Current: {0} cm', summary.weight.latest.height_cm) : 'e.g. 172'}
                   value={heightCm}
                   onChange={(e) => setHeightCm(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none"
                 />
                 <p className="text-[11px] text-slate-400 mt-1">
-                  Entering height updates your profile and calculates Body Mass Index (BMI).
+                  {t('Entering height updates your profile and calculates Body Mass Index (BMI).')}
                 </p>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Notes (optional)</label>
+                <label htmlFor="log-field-10" className="block text-xs font-semibold text-slate-700 mb-1">{t('Notes (optional)')}</label>
                 <input
+                  id="log-field-10"
                   type="text"
                   maxLength={500}
                   value={otherNotes}
-                  placeholder="e.g. before breakfast, with clothes"
+                  placeholder={t('e.g. before breakfast, with clothes')}
                   onChange={(e) => setOtherNotes(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none"
                 />
@@ -1223,29 +1241,30 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
           {vitalType === 'PULSE' && (
             <div className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Heart rate (beats per minute) <span className="text-rose-500">*</span>
+                <label htmlFor="log-field-11" className="block text-xs font-semibold text-slate-700 mb-1">
+                  {t('Heart rate (beats per minute)')} <span className="text-rose-500">*</span>
                 </label>
                 <input
+                  id="log-field-11"
                   type="number"
                   min="25"
                   max="250"
                   required
-                  placeholder="e.g. 72"
+                  placeholder={t('e.g. {0}', '72')}
                   value={heartRate}
                   onChange={(e) => setHeartRate(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none"
                 />
-                <p className="text-[11px] text-slate-400 mt-1">Pulse taken with a BP reading is saved with that reading instead.</p>
+                <p className="text-[11px] text-slate-400 mt-1">{t('Pulse taken with a BP reading is saved with that reading instead.')}</p>
               </div>
               <div>
-                <span className="block text-xs font-semibold text-slate-700 mb-1">Were you resting?</span>
-                <div className="flex gap-2" role="radiogroup" aria-label="Were you resting?">
+                <span className="block text-xs font-semibold text-slate-700 mb-1">{t('Were you resting?')}</span>
+                <div className="flex gap-2" role="radiogroup" aria-label={t('Were you resting?')}>
                   {(
                     [
-                      ['yes', 'Resting'],
-                      ['no', 'After activity'],
-                      ['', 'Not sure'],
+                      ['yes', t('Resting')],
+                      ['no', t('After activity')],
+                      ['', t('Not sure')],
                     ] as const
                   ).map(([v, label]) => (
                     <button
@@ -1264,12 +1283,13 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Notes (optional)</label>
+                <label htmlFor="log-field-12" className="block text-xs font-semibold text-slate-700 mb-1">{t('Notes (optional)')}</label>
                 <input
+                  id="log-field-12"
                   type="text"
                   maxLength={500}
                   value={otherNotes}
-                  placeholder="e.g. after climbing stairs, felt palpitations"
+                  placeholder={t('e.g. after climbing stairs, felt palpitations')}
                   onChange={(e) => setOtherNotes(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none"
                 />
@@ -1280,7 +1300,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
           {vitalType === 'SYMPTOM' && (
             <div className="space-y-4">
               <div>
-                <span className="block text-xs font-semibold text-slate-700 mb-1">What are you feeling?</span>
+                <span className="block text-xs font-semibold text-slate-700 mb-1">{t('What are you feeling?')}</span>
                 <div className="flex flex-wrap gap-1.5">
                   {COMMON_SYMPTOMS.map((sym) => {
                     const on = symptomTags.includes(sym);
@@ -1294,7 +1314,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                           on ? 'bg-medivault-primary text-white border-medivault-primary' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                         }`}
                       >
-                        {sym}
+                        {t(sym)}
                       </button>
                     );
                   })}
@@ -1303,13 +1323,13 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                   type="text"
                   value={symptomOther}
                   onChange={(e) => setSymptomOther(e.target.value)}
-                  placeholder="Other symptoms, separated by commas"
+                  placeholder={t('Other symptoms, separated by commas')}
                   className="mt-2 w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                 />
               </div>
               <div>
-                <span className="block text-xs font-semibold text-slate-700 mb-1">How severe?</span>
-                <div className="flex gap-2" role="radiogroup" aria-label="Severity">
+                <span className="block text-xs font-semibold text-slate-700 mb-1">{t('How severe?')}</span>
+                <div className="flex gap-2" role="radiogroup" aria-label={t('Severity')}>
                   {(['MILD', 'MODERATE', 'SEVERE'] as const).map((lvl) => (
                     <button
                       key={lvl}
@@ -1325,24 +1345,25 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                           : 'bg-white text-slate-700 border-slate-300'
                       }`}
                     >
-                      {lvl === 'MILD' ? 'Mild' : lvl === 'MODERATE' ? 'Moderate' : 'Severe'}
+                      {lvl === 'MILD' ? t('Mild') : lvl === 'MODERATE' ? t('Moderate') : t('Severe')}
                     </button>
                   ))}
                 </div>
                 {severity === 'SEVERE' && (
                   <p className="mt-2 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded-lg p-2">
-                    If symptoms are severe or getting worse, seek urgent help now — in Bangladesh call 999. Logging them here does not alert anyone.
+                    {t('If symptoms are severe or getting worse, seek urgent help now — in Bangladesh call 999. Logging them here does not alert anyone.')}
                   </p>
                 )}
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Notes (optional)</label>
+                <label htmlFor="log-field-13" className="block text-xs font-semibold text-slate-700 mb-1">{t('Notes (optional)')}</label>
                 <textarea
+                  id="log-field-13"
                   rows={2}
                   maxLength={1000}
                   value={symptomNotes}
                   onChange={(e) => setSymptomNotes(e.target.value)}
-                  placeholder="When it started, what makes it better or worse"
+                  placeholder={t('When it started, what makes it better or worse')}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                 />
               </div>
@@ -1350,10 +1371,11 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
           )}
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              {vitalType === 'SYMPTOM' ? 'When did you notice this?' : 'When was this measured?'}
+            <label htmlFor="log-field-14" className="block text-xs font-semibold text-slate-700 mb-1">
+              {vitalType === 'SYMPTOM' ? t('When did you notice this?') : t('When was this measured?')}
             </label>
             <input
+              id="log-field-14"
               type="datetime-local"
               required
               value={recordedAt}
@@ -1375,14 +1397,14 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
               onClick={() => setIsModalOpen(false)}
               className="px-4 py-2 border border-slate-200 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-50"
             >
-              Cancel
+              {t('Cancel')}
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
               className="px-4 py-2 bg-medivault-primary text-white rounded-lg text-xs font-semibold hover:bg-teal-700 disabled:opacity-50"
             >
-              {isSubmitting ? 'Saving...' : 'Save Vital Reading'}
+              {isSubmitting ? t('Saving...') : t('Save Vital Reading')}
             </button>
           </div>
         </form>
@@ -1392,7 +1414,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
       <Modal
         isOpen={!!postSubmitAlert}
         onClose={() => setPostSubmitAlert(null)}
-        title="Reading Outside the Usual Range"
+        title={t('Reading Outside the Usual Range')}
       >
         {postSubmitAlert && (
           <div className="space-y-4">
@@ -1418,15 +1440,15 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                   <div className="flex items-center space-x-2">
                     <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-white/90 border border-current">
                       {postSubmitAlert.assessment.severity === 'CRITICAL'
-                        ? 'Immediate Action Required'
-                        : 'Out of Normal Range'}
+                        ? t('Immediate Action Required')
+                        : t('Out of Normal Range')}
                     </span>
                   </div>
                   <h4 className="text-sm sm:text-base font-bold mt-1 text-slate-900">
                     {postSubmitAlert.assessment.warningTitle}
                   </h4>
                   <p className="text-xs text-slate-600 mt-0.5">
-                    Logged Reading: <strong className="text-slate-900 font-mono">{postSubmitAlert.readingLabel}</strong>
+                    {t('Logged Reading:')} <strong className="text-slate-900 font-mono">{postSubmitAlert.readingLabel}</strong>
                   </p>
                 </div>
               </div>
@@ -1436,7 +1458,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
             <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-xs text-slate-700 space-y-1">
               <h5 className="font-bold text-slate-800 flex items-center space-x-1.5">
                 <Info className="w-3.5 h-3.5 text-medivault-primary" />
-                <span>Clinical Observation & Risk</span>
+                <span>{t('Clinical Observation & Risk')}</span>
               </h5>
               <p className="leading-relaxed">{postSubmitAlert.assessment.warningMessage}</p>
             </div>
@@ -1445,11 +1467,11 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
             <div className="bg-emerald-50/70 border border-emerald-200 p-3.5 rounded-xl text-xs space-y-1.5">
               <h5 className="font-bold text-emerald-900 flex items-center space-x-1.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span>General guidance</span>
+                <span>{t('General guidance')}</span>
               </h5>
               <p className="text-slate-700 leading-relaxed font-normal">{postSubmitAlert.assessment.recommendation}</p>
               <p className="text-[11px] text-slate-500">
-                Standard guidance for this range, not personal medical advice. Follow your own doctor’s instructions.
+                {t('Standard guidance for this range, not personal medical advice. Follow your own doctor’s instructions.')}
               </p>
             </div>
 
@@ -1457,15 +1479,15 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
             {postSubmitAlert.assessment.isEmergency && (
               <div className="p-3 bg-red-100/80 border border-red-300 rounded-xl flex items-center justify-between">
                 <div className="text-xs text-red-900">
-                  <p className="font-bold">Need Immediate Emergency Assistance?</p>
-                  <p className="text-[11px] text-red-700">Bangladesh National Emergency Service</p>
+                  <p className="font-bold">{t('Need Immediate Emergency Assistance?')}</p>
+                  <p className="text-[11px] text-red-700">{t('Bangladesh National Emergency Service')}</p>
                 </div>
                 <a
                   href="tel:999"
                   className="flex items-center space-x-1.5 px-3.5 py-1.5 bg-red-600 text-white rounded-lg text-xs font-bold hover:bg-red-700 shadow-sm"
                 >
                   <PhoneCall className="w-3.5 h-3.5" />
-                  <span>Call 999</span>
+                  <span>{t('Call 999')}</span>
                 </a>
               </div>
             )}
@@ -1477,7 +1499,7 @@ export const VitalsDashboard: React.FC<VitalsDashboardProps> = ({ summary, onRef
                 onClick={() => setPostSubmitAlert(null)}
                 className="w-full sm:w-auto px-5 py-2.5 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition"
               >
-                I understand
+                {t('I understand')}
               </button>
             </div>
           </div>

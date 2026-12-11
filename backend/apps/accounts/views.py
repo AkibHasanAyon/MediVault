@@ -18,12 +18,41 @@ from .serializers import (
 )
 from .services.otp_service import OTPService, OTPCooldownActive
 from apps.notifications.services import MessagingService
+from apps.common.i18n import current_language, in_language_of, msg, tr
 
 
-NO_EMAIL_MESSAGE = (
+NO_EMAIL_MESSAGE = msg(
     "This account has no email address. MediVault sends sign-in codes by email only — "
     "ask the clinic desk or MediVault support to add your email."
 )
+
+
+def otp_message_text(message):
+    """OTPService's (English) verification messages in the request's language."""
+    import re
+    m = re.fullmatch(r"Invalid OTP code\. (\d+) attempt\(s\) remaining\.", message or '')
+    if m:
+        return tr("Invalid OTP code. {0} attempt(s) remaining.", m.group(1))
+    return tr(message)
+
+
+def otp_error_body(message):
+    """Error body for a refused code: translated text plus a code the app can rely on in any language."""
+    import re
+    m = re.fullmatch(r"Invalid OTP code\. (\d+) attempt\(s\) remaining\.", message or '')
+    low = (message or '').lower()
+    if m:
+        code = "OTP_INVALID"
+    elif 'attempts exceeded' in low:
+        code = "OTP_LOCKED"
+    elif 'expired' in low or 'not requested' in low:
+        code = "OTP_EXPIRED"
+    else:
+        code = "OTP_INVALID_FORMAT"
+    body = {"success": False, "code": code, "message": otp_message_text(message)}
+    if m:
+        body["attempts_remaining"] = int(m.group(1))
+    return body
 
 
 def send_verification_code(user, enforce_cooldown=True):
@@ -33,21 +62,22 @@ def send_verification_code(user, enforce_cooldown=True):
     the code then goes to the account's email.
     """
     if not user.email:
-        return Response({"success": False, "code": "NO_EMAIL_ON_ACCOUNT", "message": NO_EMAIL_MESSAGE},
+        return Response({"success": False, "code": "NO_EMAIL_ON_ACCOUNT", "message": tr(NO_EMAIL_MESSAGE)},
                         status=status.HTTP_409_CONFLICT)
     try:
         otp_code = OTPService.generate_otp(user.email, secondary_identifier=user.phone_number,
                                            enforce_cooldown=enforce_cooldown)
     except OTPCooldownActive as exc:
         return Response(
-            {"success": False, "message": str(exc), "data": {"resend_countdown_seconds": exc.seconds_remaining}},
+            {"success": False, "message": tr("Please wait {0}s before requesting a new code.", exc.seconds_remaining),
+             "data": {"resend_countdown_seconds": exc.seconds_remaining}},
             status=status.HTTP_429_TOO_MANY_REQUESTS,
         )
     sent = MessagingService.send_otp(recipient_phone=user.phone_number, recipient_email=user.email,
                                      otp_code=otp_code, user_name=user.full_name)
     if not sent:
         return Response({"success": False, "code": "CODE_NOT_SENT",
-                         "message": "We could not send the code to your email. Please try again in a few minutes."},
+                         "message": tr("We could not send the code to your email. Please try again in a few minutes.")},
                         status=status.HTTP_503_SERVICE_UNAVAILABLE)
     return None
 
@@ -95,10 +125,10 @@ class RegisterView(views.APIView):
         for field, msgs in missing.items():
             errors.setdefault(field, msgs)
         if not accepted:
-            errors['accept_terms'] = ["Please read and accept the Terms of use and Privacy notice."]
+            errors['accept_terms'] = [tr("Please read and accept the Terms of use and Privacy notice.")]
         if errors:
             return Response(
-                {"success": False, "errors": errors, "message": "Validation failed."},
+                {"success": False, "errors": errors, "message": tr("Validation failed.")},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
@@ -204,14 +234,14 @@ class VerifyPhoneView(views.APIView):
 
         if not otp_code:
             return Response(
-                {"success": False, "message": "OTP code is required."},
+                {"success": False, "message": tr("OTP code is required.")},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
         identifier = email if email else raw_phone
         if not identifier:
             return Response(
-                {"success": False, "message": "Email or phone number is required."},
+                {"success": False, "message": tr("Email or phone number is required.")},
                 status=status.HTTP_400_BAD_REQUEST
             )
         if not email:
@@ -221,7 +251,7 @@ class VerifyPhoneView(views.APIView):
                 raw_phone = validate_bangladeshi_phone(raw_phone)
             except Exception:
                 return Response(
-                    {"success": False, "message": "Enter a valid Bangladesh mobile number (e.g. 01712345678)."},
+                    {"success": False, "message": tr("Enter a valid Bangladesh mobile number (e.g. 01712345678).")},
                     status=status.HTTP_400_BAD_REQUEST
                 )
             identifier = raw_phone
@@ -250,13 +280,13 @@ class VerifyPhoneView(views.APIView):
 
         if not is_valid:
             return Response(
-                {"success": False, "message": msg},
+                otp_error_body(msg),
                 status=status.HTTP_400_BAD_REQUEST
             )
 
         if not user:
             return Response(
-                {"success": False, "message": "User account not found. Please register."},
+                {"success": False, "message": tr("User account not found. Please register.")},
                 status=status.HTTP_404_NOT_FOUND
             )
 
@@ -265,6 +295,16 @@ class VerifyPhoneView(views.APIView):
         user.is_email_verified = True
         user.save(update_fields=['is_phone_verified', 'is_email_verified'])
 
+        # Signing in during the grace period cancels a requested account deletion (T10.100).
+        from .deletion import cancel_deletion
+        deletion_cancelled = cancel_deletion(user)
+        if deletion_cancelled:
+            from apps.notifications.inbox import notify
+            with in_language_of(user):
+                notify(user, 'ACCOUNT_DELETION', tr("Account deletion cancelled"),
+                       tr("You signed in, so your account was not deleted. Everything is as you left it."),
+                       '/patient/privacy')
+
         # Issue JWT pair
         refresh = RefreshToken.for_user(user)
         user_data = build_profile_payload(user)
@@ -272,17 +312,19 @@ class VerifyPhoneView(views.APIView):
         tokens_data = {
             "access": str(refresh.access_token),
             "refresh": str(refresh),
-            "user": user_data
+            "user": user_data,
+            "deletion_cancelled": deletion_cancelled,
         }
 
         return Response(
             {
                 "success": True,
-                "message": "Identity successfully verified via email.",
+                "message": tr("Identity successfully verified via email."),
                 "data": tokens_data,
                 "access": str(refresh.access_token),
                 "refresh": str(refresh),
-                "user": user_data
+                "user": user_data,
+                "deletion_cancelled": deletion_cancelled,
             },
             status=status.HTTP_200_OK
         )
@@ -301,7 +343,7 @@ class RequestOTPView(views.APIView):
 
         if not email and not raw_phone:
             return Response(
-                {"success": False, "message": "Email or phone number is required."},
+                {"success": False, "message": tr("Email or phone number is required.")},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
@@ -320,7 +362,7 @@ class RequestOTPView(views.APIView):
                 {
                     "success": False,
                     "code": "USER_NOT_FOUND",
-                    "message": f"No account registered with {email or raw_phone}. Please click Create Account (নিবন্ধন করুন) to register.",
+                    "message": tr("No account registered with {0}. Please click Create Account (নিবন্ধন করুন) to register.", email or raw_phone),
                 },
                 status=status.HTTP_404_NOT_FOUND
             )
@@ -333,7 +375,7 @@ class RequestOTPView(views.APIView):
             {
                 "success": True,
                 # Never echo the account's other identifier (email <-> phone) back to the caller.
-                "message": "Verification code sent by email.",
+                "message": tr("Verification code sent by email."),
                 "data": {
                     "channel": "email",
                     "resend_countdown_seconds": OTPService.RESEND_COOLDOWN_SECONDS,
@@ -367,7 +409,7 @@ class ResendOTPView(views.APIView):
 
         if not user:
             return Response(
-                {"success": False, "message": "No account registered with this identifier."},
+                {"success": False, "message": tr("No account registered with this identifier.")},
                 status=status.HTTP_404_NOT_FOUND
             )
 
@@ -378,7 +420,7 @@ class ResendOTPView(views.APIView):
         return Response(
             {
                 "success": True,
-                "message": "A new code was sent by email.",
+                "message": tr("A new code was sent by email."),
                 "data": {
                     "resend_countdown_seconds": 60,
                     "channel": "email",
@@ -400,7 +442,7 @@ class LogoutView(views.APIView):
                 token.blacklist()
             except Exception:
                 pass
-        return Response({"success": True, "message": "Logged out successfully."}, status=status.HTTP_200_OK)
+        return Response({"success": True, "message": tr("Logged out successfully.")}, status=status.HTTP_200_OK)
 
 
 
@@ -501,20 +543,20 @@ class UserProfileView(views.APIView):
             allowed |= {'desk_serial'}
         unknown = set(request.data) - allowed
         if unknown:
-            return Response({"error": f"These fields cannot be changed here: {', '.join(sorted(unknown))}."},
+            return Response({"error": tr("These fields cannot be changed here: {0}.", ', '.join(sorted(unknown)))},
                             status=status.HTTP_403_FORBIDDEN)
         if 'preferred_language' in request.data:
             lang = request.data.get('preferred_language')
             valid = {c[0] for c in User.Language.choices}
             if lang not in valid:
-                return Response({"preferred_language": [f"Choose one of: {', '.join(sorted(valid))}."]},
+                return Response({"preferred_language": [tr("Choose one of: {0}.", ', '.join(sorted(valid)))]},
                                 status=status.HTTP_400_BAD_REQUEST)
             user.preferred_language = lang
             user.save(update_fields=['preferred_language'])
         if 'desk_serial' in request.data:
             label = str(request.data.get('desk_serial') or '').strip()
             if not 1 <= len(label) <= 50:
-                return Response({"success": False, "errors": {"desk_serial": ["Use 1–50 characters, e.g. Desk-2."]}},
+                return Response({"success": False, "errors": {"desk_serial": [tr("Use 1–50 characters, e.g. Desk-2.")]}},
                                 status=status.HTTP_400_BAD_REQUEST)
             ap = user.assistant_profile
             ap.desk_serial = label
@@ -523,7 +565,7 @@ class UserProfileView(views.APIView):
         if patient_data:
             ser = PatientSelfProfileSerializer(data=patient_data, partial=True)
             if not ser.is_valid():
-                return Response({"success": False, "errors": ser.errors, "message": "Please check your details."},
+                return Response({"success": False, "errors": ser.errors, "message": tr("Please check your details.")},
                                 status=status.HTTP_400_BAD_REQUEST)
             v = dict(ser.validated_data)
             if 'full_name' in v:
@@ -549,7 +591,7 @@ class ConsentView(views.APIView):
     def post(self, request):
         version = str(request.data.get('version', ''))
         if version != CURRENT_TERMS_VERSION:
-            return Response({"error": "Please accept the current version of the terms.", "current_version": CURRENT_TERMS_VERSION},
+            return Response({"error": tr("Please accept the current version of the terms."), "current_version": CURRENT_TERMS_VERSION},
                             status=status.HTTP_400_BAD_REQUEST)
         user = request.user
         user.terms_accepted_at = timezone.now()
@@ -568,12 +610,81 @@ class DataExportView(views.APIView):
         from .export import build_export
         user = request.user
         if not hasattr(user, 'patient_profile'):
-            return Response({"error": "Data export is available for patient accounts."}, status=status.HTTP_403_FORBIDDEN)
+            return Response({"error": tr("Data export is available for patient accounts.")}, status=status.HTTP_403_FORBIDDEN)
         data = build_export(user)
-        notify(user, 'DATA_EXPORT', "Your data was downloaded",
-               f"A copy of your MediVault data was downloaded on {timezone.localtime():%d %b %Y at %H:%M}. "
-               "If this was not you, sign out everywhere and contact support.", '/patient/privacy')
+        with in_language_of(user):
+            when = timezone.localtime()
+            when = f"{when:%d-%m-%Y, %H:%M}" if current_language() == 'bn' else f"{when:%d %b %Y at %H:%M}"
+            notify(user, 'DATA_EXPORT', tr("Your data was downloaded"),
+                   tr("A copy of your MediVault data was downloaded on {0}. "
+                      "If this was not you, sign out everywhere and contact support.", when), '/patient/privacy')
         resp = HttpResponse(data, content_type='application/zip')
         resp['Content-Disposition'] = f'attachment; filename="medivault-export-{timezone.localdate()}.zip"'
         resp['Cache-Control'] = 'no-store'
         return resp
+
+
+def _deletion_identifier(user):
+    # Codes for deleting an account are kept apart from sign-in codes: neither can stand in for the other.
+    return f"delete-account:{user.email}"
+
+
+def _deletion_date_text(when):
+    when = timezone.localtime(when)
+    return f"{when:%d-%m-%Y}" if current_language() == 'bn' else f"{when:%d %b %Y}"
+
+
+class AccountDeletionCodeView(views.APIView):
+    """POST /api/v1/auth/delete-account/code/ — email a code that confirms deleting the account (T10.100)."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        from apps.notifications.email_service import EmailService
+        user = request.user
+        if not hasattr(user, 'patient_profile'):
+            return Response({"error": tr("Only patient accounts can be deleted here.")}, status=status.HTTP_403_FORBIDDEN)
+        if not user.email:
+            return Response({"success": False, "code": "NO_EMAIL_ON_ACCOUNT", "message": tr(NO_EMAIL_MESSAGE)},
+                            status=status.HTTP_409_CONFLICT)
+        try:
+            code = OTPService.generate_otp(_deletion_identifier(user), enforce_cooldown=True)
+        except OTPCooldownActive as exc:
+            return Response({"success": False, "message": tr("Please wait {0}s before requesting a new code.", exc.seconds_remaining),
+                             "data": {"resend_countdown_seconds": exc.seconds_remaining}},
+                            status=status.HTTP_429_TOO_MANY_REQUESTS)
+        with in_language_of(user):
+            sent = EmailService.send_general_email(
+                user.email, tr("Code to delete your account"),
+                tr("Your code to delete your MediVault account is {0}. It expires in 5 minutes.\n\n"
+                   "If you did not ask to delete your account, ignore this email and sign in to check your account.", code))
+        if not sent:
+            return Response({"success": False, "code": "CODE_NOT_SENT",
+                             "message": tr("We could not send the code to your email. Please try again in a few minutes.")},
+                            status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        return Response({"success": True, "data": {"email": user.email}})
+
+
+class AccountDeletionView(views.APIView):
+    """
+    POST /api/v1/auth/delete-account/ {"otp_code"} — lock the account and delete it after 14 days
+    unless the person signs in again (T10.100; apps/accounts/deletion.py says what is removed and kept).
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        from apps.notifications.email_service import EmailService
+        from .deletion import GRACE_DAYS, request_deletion
+        user = request.user
+        if not hasattr(user, 'patient_profile'):
+            return Response({"error": tr("Only patient accounts can be deleted here.")}, status=status.HTTP_403_FORBIDDEN)
+        ok, message = OTPService.verify_otp(_deletion_identifier(user), str(request.data.get('otp_code', '')))
+        if not ok:
+            return Response(otp_error_body(message), status=status.HTTP_400_BAD_REQUEST)
+        due = request_deletion(user)
+        with in_language_of(user):
+            EmailService.send_general_email(
+                user.email, tr("Your account will be deleted"),
+                tr("You asked to delete your MediVault account. It is now locked and will be deleted on {0}.\n\n"
+                   "Changed your mind? Sign in with a code before then and the deletion is cancelled.",
+                   _deletion_date_text(due)))
+        return Response({"success": True, "data": {"deletion_due_at": due, "grace_days": GRACE_DAYS}})

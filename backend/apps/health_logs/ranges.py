@@ -14,6 +14,8 @@ Meaning of each value:
 """
 from decimal import Decimal, InvalidOperation
 
+from apps.common.i18n import msg, tr
+
 # key: (default, kind, min allowed, max allowed, label, unit)
 FIELDS = {
     'glucose_low': (Decimal('4.0'), 'dec', Decimal('3.5'), Decimal('6.0'), 'Low blood glucose warning (below)', 'mmol/L'),
@@ -85,13 +87,13 @@ def clean_override(data) -> tuple:
         try:
             v = Decimal(str(raw)).quantize(Decimal('0.1')) if kind == 'dec' else int(str(raw))
         except (InvalidOperation, ValueError):
-            errors[key] = [f"Enter a number in {unit}."]
+            errors[key] = [tr("Enter a number in {0}.", unit)]
             continue
         if not (lo <= v <= hi):
             if key in EMERGENCY_FIELDS:
-                errors[key] = [f"Emergency alerts can only be made more sensitive: use {lo}–{hi} {unit} (general level {default})."]
+                errors[key] = [tr("Emergency alerts can only be made more sensitive: use {0}–{1} {2} (general level {3}).", lo, hi, unit, default)]
             else:
-                errors[key] = [f"Use a value between {lo} and {hi} {unit}."]
+                errors[key] = [tr("Use a value between {0} and {1} {2}.", lo, hi, unit)]
             continue
         cleaned[key] = None if v == default else v
     if errors:
@@ -100,17 +102,17 @@ def clean_override(data) -> tuple:
     m = dict(DEFAULTS)
     m.update({k: v for k, v in cleaned.items() if v is not None})
     checks = [
-        ('glucose_low', m['glucose_danger_low'] <= m['glucose_low'], "The low warning cannot be below the low-sugar emergency level."),
+        ('glucose_low', m['glucose_danger_low'] <= m['glucose_low'], msg("The low warning cannot be below the low-sugar emergency level.")),
         ('glucose_fasting_high', m['glucose_low'] < m['glucose_fasting_high'] < m['glucose_danger_high'],
-         "The fasting high warning must sit between the low warning and the high-sugar emergency."),
+         msg("The fasting high warning must sit between the low warning and the high-sugar emergency.")),
         ('glucose_after_meal_high', m['glucose_low'] < m['glucose_after_meal_high'] <= m['glucose_danger_high'],
-         "The after-meal high warning must sit between the low warning and the high-sugar emergency."),
+         msg("The after-meal high warning must sit between the low warning and the high-sugar emergency.")),
         ('bp_systolic_high', m['bp_systolic_low'] < m['bp_systolic_high'] <= m['bp_crisis_systolic'],
-         "Systolic: low warning < high warning ≤ crisis level."),
+         msg("Systolic: low warning < high warning ≤ crisis level.")),
         ('bp_diastolic_high', m['bp_diastolic_low'] < m['bp_diastolic_high'] <= m['bp_crisis_diastolic'],
-         "Diastolic: low warning < high warning ≤ crisis level."),
+         msg("Diastolic: low warning < high warning ≤ crisis level.")),
     ]
-    for key, ok, msg in checks:
+    for key, ok, text in checks:
         if not ok:
-            errors.setdefault(key, []).append(msg)
+            errors.setdefault(key, []).append(tr(text))
     return cleaned, errors

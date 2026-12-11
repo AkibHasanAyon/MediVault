@@ -21,6 +21,7 @@ from .utils import merge_files_to_pdf
 from apps.common.permissions import IsPatient, IsOwnerOrSharedDoctor, is_verified_doctor
 from apps.common.params import uuid_param, date_param, scope_to_profile
 from .validators import validate_medical_document_file
+from apps.common.i18n import tr
 
 logger = logging.getLogger('medivault.documents')
 MAX_FILES_PER_UPLOAD = 20
@@ -64,7 +65,7 @@ class MedicalDocumentViewSet(viewsets.ModelViewSet):
     def create(self, request, *args, **kwargs):
         if request.user.role != 'PATIENT':
             return Response(
-                {"success": False, "message": "Only registered patient accounts can upload medical documents."},
+                {"success": False, "message": tr("Only registered patient accounts can upload medical documents.")},
                 status=status.HTTP_403_FORBIDDEN
             )
 
@@ -76,7 +77,7 @@ class MedicalDocumentViewSet(viewsets.ModelViewSet):
         if len(uploaded_files) > 1:
             if len(uploaded_files) > MAX_FILES_PER_UPLOAD:
                 return Response(
-                    {"success": False, "message": f"At most {MAX_FILES_PER_UPLOAD} files can be uploaded at once."},
+                    {"success": False, "message": tr("At most {0} files can be uploaded at once.", MAX_FILES_PER_UPLOAD)},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             file_errors = {}
@@ -87,7 +88,7 @@ class MedicalDocumentViewSet(viewsets.ModelViewSet):
                     file_errors[f.name] = exc.messages
             if file_errors:
                 return Response(
-                    {"success": False, "message": "One or more files were rejected. Nothing was uploaded.",
+                    {"success": False, "message": tr("One or more files were rejected. Nothing was uploaded."),
                      "errors": {"files": file_errors}},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
@@ -101,7 +102,7 @@ class MedicalDocumentViewSet(viewsets.ModelViewSet):
                 except Exception:
                     logger.exception("Failed to merge %d uploaded files", len(uploaded_files))
                     return Response(
-                        {"success": False, "message": "These files could not be combined into one document. Try uploading them separately."},
+                        {"success": False, "message": tr("These files could not be combined into one document. Try uploading them separately.")},
                         status=status.HTTP_400_BAD_REQUEST,
                     )
 
@@ -117,7 +118,7 @@ class MedicalDocumentViewSet(viewsets.ModelViewSet):
                 return Response(
                     {
                         "success": True,
-                        "message": f"{len(uploaded_files)} images merged into a unified document for OCR & entity extraction.",
+                        "message": tr("{0} images merged into a unified document for OCR & entity extraction.", len(uploaded_files)),
                         "data": {
                             "document_id": str(doc.id),
                             "status": doc.processing_status,
@@ -138,7 +139,7 @@ class MedicalDocumentViewSet(viewsets.ModelViewSet):
                     serializer = self.get_serializer(data=data, context={'request': request})
                     if not serializer.is_valid():
                         return Response(
-                            {"success": False, "message": "One or more files were rejected. Nothing was uploaded.",
+                            {"success": False, "message": tr("One or more files were rejected. Nothing was uploaded."),
                              "errors": {f.name: serializer.errors}},
                             status=status.HTTP_400_BAD_REQUEST,
                         )
@@ -161,7 +162,7 @@ class MedicalDocumentViewSet(viewsets.ModelViewSet):
                 return Response(
                     {
                         "success": True,
-                        "message": f"{len(created_docs)} documents accepted for background OCR and entity extraction.",
+                        "message": tr("{0} documents accepted for background OCR and entity extraction.", len(created_docs)),
                         "data": created_docs
                     },
                     status=status.HTTP_202_ACCEPTED
@@ -178,7 +179,7 @@ class MedicalDocumentViewSet(viewsets.ModelViewSet):
         return Response(
             {
                 "success": True,
-                "message": "Document accepted for background OCR and entity extraction.",
+                "message": tr("Document accepted for background OCR and entity extraction."),
                 "data": {
                     "document_id": str(doc.id),
                     "status": doc.processing_status,
@@ -393,7 +394,7 @@ class MedicalDocumentViewSet(viewsets.ModelViewSet):
         return Response(
             {
                 "success": True,
-                "message": "Extraction and document details confirmed and updated.",
+                "message": tr("Extraction and document details confirmed and updated."),
                 "data": detail_serializer.data
             },
             status=status.HTTP_200_OK
@@ -421,7 +422,7 @@ class MedicalDocumentViewSet(viewsets.ModelViewSet):
         except Exception:
             pass
 
-        return Response({"success": True, "message": "Document marked as verified."})
+        return Response({"success": True, "message": tr("Document marked as verified.")})
 
     @extend_schema(
         summary="Retry Document OCR & AI Pipeline",
@@ -437,7 +438,7 @@ class MedicalDocumentViewSet(viewsets.ModelViewSet):
         dispatch_document_processing(str(doc.id))
         return Response({
             "success": True,
-            "message": "Document re-queued for background processing.",
+            "message": tr("Document re-queued for background processing."),
             "data": {
                 "document_id": str(doc.id),
                 "status": doc.processing_status,

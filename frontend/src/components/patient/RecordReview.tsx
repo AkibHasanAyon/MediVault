@@ -6,6 +6,7 @@ import { ConfirmDialog } from '../common/ConfirmDialog';
 import { DocumentPreview } from './DocumentPreview';
 import { getApiErrorMessage } from '../../utils/apiError';
 import { DOC_TYPES, ENTITY_GROUPS, entityType, isLowConfidence, confidenceOf } from './recordUtils';
+import { t, pl } from '../../i18n';
 
 interface Meta {
   title: string;
@@ -93,7 +94,7 @@ export const RecordReview: React.FC<{ doc: MedicalDocument; onCancel: () => void
     () =>
       ENTITY_GROUPS.map((g) => ({ ...g, rows: rows.filter((r) => r.entity_type === g.type) })).concat(
         rows.some((r) => !ENTITY_GROUPS.some((g) => g.type === r.entity_type))
-          ? [{ type: 'OTHER', label: 'Other findings', add: '', rows: rows.filter((r) => !ENTITY_GROUPS.some((g) => g.type === r.entity_type)) }]
+          ? [{ type: 'OTHER', label: t('Other findings'), add: '', rows: rows.filter((r) => !ENTITY_GROUPS.some((g) => g.type === r.entity_type)) }]
           : [],
       ),
     [rows],
@@ -103,7 +104,7 @@ export const RecordReview: React.FC<{ doc: MedicalDocument; onCancel: () => void
 
   const save = async () => {
     if (emptyNames) {
-      setError('Every item needs a name. Remove empty items or fill them in.');
+      setError(t('Every item needs a name. Remove empty items or fill them in.'));
       return;
     }
     setSaving(true);
@@ -128,7 +129,7 @@ export const RecordReview: React.FC<{ doc: MedicalDocument; onCancel: () => void
       });
       onSaved(updated);
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Your changes could not be saved. Nothing was changed.'));
+      setError(getApiErrorMessage(err, t('Your changes could not be saved. Nothing was changed.')));
     } finally {
       setSaving(false);
     }
@@ -139,14 +140,14 @@ export const RecordReview: React.FC<{ doc: MedicalDocument; onCancel: () => void
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
       {/* Original, kept in view while reviewing */}
-      <section className="bg-white rounded-card border border-slate-200 p-4 space-y-3 lg:sticky lg:top-36" aria-label="Original document">
-        <h2 className="text-card-title text-slate-900">Original document</h2>
-        <p className="text-caption text-slate-500">The original is never changed. Check each field against it.</p>
+      <section className="bg-white rounded-card border border-slate-200 p-4 space-y-3 lg:sticky lg:top-36" aria-label={t('Original document')}>
+        <h2 className="text-card-title text-slate-900">{t('Original document')}</h2>
+        <p className="text-caption text-slate-500">{t('The original is never changed. Check each field against it.')}</p>
         <DocumentPreview fileUrl={doc.file_url} title={doc.title || 'record'} />
         {(doc.raw_ocr_text || doc.ocr_raw_text) && (
           <div>
             <button type="button" onClick={() => setShowText((v) => !v)} className="inline-flex items-center gap-1 text-label text-medivault-primaryDark hover:underline">
-              {showText ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />} Text read from the page
+              {showText ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />} {t('Text read from the page')}
             </button>
             {showText && (
               <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap text-caption text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-3">
@@ -158,33 +159,32 @@ export const RecordReview: React.FC<{ doc: MedicalDocument; onCancel: () => void
       </section>
 
       {/* Extraction to check */}
-      <section className="space-y-4" aria-label="Extracted details">
+      <section className="space-y-4" aria-label={t('Extracted details')}>
         <div className="p-3 rounded-xl border border-amber-200 bg-amber-50 text-secondary text-amber-900 space-y-1">
-          <p className="font-semibold">AI-extracted · not yet reviewed</p>
+          <p className="font-semibold">{t('AI-extracted · not yet reviewed')}</p>
           <p>
-            Compare with the original and correct anything that is wrong. Leave a field empty if the document does not say it — do not
-            guess. Saving marks these details as checked by you; it does not make a result clinically verified.
+            {t('Compare with the original and correct anything that is wrong. Leave a field empty if the document does not say it — do not guess. Saving marks these details as checked by you; it does not make a result clinically verified.')}
           </p>
-          {lowCount > 0 && <p className="font-semibold">{lowCount} field{lowCount === 1 ? '' : 's'} with low confidence — check these first.</p>}
+          {lowCount > 0 && <p className="font-semibold">{t('{0} field{1} with low confidence — check these first.', lowCount, pl(lowCount))}</p>}
         </div>
 
         <div className="bg-white rounded-card border border-slate-200 p-4 space-y-3">
-          <h2 className="text-card-title text-slate-900">Record information</h2>
+          <h2 className="text-card-title text-slate-900">{t('Record information')}</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="sm:col-span-2 block">
-              <span className="text-caption text-slate-600">Title</span>
+              <span className="text-caption text-slate-600">{t('Title')}</span>
               <input className={inputCls} value={meta.title} onChange={(e) => setMeta({ ...meta, title: e.target.value })} />
             </label>
             <label className="block">
-              <span className="text-caption text-slate-600">Record type</span>
+              <span className="text-caption text-slate-600">{t('Record type')}</span>
               <select className={inputCls} value={meta.document_type} onChange={(e) => setMeta({ ...meta, document_type: e.target.value as Meta['document_type'] })}>
-                {DOC_TYPES.map((t) => (
-                  <option key={t.value} value={t.value}>{t.label}</option>
+                {DOC_TYPES.map((dt) => (
+                  <option key={dt.value} value={dt.value}>{t(dt.label)}</option>
                 ))}
               </select>
             </label>
             <label className="block">
-              <span className="text-caption text-slate-600">Date on the document</span>
+              <span className="text-caption text-slate-600">{t('Date on the document')}</span>
               <input
                 type="date"
                 className={inputCls}
@@ -194,12 +194,12 @@ export const RecordReview: React.FC<{ doc: MedicalDocument; onCancel: () => void
               />
             </label>
             <label className="block">
-              <span className="text-caption text-slate-600">Doctor</span>
-              <input className={inputCls} value={meta.issuing_doctor_name} onChange={(e) => setMeta({ ...meta, issuing_doctor_name: e.target.value })} placeholder="Not stated" />
+              <span className="text-caption text-slate-600">{t('Doctor')}</span>
+              <input className={inputCls} value={meta.issuing_doctor_name} onChange={(e) => setMeta({ ...meta, issuing_doctor_name: e.target.value })} placeholder={t('Not stated')} />
             </label>
             <label className="block">
-              <span className="text-caption text-slate-600">Clinic, hospital or lab</span>
-              <input className={inputCls} value={meta.issuing_clinic_name} onChange={(e) => setMeta({ ...meta, issuing_clinic_name: e.target.value })} placeholder="Not stated" />
+              <span className="text-caption text-slate-600">{t('Clinic, hospital or lab')}</span>
+              <input className={inputCls} value={meta.issuing_clinic_name} onChange={(e) => setMeta({ ...meta, issuing_clinic_name: e.target.value })} placeholder={t('Not stated')} />
             </label>
           </div>
         </div>
@@ -207,65 +207,65 @@ export const RecordReview: React.FC<{ doc: MedicalDocument; onCancel: () => void
         {grouped.map((g) => (
           <div key={g.type} className="bg-white rounded-card border border-slate-200 p-4 space-y-3">
             <h2 className="text-card-title text-slate-900">
-              {g.label} <span className="text-caption text-slate-500 font-normal">({g.rows.length})</span>
+              {t(g.label)} <span className="text-caption text-slate-500 font-normal">({g.rows.length})</span>
             </h2>
-            {g.rows.length === 0 && <p className="text-secondary text-slate-500">None found in this document.</p>}
+            {g.rows.length === 0 && <p className="text-secondary text-slate-500">{t('None found in this document.')}</p>}
             {g.rows.map((r, i) => {
               const low = isLowConfidence(r, doc);
               const conf = confidenceOf(r);
               const isLab = r.entity_type === 'LAB_TEST';
               return (
                 <fieldset key={r._key} className={`rounded-xl border p-3 space-y-2 ${low ? 'border-amber-300 bg-amber-50/60' : 'border-slate-200'}`}>
-                  <legend className="sr-only">{`${g.label} item ${i + 1}`}</legend>
+                  <legend className="sr-only">{t('{0} item {1}', t(g.label), i + 1)}</legend>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-caption text-slate-600">
                       {low ? (
                         <span className="inline-flex items-center gap-1 font-semibold text-amber-900">
-                          <AlertTriangle className="w-4 h-4" /> Low confidence{conf !== null ? ` · ${Math.round(conf * 100)}%` : ''} — check against the original
+                          <AlertTriangle className="w-4 h-4" /> {t('Low confidence{0} — check against the original', conf !== null ? ` · ${Math.round(conf * 100)}%` : '')}
                         </span>
                       ) : r.id ? (
-                        conf !== null && r.provenance === 'OCR_EXTRACTED' ? `AI confidence ${Math.round(conf * 100)}%` : ''
+                        conf !== null && r.provenance === 'OCR_EXTRACTED' ? t('AI confidence {0}%', Math.round(conf * 100)) : ''
                       ) : (
-                        'Added by you'
+                        t('Added by you')
                       )}
                     </span>
                     <button
                       type="button"
                       onClick={() => setRows((prev) => prev.filter((x) => x._key !== r._key))}
                       className="inline-flex items-center gap-1 px-2 min-h-touch rounded-lg text-label text-rose-700 hover:bg-rose-50"
-                      aria-label={`Remove ${r.entity_name || 'item'}`}
+                      aria-label={t('Remove {0}', r.entity_name || 'item')}
                     >
-                      <Trash2 className="w-4 h-4" /> Remove
+                      <Trash2 className="w-4 h-4" /> {t('Remove')}
                     </button>
                   </div>
-                  {r.raw_snippet && <p className="text-caption text-slate-500">From the page: “{r.raw_snippet}”</p>}
+                  {r.raw_snippet && <p className="text-caption text-slate-500">{t('From the page: “{0}”', r.raw_snippet)}</p>}
                   <div className={`grid gap-2 ${isLab ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-1 sm:grid-cols-2'}`}>
                     <label className={isLab ? 'col-span-2 sm:col-span-4 block' : 'block'}>
-                      <span className="text-caption text-slate-600">{isLab ? 'Test' : 'Name'}</span>
+                      <span className="text-caption text-slate-600">{isLab ? t('Test') : t('Name')}</span>
                       <input className={inputCls} value={r.entity_name || ''} onChange={(e) => setRow(r._key, { entity_name: e.target.value })} />
                     </label>
                     <label className={isLab ? 'block' : 'block'}>
-                      <span className="text-caption text-slate-600">{isLab ? 'Result' : r.entity_type === 'MEDICATION' ? 'Strength & dose' : 'Details'}</span>
+                      <span className="text-caption text-slate-600">{isLab ? t('Result') : r.entity_type === 'MEDICATION' ? t('Strength & dose') : t('Details')}</span>
                       <input className={inputCls} value={r.entity_value || ''} onChange={(e) => setRow(r._key, { entity_value: e.target.value })} />
                     </label>
                     {isLab && (
                       <>
                         <label className="block">
-                          <span className="text-caption text-slate-600">Unit</span>
-                          <input className={inputCls} value={r.unit || ''} onChange={(e) => setRow(r._key, { unit: e.target.value })} placeholder="Not stated" />
+                          <span className="text-caption text-slate-600">{t('Unit')}</span>
+                          <input className={inputCls} value={r.unit || ''} onChange={(e) => setRow(r._key, { unit: e.target.value })} placeholder={t('Not stated')} />
                         </label>
                         <label className="col-span-2 block">
-                          <span className="text-caption text-slate-600">Reference range</span>
+                          <span className="text-caption text-slate-600">{t('Reference range')}</span>
                           <input
                             className={inputCls}
                             value={r.reference_range || ''}
                             onChange={(e) => setRow(r._key, { reference_range: e.target.value })}
-                            placeholder="Not provided by source"
+                            placeholder={t('Not provided by source')}
                           />
                         </label>
                         <label className="col-span-2 sm:col-span-4 flex items-center gap-2 text-secondary text-slate-700">
                           <input type="checkbox" className="w-5 h-5 accent-teal-700" checked={Boolean(r.is_abnormal)} onChange={(e) => setRow(r._key, { is_abnormal: e.target.checked })} />
-                          The document marks this result as outside the range
+                          {t('The document marks this result as outside the range')}
                         </label>
                       </>
                     )}
@@ -275,7 +275,7 @@ export const RecordReview: React.FC<{ doc: MedicalDocument; onCancel: () => void
             })}
             {g.add && (
               <button type="button" onClick={() => addRow(g.type)} className="inline-flex items-center gap-1 text-label text-medivault-primaryDark hover:underline">
-                <Plus className="w-4 h-4" /> {g.add}
+                <Plus className="w-4 h-4" /> {t(g.add)}
               </button>
             )}
           </div>
@@ -283,9 +283,9 @@ export const RecordReview: React.FC<{ doc: MedicalDocument; onCancel: () => void
 
         {error && <p className="text-secondary text-rose-700" role="alert">{error}</p>}
         <div className="sticky bottom-0 z-10 bg-medivault-background py-3 flex flex-wrap gap-2 justify-end border-t border-slate-200 shadow-[0_-6px_12px_-8px_rgba(0,0,0,0.15)]">
-          {dirty && <span className="mr-auto self-center text-caption text-amber-800">Unsaved changes</span>}
+          {dirty && <span className="mr-auto self-center text-caption text-amber-800">{t('Unsaved changes')}</span>}
           <button type="button" onClick={requestCancel} disabled={saving} className="px-4 min-h-touch rounded-xl border border-slate-300 bg-white text-label text-slate-700 hover:bg-slate-50">
-            Cancel
+            {t('Cancel')}
           </button>
           <button
             type="button"
@@ -293,16 +293,16 @@ export const RecordReview: React.FC<{ doc: MedicalDocument; onCancel: () => void
             disabled={saving}
             className="px-5 min-h-touch rounded-xl bg-medivault-primary text-white text-label hover:bg-medivault-primaryDark disabled:bg-medivault-disabled disabled:text-medivault-disabledText"
           >
-            {saving ? 'Saving…' : 'Confirm & save'}
+            {saving ? t('Saving…') : t('Confirm & save')}
           </button>
         </div>
       </section>
 
       <ConfirmDialog
         isOpen={!!leaveTo}
-        title="Leave without saving?"
-        confirmLabel="Discard changes"
-        cancelLabel="Keep reviewing"
+        title={t('Leave without saving?')}
+        confirmLabel={t('Discard changes')}
+        cancelLabel={t('Keep reviewing')}
         tone="danger"
         onCancel={() => setLeaveTo(null)}
         onConfirm={() => {
@@ -312,7 +312,7 @@ export const RecordReview: React.FC<{ doc: MedicalDocument; onCancel: () => void
           else onCancel();
         }}
       >
-        <p>Your corrections to this record have not been saved. The original document is not affected either way.</p>
+        <p>{t('Your corrections to this record have not been saved. The original document is not affected either way.')}</p>
       </ConfirmDialog>
     </div>
   );

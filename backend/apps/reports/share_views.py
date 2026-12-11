@@ -10,6 +10,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models import MonthlyHealthReport, ReportShareLink
+from apps.common.i18n import in_language_of, tr
 
 ALLOWED_DAYS = (1, 3, 7)
 
@@ -41,21 +42,21 @@ class ReportShareLinksView(APIView):
     def get(self, request, pk):
         report = self._report(request, pk)
         if report is None:
-            return Response({"error": "Report not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"error": tr("Report not found.")}, status=status.HTTP_404_NOT_FOUND)
         return Response({"success": True, "data": [_link_json(link) for link in report.share_links.all()]})
 
     def post(self, request, pk):
         report = self._report(request, pk)
         if report is None:
-            return Response({"error": "Report not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"error": tr("Report not found.")}, status=status.HTTP_404_NOT_FOUND)
         if not report.pdf_file:
-            return Response({"error": "This report has no PDF yet."}, status=status.HTTP_409_CONFLICT)
+            return Response({"error": tr("This report has no PDF yet.")}, status=status.HTTP_409_CONFLICT)
         try:
             days = int(request.data.get('expires_in_days', 7))
         except (TypeError, ValueError):
             days = 0
         if days not in ALLOWED_DAYS:
-            return Response({"expires_in_days": [f"Choose one of {ALLOWED_DAYS}."]}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"expires_in_days": [tr("Choose one of {0}.", ALLOWED_DAYS)]}, status=status.HTTP_400_BAD_REQUEST)
         token = secrets.token_urlsafe(32)
         link = ReportShareLink.objects.create(report=report, token_hash=_hash(token), expires_at=timezone.now() + timedelta(days=days))
         path = f"/api/v1/public/reports/{token}/"
@@ -70,7 +71,7 @@ class RevokeReportShareLinkView(APIView):
     def post(self, request, link_id):
         link = ReportShareLink.objects.filter(pk=link_id, report__patient__user=request.user).first()
         if link is None:
-            return Response({"error": "Link not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"error": tr("Link not found.")}, status=status.HTTP_404_NOT_FOUND)
         if not link.revoked_at:
             link.revoked_at = timezone.now()
             link.save(update_fields=['revoked_at'])
@@ -95,8 +96,10 @@ class PublicReportView(APIView):
         link.save(update_fields=['view_count', 'last_viewed_at'])
         if first_view:
             from apps.notifications.inbox import notify
-            notify(link.report.patient.user, 'REPORT_VIEWED', f"Your shared report \"{link.report.report_title}\" was opened",
-                   "Someone opened the temporary link you created. You can revoke it under Reports.", '/patient/reports')
+            with in_language_of(link.report.patient.user):
+                notify(link.report.patient.user, 'REPORT_VIEWED',
+                       tr("Your shared report \"{0}\" was opened", link.report.report_title),
+                       tr("Someone opened the temporary link you created. You can revoke it under Reports."), '/patient/reports')
         resp = FileResponse(link.report.pdf_file.open('rb'), content_type='application/pdf')
         resp['Content-Disposition'] = 'inline; filename="medivault-report.pdf"'
         resp['Cache-Control'] = 'no-store'

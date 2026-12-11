@@ -12,8 +12,19 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.appointments.models import QueueEntry, QueueStateChange
+from apps.common.i18n import msg, tr
 
 S = QueueEntry.State
+
+# Shown inside error messages. English keeps the state codes the desk already shows.
+STATE_TEXT = {
+    'WAITING': msg('WAITING'), 'CALLED_IN': msg('CALLED_IN'), 'IN_CHAMBER': msg('IN_CHAMBER'),
+    'SKIPPED': msg('SKIPPED'), 'NO_SHOW': msg('NO_SHOW'), 'DONE': msg('DONE'),
+}
+
+
+def _state(value):
+    return tr(STATE_TEXT[value]) if value in STATE_TEXT else value
 
 ALLOWED_TRANSITIONS = {
     S.WAITING: {S.CALLED_IN, S.SKIPPED, S.NO_SHOW},
@@ -51,17 +62,16 @@ def transition_entry(entry: QueueEntry, new_state: str, user=None) -> QueueEntry
         locked = QueueEntry.objects.select_for_update().get(id=entry.id)
         old_state = locked.state
         if new_state == old_state:
-            raise QueueTransitionError(f"Token {locked.token_display} is already {old_state}.")
+            raise QueueTransitionError(tr("Token {0} is already {1}.", locked.token_display, _state(old_state)))
         if new_state not in ALLOWED_TRANSITIONS.get(old_state, set()):
             raise QueueTransitionError(
-                f"Cannot change token {locked.token_display} from {old_state} to {new_state}."
+                tr("Cannot change token {0} from {1} to {2}.", locked.token_display, _state(old_state), _state(new_state))
             )
         if new_state == S.CALLED_IN:
             other = _other_called_in(locked).first()
             if other is not None:
                 raise QueueTransitionError(
-                    f"Token {other.token_display} is already called in. Start, finish, mark no-show "
-                    f"or undo that call before calling another patient."
+                    tr("Token {0} is already called in. Start, finish, mark no-show or undo that call before calling another patient.", other.token_display)
                 )
 
         now = timezone.now()

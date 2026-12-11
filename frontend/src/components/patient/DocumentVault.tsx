@@ -29,22 +29,24 @@ import { useActiveProfile } from '../../context/ActiveProfileContext';
 import { DOC_TYPES } from './recordUtils';
 import { Modal } from '../common/Modal';
 import { getApiErrorMessage } from '../../utils/apiError';
+import { t, pl, msg } from '../../i18n';
+import { relationshipLabel } from '../../utils/labels';
 
 interface DocumentVaultProps {
   documents: MedicalDocument[];
   onRefresh: () => void;
 }
 
-const TYPE_FILTERS: Array<{ key: string; label: string; match: (t: string) => boolean }> = [
-  { key: 'ALL', label: 'All', match: () => true },
-  { key: 'PRESCRIPTION', label: 'Prescriptions', match: (t) => t === 'PRESCRIPTION' },
-  { key: 'LAB_REPORT', label: 'Lab reports', match: (t) => t === 'LAB_REPORT' },
-  { key: 'DISCHARGE', label: 'Discharge', match: (t) => t === 'DISCHARGE' || t === 'DISCHARGE_SUMMARY' },
-  { key: 'RADIOLOGY', label: 'Radiology', match: (t) => t === 'RADIOLOGY' },
+const TYPE_FILTERS: Array<{ key: string; label: string; match: (docType: string) => boolean }> = [
+  { key: 'ALL', label: msg('All'), match: () => true },
+  { key: 'PRESCRIPTION', label: msg('Prescriptions'), match: (dt) => dt === 'PRESCRIPTION' },
+  { key: 'LAB_REPORT', label: msg('Lab reports'), match: (dt) => dt === 'LAB_REPORT' },
+  { key: 'DISCHARGE', label: msg('Discharge'), match: (dt) => dt === 'DISCHARGE' || dt === 'DISCHARGE_SUMMARY' },
+  { key: 'RADIOLOGY', label: msg('Radiology'), match: (dt) => dt === 'RADIOLOGY' },
   {
     key: 'OTHER',
-    label: 'Other',
-    match: (t) => !['PRESCRIPTION', 'LAB_REPORT', 'DISCHARGE', 'DISCHARGE_SUMMARY', 'RADIOLOGY'].includes(t),
+    label: msg('Other'),
+    match: (dt) => !['PRESCRIPTION', 'LAB_REPORT', 'DISCHARGE', 'DISCHARGE_SUMMARY', 'RADIOLOGY'].includes(dt),
   },
 ];
 
@@ -56,12 +58,12 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
   const visibleDocs = useMemo(() => {
     const q = docQuery.trim().toLowerCase();
     const typeFilter = TYPE_FILTERS.find((f) => f.key === docType) || TYPE_FILTERS[0];
-    return documents.filter((d: any) => {
+    return documents.filter((d) => {
       if (!typeFilter.match(d.document_type)) return false;
       if (!q) return true;
       return [d.title, d.issuing_doctor_name, d.issuing_clinic_name, d.document_type, d.document_date]
         .filter(Boolean)
-        .some((v: string) => String(v).toLowerCase().includes(q));
+        .some((v) => String(v).toLowerCase().includes(q));
     });
   }, [documents, docQuery, docType]);
   const navigate = useNavigate();
@@ -136,9 +138,9 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
     setUploadProgressMsg(
       files.length > 1
         ? combineFiles
-          ? `Uploading and merging ${files.length} images into unified document...`
-          : `Uploading ${files.length} documents...`
-        : 'Uploading document to secure vault...'
+          ? t('Uploading and merging {0} images into unified document...', files.length)
+          : t('Uploading {0} documents...', files.length)
+        : t('Uploading document to secure vault...')
     );
 
     const formData = new FormData();
@@ -163,13 +165,13 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
       setFiles([]);
       setUploadNotice(
         files.length > 1 && combineFiles
-          ? `Document (${files.length} pages) uploaded! MediVault AI optical analysis is running in the background.`
-          : 'Document uploaded! MediVault AI optical analysis is running in the background.'
+          ? t('Document ({0} pages) uploaded! MediVault AI optical analysis is running in the background.', files.length)
+          : t('Document uploaded! MediVault AI optical analysis is running in the background.')
       );
       setTimeout(() => setUploadNotice(null), 9000);
       onRefresh();
-    } catch (err: any) {
-      showError(getApiErrorMessage(err, 'Upload failed. Please check the file format and try again.'));
+    } catch (err) {
+      showError(getApiErrorMessage(err, t('Upload failed. Please check the file format and try again.')));
     } finally {
       setIsUploading(false);
       setUploadProgressMsg('');
@@ -187,8 +189,8 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
     try {
       await documentsApi.retryDocument(docId);
       onRefresh();
-    } catch (err: any) {
-      showError(getApiErrorMessage(err, 'Could not restart processing. Please try again.'));
+    } catch (err) {
+      showError(getApiErrorMessage(err, t('Could not restart processing. Please try again.')));
     } finally {
       setIsRetryingId(null);
     }
@@ -197,16 +199,16 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
   const getDocTypeBadge = (type: string) => {
     switch (type) {
       case 'PRESCRIPTION':
-        return { label: 'Prescription (প্রেসক্রিপশন)', color: 'bg-teal-50 text-teal-800 border-teal-200' };
+        return { label: t('Prescription (প্রেসক্রিপশন)'), color: 'bg-teal-50 text-teal-800 border-teal-200' };
       case 'LAB_REPORT':
-        return { label: 'Lab Test Report (ল্যাব রিপোর্ট)', color: 'bg-indigo-50 text-indigo-800 border-indigo-200' };
+        return { label: t('Lab Test Report (ল্যাব রিপোর্ট)'), color: 'bg-indigo-50 text-indigo-800 border-indigo-200' };
       case 'DISCHARGE':
       case 'DISCHARGE_SUMMARY':
-        return { label: 'Discharge Summary (ছাড়পত্র)', color: 'bg-amber-50 text-amber-800 border-amber-200' };
+        return { label: t('Discharge Summary (ছাড়পত্র)'), color: 'bg-amber-50 text-amber-800 border-amber-200' };
       case 'RADIOLOGY':
-        return { label: 'Radiology / X-Ray', color: 'bg-purple-50 text-purple-800 border-purple-200' };
+        return { label: t('Radiology / X-Ray'), color: 'bg-purple-50 text-purple-800 border-purple-200' };
       default:
-        return { label: 'Medical Record', color: 'bg-slate-100 text-slate-700 border-slate-200' };
+        return { label: t('Medical Record'), color: 'bg-slate-100 text-slate-700 border-slate-200' };
     }
   };
 
@@ -216,10 +218,10 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
         <div>
           <h2 className="text-lg font-bold text-medivault-navy flex items-center space-x-2">
             <FileText className="w-5 h-5 text-medivault-primary" />
-            <span>Medical Vault & Records</span>
+            <span>{t('Medical Vault & Records')}</span>
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            AI automatically classifies document type, extracts consultation dates, and structures medications & lab biomarkers.
+            {t('AI automatically classifies document type, extracts consultation dates, and structures medications & lab biomarkers.')}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -228,14 +230,14 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
           className="flex items-center gap-2 px-4 min-h-touch rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50"
         >
           <CalendarRange className="w-4 h-4" />
-          <span>Medical timeline</span>
+          <span>{t('Medical timeline')}</span>
         </Link>
         <button
           onClick={openUpload}
           className="flex items-center space-x-2 px-4 py-2.5 bg-medivault-primary text-white rounded-xl text-xs font-bold hover:bg-teal-700 transition shadow-sm"
         >
           <Upload className="w-4 h-4" />
-          <span>Upload Documents / Photos</span>
+          <span>{t('Upload Documents / Photos')}</span>
         </button>
         </div>
       </div>
@@ -247,7 +249,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
           className="fixed bottom-4 right-4 left-4 sm:left-auto sm:max-w-sm z-[60] p-3.5 bg-rose-50 border border-rose-300 rounded-xl shadow-lg flex items-start justify-between gap-2 text-xs text-rose-900 whitespace-pre-line"
         >
           <span className="font-semibold">{errorNotice}</span>
-          <button type="button" onClick={() => setErrorNotice(null)} aria-label="Dismiss" className="p-1 text-rose-600 hover:text-rose-800">
+          <button type="button" onClick={() => setErrorNotice(null)} aria-label={t('Dismiss')} className="p-1 text-rose-600 hover:text-rose-800">
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -281,26 +283,26 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
               <div>
                 <div className="flex items-center space-x-2">
                   <h4 className="text-xs font-black text-slate-900 uppercase tracking-wider">
-                    Background OCR & AI Processing ({activeProcessingDocs.length} {activeProcessingDocs.length === 1 ? 'document' : 'documents'})
+                    {t('Background OCR & AI Processing ({0} document{1})', activeProcessingDocs.length, pl(activeProcessingDocs.length))}
                   </h4>
                   <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-teal-100 text-teal-800">
                     <span className="w-1.5 h-1.5 rounded-full bg-teal-600 mr-1 animate-pulse" />
-                    Live
+                    {t('Live')}
                   </span>
                 </div>
                 <p className="text-xs text-slate-600 mt-0.5">
                   {activeProcessingDocs.some((d) => d.processing_status === 'EXTRACTING_AI')
-                    ? 'AI Clinical Engine: Extracting laboratory biomarkers, reference ranges & medications...'
+                    ? t('AI Clinical Engine: Extracting laboratory biomarkers, reference ranges & medications...')
                     : activeProcessingDocs.some((d) => d.processing_status === 'PROCESSING_OCR')
-                    ? 'Optical Character Recognition (OCR): Scanning document pages and extracting text...'
-                    : 'Queued in background. Preparing optical recognition engine...'}
+                    ? t('Optical Character Recognition (OCR): Scanning document pages and extracting text...')
+                    : t('Queued in background. Preparing optical recognition engine...')}
                 </p>
               </div>
             </div>
             <div className="flex items-center space-x-2 shrink-0">
               <span className="text-[11px] font-semibold text-teal-700 bg-white/90 border border-teal-200 px-3 py-1 rounded-xl shadow-xs flex items-center space-x-1.5">
                 <Loader2 className="w-3 h-3 animate-spin text-teal-600" />
-                <span>Auto-refreshing</span>
+                <span>{t('Auto-refreshing')}</span>
               </span>
             </div>
           </div>
@@ -309,7 +311,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
           <div className="mt-3.5 pt-3 border-t border-teal-200/50 flex items-center justify-between text-[11px] font-medium text-slate-500">
             <div className="flex items-center space-x-1.5">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-              <span className="text-slate-700 font-semibold">1. Uploaded</span>
+              <span className="text-slate-700 font-semibold">{t('1. Uploaded')}</span>
             </div>
             <div className="flex-1 mx-3 h-1.5 bg-teal-200/50 rounded-full overflow-hidden">
               <div
@@ -324,19 +326,19 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
               {activeProcessingDocs.some((d) => d.processing_status === 'EXTRACTING_AI') ? (
                 <>
                   <Bot className="w-3.5 h-3.5 text-indigo-600 animate-pulse" />
-                  <span className="text-indigo-700 font-bold">2. AI Entity Extraction</span>
+                  <span className="text-indigo-700 font-bold">{t('2. AI Entity Extraction')}</span>
                 </>
               ) : (
                 <>
                   <RefreshCw className="w-3.5 h-3.5 text-teal-600 animate-spin" />
-                  <span className="text-teal-700 font-bold">2. OCR Scanning</span>
+                  <span className="text-teal-700 font-bold">{t('2. OCR Scanning')}</span>
                 </>
               )}
             </div>
             <div className="flex-1 mx-3 h-1.5 bg-slate-200 rounded-full" />
             <div className="flex items-center space-x-1.5 text-slate-400">
               <Check className="w-3.5 h-3.5" />
-              <span>3. Review & Verify</span>
+              <span>{t('3. Review & Verify')}</span>
             </div>
           </div>
         </div>
@@ -349,11 +351,11 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
             type="search"
             value={docQuery}
             onChange={(e) => setDocQuery(e.target.value)}
-            placeholder="Search title, doctor, clinic or date"
-            aria-label="Search records"
+            placeholder={t('Search title, doctor, clinic or date')}
+            aria-label={t('Search records')}
             className="w-full sm:w-72 px-3 min-h-touch border border-slate-200 rounded-xl text-sm"
           />
-          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Record type">
+          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label={t('Record type')}>
             {TYPE_FILTERS.map((f) => (
               <button
                 key={f.key}
@@ -365,7 +367,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                   docType === f.key ? 'bg-medivault-primary text-white border-medivault-primary' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                 }`}
               >
-                {f.label}
+                {t(f.label)}
               </button>
             ))}
           </div>
@@ -376,22 +378,22 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
       <div className="space-y-3">
         {documents.length > 0 && visibleDocs.length === 0 && (
           <p className="text-sm text-slate-500 text-center py-8 border border-dashed border-slate-200 rounded-2xl">
-            No records match your search.
+            {t('No records match your search.')}
           </p>
         )}
         {documents.length === 0 ? (
           <div className="text-center py-12 border-2 border-dashed border-slate-200 rounded-2xl bg-slate-50/50">
             <FileUp className="w-12 h-12 mx-auto mb-3 text-slate-300" />
-            <p className="text-sm font-bold text-slate-700">No medical documents uploaded yet</p>
+            <p className="text-sm font-bold text-slate-700">{t('No medical documents uploaded yet')}</p>
             <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
-              Upload any prescription, lab report, or hospital summary (single or multi-page photos). AI will automatically categorize it and extract the data.
+              {t('Upload any prescription, lab report, or hospital summary (single or multi-page photos). AI will automatically categorize it and extract the data.')}
             </p>
             <button
               onClick={openUpload}
               className="mt-4 inline-flex items-center space-x-1.5 px-4 py-2 bg-teal-50 text-medivault-primary border border-teal-200 rounded-xl text-xs font-bold hover:bg-teal-100 transition"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Upload Documents</span>
+              <span>{t('Upload Documents')}</span>
             </button>
           </div>
         ) : (
@@ -427,7 +429,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') navigate(`/patient/records/${doc.id}`);
                 }}
-                aria-label={`Open ${doc.title || badge.label}`}
+                aria-label={t('Open {0}', doc.title || badge.label)}
               >
                 <div className="flex items-center space-x-3.5 min-w-0">
                   <div
@@ -460,50 +462,50 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                       {doc.processing_status === 'PENDING' && (
                         <span className="flex items-center space-x-1 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full font-bold">
                           <Clock className="w-3 h-3 animate-pulse" />
-                          <span>Queued in Background</span>
+                          <span>{t('Queued in Background')}</span>
                         </span>
                       )}
                       {doc.processing_status === 'PROCESSING_OCR' && (
                         <span className="flex items-center space-x-1 text-[11px] text-sky-800 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-full font-bold">
                           <RefreshCw className="w-3 h-3 animate-spin text-sky-600" />
-                          <span>Scanning OCR...</span>
+                          <span>{t('Scanning OCR...')}</span>
                         </span>
                       )}
                       {doc.processing_status === 'EXTRACTING_AI' && (
                         <span className="flex items-center space-x-1 text-[11px] text-indigo-800 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-full font-bold">
                           <Sparkles className="w-3 h-3 text-indigo-600 animate-pulse" />
-                          <span>AI Extracting Entities...</span>
+                          <span>{t('AI Extracting Entities...')}</span>
                         </span>
                       )}
                       {isFailed && (
                         <span className="flex items-center space-x-1 text-[11px] text-rose-800 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full font-bold">
                           <AlertTriangle className="w-3 h-3" />
-                          <span>Processing Failed</span>
+                          <span>{t('Processing Failed')}</span>
                         </span>
                       )}
                       {isCompleted && !isConfirmed && (
                         <span className="flex items-center space-x-1 text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-300 px-2 py-0.5 rounded-full font-extrabold animate-pulse">
                           <Sparkles className="w-3 h-3 text-emerald-600" />
-                          <span>Ready to Verify</span>
+                          <span>{t('Ready to Verify')}</span>
                         </span>
                       )}
                       {isConfirmed && (
                         <span className="flex items-center space-x-0.5 text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full font-bold">
                           <CheckCircle2 className="w-3 h-3" />
-                          <span>User-confirmed</span>
+                          <span>{t('User-confirmed')}</span>
                         </span>
                       )}
 
                       {totalEntities > 0 && (
                         <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold border border-slate-200">
-                          {totalEntities} clinical {totalEntities === 1 ? 'item' : 'items'}
+                          {t('{0} clinical item{1}', totalEntities, pl(totalEntities))}
                         </span>
                       )}
                     </div>
                     <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400 mt-1">
                       <span className="flex items-center space-x-1 font-medium text-slate-600">
                         <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                        <span>{doc.document_date || 'Date pending AI extraction'}</span>
+                        <span>{doc.document_date || t('Date pending AI extraction')}</span>
                       </span>
                       {doc.issuing_doctor_name && (
                         <>
@@ -534,7 +536,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                   {isProcessing ? (
                     <div className="px-3.5 py-1.5 rounded-lg bg-teal-50 border border-teal-200 text-teal-800 text-xs font-bold flex items-center space-x-1.5 shadow-2xs">
                       <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-600" />
-                      <span>Processing in background...</span>
+                      <span>{t('Processing in background...')}</span>
                     </div>
                   ) : isFailed ? (
                     <button
@@ -546,7 +548,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                       className="px-3.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition flex items-center space-x-1.5 disabled:opacity-50"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${isRetryingId === doc.id ? 'animate-spin' : ''}`} />
-                      <span>{isRetryingId === doc.id ? 'Retrying...' : 'Retry Processing'}</span>
+                      <span>{isRetryingId === doc.id ? t('Retrying...') : t('Retry Processing')}</span>
                     </button>
                   ) : isCompleted && !isConfirmed ? (
                     <button
@@ -557,7 +559,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                       className="px-4 py-2 rounded-xl bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-700 hover:to-emerald-700 text-white text-xs font-bold transition shadow-sm flex items-center space-x-1.5"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-200" />
-                      <span>Verify Data ({totalEntities})</span>
+                      <span>{t('Verify Data ({0})', totalEntities)}</span>
                       <ArrowRight className="w-3.5 h-3.5 ml-0.5" />
                     </button>
                   ) : (
@@ -569,7 +571,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                       className="px-3.5 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-700 hover:bg-white hover:border-slate-300 transition flex items-center space-x-1"
                     >
                       <Eye className="w-3.5 h-3.5 text-slate-500" />
-                      <span>Review & Edit</span>
+                      <span>{t('Review & Edit')}</span>
                     </button>
                   )}
                 </div>
@@ -580,14 +582,14 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
       </div>
 
       {/* Multi-File AI Upload Modal */}
-      <Modal isOpen={isUploadOpen} onClose={() => !isUploading && setIsUploadOpen(false)} title="Upload Medical Documents / Camera Photos" maxWidth="lg">
+      <Modal isOpen={isUploadOpen} onClose={() => !isUploading && setIsUploadOpen(false)} title={t('Upload Medical Documents / Camera Photos')} maxWidth="lg">
         <form onSubmit={handleUpload} className="space-y-4">
           <div className="p-3.5 bg-gradient-to-r from-teal-50 to-blue-50 border border-teal-100 rounded-xl flex items-start space-x-3 text-xs text-slate-700">
             <Sparkles className="w-5 h-5 text-medivault-primary shrink-0 mt-0.5" />
             <div>
-              <p className="font-bold text-medivault-navy">Automated Multi-File AI Optical Analysis</p>
+              <p className="font-bold text-medivault-navy">{t('Automated Multi-File AI Optical Analysis')}</p>
               <p className="text-slate-500 mt-0.5">
-                Upload single photos or select multiple image files at once (e.g. multi-page prescriptions or lab reports). MediVault AI automatically cleans, OCRs, classifies, and structures all pages.
+                {t('Upload single photos or select multiple image files at once (e.g. multi-page prescriptions or lab reports). MediVault AI automatically cleans, OCRs, classifies, and structures all pages.')}
               </p>
             </div>
           </div>
@@ -628,10 +630,10 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
 
             <div>
               <p className="text-sm font-bold text-slate-800">
-                Click to browse or drag & drop files here
+                {t('Click to browse or drag & drop files here')}
               </p>
               <p className="text-xs text-slate-400 mt-1">
-                Select one or multiple images (HEIC, JPEG, PNG, WebP) or PDFs (up to 10MB each)
+                {t('Select one or multiple images (HEIC, JPEG, PNG, WebP) or PDFs (up to 10MB each)')}
               </p>
             </div>
           </div>
@@ -640,14 +642,14 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
           {files.length > 0 && (
             <div className="space-y-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
               <div className="flex items-center justify-between text-xs font-bold text-slate-700">
-                <span>Selected Files ({files.length})</span>
+                <span>{t('Selected Files ({0})', files.length)}</span>
                 <button
                   type="button"
                   onClick={() => document.getElementById('multi-file-upload-input')?.click()}
                   className="text-medivault-primary hover:underline flex items-center space-x-1"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Add more files</span>
+                  <span>{t('Add more files')}</span>
                 </button>
               </div>
 
@@ -661,7 +663,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                       <FileImage className="w-4 h-4 text-teal-600 shrink-0" />
                       <span className="font-semibold text-slate-800 truncate">{f.name}</span>
                       <span className="text-[11px] text-slate-400 shrink-0">
-                        ({(f.size / (1024 * 1024)).toFixed(2)} MB)
+                        {t('({0} MB)', (f.size / (1024 * 1024)).toFixed(2))}
                       </span>
                     </div>
                     <button
@@ -671,7 +673,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                         removeFile(idx);
                       }}
                       className="p-1 text-slate-400 hover:text-rose-500 rounded transition shrink-0 ml-2"
-                      title="Remove file"
+                      title={t('Remove file')}
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -682,7 +684,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
               {/* Multi-page Merge vs Separate Option */}
               {files.length > 1 && (
                 <div className="pt-3 border-t border-slate-200 text-xs space-y-2">
-                  <span className="font-bold text-slate-700 block">Upload Mode:</span>
+                  <span className="font-bold text-slate-700 block">{t('Upload Mode:')}</span>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <label
                       className={`p-3 rounded-xl border cursor-pointer flex items-start space-x-2.5 transition ${
@@ -701,10 +703,10 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                       <div>
                         <div className="flex items-center space-x-1">
                           <Layers className="w-3.5 h-3.5 text-teal-600" />
-                          <span>Merge into 1 Document</span>
+                          <span>{t('Merge into 1 Document')}</span>
                         </div>
                         <p className="text-[11px] text-slate-500 mt-0.5 font-normal">
-                          For multi-page prescriptions or multi-page lab reports. OCR will extract everything together.
+                          {t('For multi-page prescriptions or multi-page lab reports. OCR will extract everything together.')}
                         </p>
                       </div>
                     </label>
@@ -726,10 +728,10 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
                       <div>
                         <div className="flex items-center space-x-1">
                           <Files className="w-3.5 h-3.5 text-indigo-600" />
-                          <span>Upload as Separate Records</span>
+                          <span>{t('Upload as Separate Records')}</span>
                         </div>
                         <p className="text-[11px] text-slate-500 mt-0.5 font-normal">
-                          Upload each file as an individual document (e.g. different visits or dates).
+                          {t('Upload each file as an individual document (e.g. different visits or dates).')}
                         </p>
                       </div>
                     </label>
@@ -740,29 +742,29 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
           )}
 
           <fieldset className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-xl border border-slate-200">
-            <legend className="px-1 text-xs font-bold text-slate-700">Record details</legend>
+            <legend className="px-1 text-xs font-bold text-slate-700">{t('Record details')}</legend>
             <label className="block">
-              <span className="text-caption text-slate-600">Whose record</span>
+              <span className="text-caption text-slate-600">{t('Whose record')}</span>
               <select value={upMember} onChange={(e) => setUpMember(e.target.value)} className="w-full px-3 min-h-touch border border-slate-300 rounded-xl text-sm bg-white">
-                <option value="">Me</option>
+                <option value="">{t('Me')}</option>
                 {members.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.full_name} ({m.relationship.toLowerCase()})
+                    {m.full_name} ({relationshipLabel(m.relationship)})
                   </option>
                 ))}
               </select>
             </label>
             <label className="block">
-              <span className="text-caption text-slate-600">Record type</span>
+              <span className="text-caption text-slate-600">{t('Record type')}</span>
               <select value={upType} onChange={(e) => setUpType(e.target.value)} className="w-full px-3 min-h-touch border border-slate-300 rounded-xl text-sm bg-white">
-                <option value="">Not sure — let MediVault detect it</option>
-                {DOC_TYPES.map((t) => (
-                  <option key={t.value} value={t.value}>{t.label}</option>
+                <option value="">{t('Not sure — let MediVault detect it')}</option>
+                {DOC_TYPES.map((dt) => (
+                  <option key={dt.value} value={dt.value}>{t(dt.label)}</option>
                 ))}
               </select>
             </label>
             <label className="block">
-              <span className="text-caption text-slate-600">Date on the document (optional)</span>
+              <span className="text-caption text-slate-600">{t('Date on the document (optional)')}</span>
               <input
                 type="date"
                 value={upDate}
@@ -772,26 +774,25 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
               />
             </label>
             <label className="block">
-              <span className="text-caption text-slate-600">Clinic, hospital or lab (optional)</span>
+              <span className="text-caption text-slate-600">{t('Clinic, hospital or lab (optional)')}</span>
               <input
                 value={upSource}
                 onChange={(e) => setUpSource(e.target.value)}
-                placeholder="e.g. Shapla Care Clinic"
+                placeholder={t('e.g. Shapla Care Clinic')}
                 className="w-full px-3 min-h-touch border border-slate-300 rounded-xl text-sm bg-white"
               />
             </label>
             <label className="block sm:col-span-2">
-              <span className="text-caption text-slate-600">Title (optional)</span>
+              <span className="text-caption text-slate-600">{t('Title (optional)')}</span>
               <input
                 value={upTitle}
                 onChange={(e) => setUpTitle(e.target.value)}
-                placeholder="e.g. Lipid profile report"
+                placeholder={t('e.g. Lipid profile report')}
                 className="w-full px-3 min-h-touch border border-slate-300 rounded-xl text-sm bg-white"
               />
             </label>
             <p className="sm:col-span-2 text-caption text-slate-500">
-              Anything you leave empty is read from the document. What you enter here is kept — the AI does not overwrite it.
-              {files.length > 1 && !combineFiles ? ' These details apply to every file.' : ''}
+              {t('Anything you leave empty is read from the document. What you enter here is kept — the AI does not overwrite it.{0}', files.length > 1 && !combineFiles ? t(' These details apply to every file.') : '')}
             </p>
           </fieldset>
 
@@ -805,7 +806,7 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
               }}
               className="px-4 py-2 border border-slate-200 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-50"
             >
-              Cancel
+              {t('Cancel')}
             </button>
             <button
               type="submit"
@@ -815,12 +816,12 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
               <Sparkles className="w-4 h-4 text-amber-300" />
               <span>
                 {isUploading
-                  ? uploadProgressMsg || 'Uploading...'
+                  ? uploadProgressMsg || t('Uploading...')
                   : files.length > 1
                   ? combineFiles
-                    ? `Merge & Upload (${files.length} Pages)`
-                    : `Upload ${files.length} Documents`
-                  : 'Upload & Auto-Classify'}
+                    ? t('Merge & Upload ({0} Pages)', files.length)
+                    : t('Upload {0} Documents', files.length)
+                  : t('Upload & Auto-Classify')}
               </span>
             </button>
           </div>

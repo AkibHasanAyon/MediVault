@@ -5,6 +5,7 @@ from rest_framework.response import Response
 
 from apps.appointments.models import QueueEntry
 from apps.clinics.models import Clinic, ClinicDoctorAssociation
+from apps.common.i18n import tr
 
 
 class ClinicQueueDisplayView(APIView):
@@ -19,7 +20,7 @@ class ClinicQueueDisplayView(APIView):
         try:
             clinic = Clinic.objects.get(id=clinic_id)
         except Clinic.DoesNotExist:
-            return Response({"error": "Clinic not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"error": tr("Clinic not found.")}, status=status.HTTP_404_NOT_FOUND)
 
         today = timezone.localdate()
 
@@ -43,7 +44,7 @@ class ClinicQueueDisplayView(APIView):
                 "doctor_id": str(doc.id),
                 "doctor_name": doc.user.full_name,
                 "specialties": doc.specialties,
-                "chamber_number": assoc.chamber_number or "Chamber 1",
+                "chamber_number": assoc.chamber_number or tr("Chamber 1"),
                 "current_token": current_entry.token_display if current_entry else "--",
                 "current_state": current_entry.state if current_entry else "IDLE",
                 "upcoming_tokens": [e.token_display for e in upcoming_entries],

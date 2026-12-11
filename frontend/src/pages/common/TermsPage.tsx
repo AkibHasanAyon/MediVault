@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Shield, AlertTriangle } from 'lucide-react';
+import { t, getLanguage } from '../../i18n';
 
 /** Keep in step with backend apps/accounts/terms.py CURRENT_TERMS_VERSION. */
 export const TERMS_VERSION = '2026-12';
@@ -154,30 +155,39 @@ export const TermsPage: React.FC = () => (
   <div className="min-h-screen bg-medivault-background">
     <main className="max-w-3xl mx-auto px-4 sm:px-6 py-8 space-y-6">
       <Link to="/" className="inline-flex items-center gap-1 text-label text-medivault-primaryDark hover:underline">
-        <ArrowLeft className="w-4 h-4" /> Back
+        <ArrowLeft className="w-4 h-4" /> {t('Back')}
       </Link>
       <header className="flex items-center gap-3">
         <div className="w-11 h-11 rounded-xl bg-medivault-primary text-white flex items-center justify-center shrink-0">
           <Shield className="w-6 h-6" />
         </div>
         <div>
-          <h1 className="text-page-title text-slate-900">Terms of use &amp; Privacy notice</h1>
-          <p className="text-caption text-slate-500">Version {TERMS_VERSION}</p>
+          <h1 className="text-page-title text-slate-900">{t('Terms of use & Privacy notice')}</h1>
+          <p className="text-caption text-slate-500">{t('Version {0}', TERMS_VERSION)}</p>
         </div>
       </header>
 
       <div className="flex gap-2 p-3 rounded-xl border border-amber-200 bg-amber-50 text-secondary text-amber-900">
         <AlertTriangle className="w-5 h-5 shrink-0" />
-        <span>Draft wording under legal review. Items in [brackets] will be completed in the final version.</span>
+        <span>{t('Draft wording under legal review. Items in [brackets] will be completed in the final version.')}</span>
       </div>
 
-      <nav aria-label="On this page" className="flex gap-4 text-label">
-        <a href="#terms-heading" className="text-medivault-primaryDark hover:underline">Terms of use</a>
-        <a href="#privacy-heading" className="text-medivault-primaryDark hover:underline">Privacy notice</a>
+      {getLanguage() === 'bn' && (
+        <p className="p-3 rounded-xl border border-slate-200 bg-white text-secondary text-slate-700">
+          {t('The legal text below is in English only for now. A Bangla version will be added after legal review; until then the English text applies.')}
+        </p>
+      )}
+
+      <nav aria-label={t('On this page')} className="flex gap-4 text-label">
+        <a href="#terms-heading" className="text-medivault-primaryDark hover:underline">{t('Terms of use')}</a>
+        <a href="#privacy-heading" className="text-medivault-primaryDark hover:underline">{t('Privacy notice')}</a>
       </nav>
 
-      <Part id="terms-heading" heading="Part A — Terms of use" sections={TERMS} />
-      <Part id="privacy-heading" heading="Part B — Privacy notice" sections={PRIVACY} />
+      {/* The legal wording stays English until counsel approves a Bangla version. */}
+      <div lang="en" className="space-y-6">
+        <Part id="terms-heading" heading={t('Part A — Terms of use')} sections={TERMS} />
+        <Part id="privacy-heading" heading={t('Part B — Privacy notice')} sections={PRIVACY} />
+      </div>
     </main>
   </div>
 );

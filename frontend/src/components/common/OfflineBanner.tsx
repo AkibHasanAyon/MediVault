@@ -22,7 +22,7 @@ export const OfflineBanner: React.FC = () => {
   return (
     <div role="alert" className="bg-amber-100 border-b border-amber-300 text-amber-900 text-secondary px-4 py-2 flex items-center justify-center gap-2">
       <WifiOff className="w-4 h-4" />
-      <span>{t('offline_banner')}</span>
+      <span>{t('You are offline. Changes will not be saved until your connection returns.')}</span>
     </div>
   );
 };

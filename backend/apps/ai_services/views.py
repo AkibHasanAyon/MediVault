@@ -17,6 +17,7 @@ from .serializers import (
 from .rag_retriever import RAGRetriever
 from .prompts import ASK_AI_SYSTEM_PROMPT
 from .openai_service import OpenAIService
+from apps.common.i18n import tr
 
 logger = logging.getLogger('medivault.ai')
 
@@ -81,7 +82,7 @@ class AskAIView(APIView):
     def post(self, request):
         user = request.user
         if not hasattr(user, 'patient_profile'):
-            return Response({"error": "Only registered patients can use Ask AI."}, status=status.HTTP_403_FORBIDDEN)
+            return Response({"error": tr("Only registered patients can use Ask AI.")}, status=status.HTTP_403_FORBIDDEN)
 
         serializer = AskAIQuestionInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -117,7 +118,7 @@ class AskAIView(APIView):
             try:
                 conversation = AIConversation.objects.select_related('family_member', 'document').get(id=conv_id, patient=patient)
             except AIConversation.DoesNotExist:
-                return Response({"error": "Conversation not found or access denied."}, status=status.HTTP_404_NOT_FOUND)
+                return Response({"error": tr("Conversation not found or access denied.")}, status=status.HTTP_404_NOT_FOUND)
         else:
             from apps.documents.models import MedicalDocument
             from apps.patients.models import FamilyMember
@@ -125,17 +126,17 @@ class AskAIView(APIView):
             if data.get('document_id'):
                 document = MedicalDocument.objects.filter(id=data['document_id'], patient=patient).select_related('family_member').first()
                 if document is None:
-                    return Response({"error": "Record not found."}, status=status.HTTP_404_NOT_FOUND)
+                    return Response({"error": tr("Record not found.")}, status=status.HTTP_404_NOT_FOUND)
                 family_member = document.family_member
                 mode = AIConversation.Mode.DOCUMENT
             else:
                 mode = data.get('mode') or AIConversation.Mode.RECORDS
                 if mode == AIConversation.Mode.DOCUMENT:
-                    return Response({"document_id": ["Choose the record to explain."]}, status=status.HTTP_400_BAD_REQUEST)
+                    return Response({"document_id": [tr("Choose the record to explain.")]}, status=status.HTTP_400_BAD_REQUEST)
                 if data.get('family_member_id') and mode == AIConversation.Mode.RECORDS:
                     family_member = FamilyMember.objects.filter(id=data['family_member_id'], primary_account=patient).first()
                     if family_member is None:
-                        return Response({"error": "Family profile not found."}, status=status.HTTP_404_NOT_FOUND)
+                        return Response({"error": tr("Family profile not found.")}, status=status.HTTP_404_NOT_FOUND)
             first_words = " ".join(question.split()[:5])
             title = f"{first_words}..." if len(first_words) < len(question) else question
             if document is not None:
@@ -346,7 +347,7 @@ class AIConversationViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         if not hasattr(self.request.user, 'patient_profile'):
-            raise PermissionDenied("Only patients can start Ask AI conversations.")
+            raise PermissionDenied(tr("Only patients can start Ask AI conversations."))
         serializer.save(patient=self.request.user.patient_profile)
 
     @action(detail=True, methods=['get'])

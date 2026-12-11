@@ -9,13 +9,12 @@ import { vitalsApi, VitalsSummary } from '../../api/vitals';
 import { medicationsApi, TodayMedicationsResponse } from '../../api/medications';
 import { useAuth } from '../../context/AuthContext';
 import { useActiveProfile } from '../../context/ActiveProfileContext';
-import { useLanguage } from '../../context/LanguageContext';
+import { t } from '../../i18n';
 
 /** Patient Home (Designs P05): today's readings and doses, the consultation pass, shortcuts. */
 export const PatientHomePage: React.FC = () => {
   const { user } = useAuth();
   const { activeMember } = useActiveProfile();
-  const { t } = useLanguage();
   const [summary, setSummary] = useState<VitalsSummary | null>(null);
   const [schedule, setSchedule] = useState<TodayMedicationsResponse | null>(null);
   const [failed, setFailed] = useState<string[]>([]);
@@ -28,7 +27,7 @@ export const PatientHomePage: React.FC = () => {
     if (sumRes.status === 'fulfilled') setSummary(sumRes.value);
     else nowFailed.push('health readings');
     if (schedRes.status === 'fulfilled') setSchedule(schedRes.value);
-    else nowFailed.push("today's medicines");
+    else nowFailed.push(t('today\'s medicines'));
     setFailed(nowFailed);
   }, []);
 
@@ -43,12 +42,12 @@ export const PatientHomePage: React.FC = () => {
   };
 
   const shortcuts = [
-    { to: '/patient/records', label: t('nav_records'), hint: 'Upload and review documents', Icon: FileText },
-    { to: '/patient/medications', label: t('nav_medications'), hint: 'Doses, reviews and history', Icon: Pill },
-    { to: '/patient/appointments', label: t('nav_appointments'), hint: 'Book a visit and answer pre-visit questions', Icon: CalendarDays },
-    { to: '/patient/reports', label: t('nav_reports'), hint: 'Monthly summary of your readings', Icon: FileBarChart },
-    { to: '/patient/alerts', label: 'Danger alerts', hint: 'Alert history and thresholds', Icon: ShieldAlert },
-    { to: '/patient/ask', label: t('nav_ask_ai'), hint: 'Questions about your records', Icon: Bot },
+    { to: '/patient/records', label: t('Records'), hint: t('Upload and review documents'), Icon: FileText },
+    { to: '/patient/medications', label: t('Medications'), hint: t('Doses, reviews and history'), Icon: Pill },
+    { to: '/patient/appointments', label: t('Appointments'), hint: t('Book a visit and answer pre-visit questions'), Icon: CalendarDays },
+    { to: '/patient/reports', label: t('Reports'), hint: t('Monthly summary of your readings'), Icon: FileBarChart },
+    { to: '/patient/alerts', label: t('Danger alerts'), hint: t('Alert history and thresholds'), Icon: ShieldAlert },
+    { to: '/patient/ask', label: t('Ask AI'), hint: t('Questions about your records'), Icon: Bot },
   ];
 
   return (
@@ -56,10 +55,10 @@ export const PatientHomePage: React.FC = () => {
       <div className="bg-gradient-to-r from-medivault-navy to-medivault-primary rounded-card p-6 sm:p-8 text-white flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-page-title">
-            {activeMember ? `${activeMember.full_name}'s health` : `Welcome back, ${user?.full_name || 'Patient'}`}
+            {activeMember ? t('{0}\'s health', activeMember.full_name) : t('Welcome back, {0}', user?.full_name || t('Patient'))}
           </h1>
           <p className="text-secondary text-white/80 mt-1 max-w-lg">
-            Your readings, medicines and records in one place. Share them with a doctor only when you choose.
+            {t('Your readings, medicines and records in one place. Share them with a doctor only when you choose.')}
           </p>
         </div>
         <button
@@ -67,13 +66,13 @@ export const PatientHomePage: React.FC = () => {
           className="flex items-center gap-2 px-5 min-h-touch bg-white text-medivault-navy rounded-xl text-label hover:bg-teal-50 transition shadow"
         >
           <QrCode className="w-5 h-5 text-medivault-primary" />
-          <span>Consultation QR Pass</span>
+          <span>{t('Consultation QR Pass')}</span>
         </button>
       </div>
 
       {failed.length > 0 && (
         <ErrorRetry
-          message={`Some information could not be loaded: ${failed.join(', ')}. What you see may be out of date.`}
+          message={t('Some information could not be loaded: {0}. What you see may be out of date.', failed.join(', '))}
           onRetry={retry}
           retrying={isRetrying}
         />

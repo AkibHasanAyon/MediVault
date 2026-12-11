@@ -3,6 +3,7 @@ import { BellRing, BellOff, Plus, X } from 'lucide-react';
 import { medicationsApi, Medication } from '../../api/medications';
 import { useToast } from '../../context/ToastContext';
 import { getApiErrorMessage } from '../../utils/apiError';
+import { t } from '../../i18n';
 
 const MAX_TIMES = 8;
 
@@ -35,9 +36,9 @@ export const ReminderTimesEditor: React.FC<{ med: Medication; onSaved: (m: Medic
       const updated = await medicationsApi.setReminders(med.id, cleaned);
       onSaved(updated);
       setEditing(false);
-      showToast(cleaned.length ? `Reminders set for ${cleaned.join(', ')}` : 'Reminders turned off for this medicine');
+      showToast(cleaned.length ? t('Reminders set for {0}', cleaned.join(', ')) : t('Reminders turned off for this medicine'));
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Reminder times could not be saved.'));
+      setError(getApiErrorMessage(err, t('Reminder times could not be saved.')));
     } finally {
       setSaving(false);
     }
@@ -50,11 +51,11 @@ export const ReminderTimesEditor: React.FC<{ med: Medication; onSaved: (m: Medic
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="reminders-title" className="text-section text-slate-900 flex items-center gap-2">
           {current.length ? <BellRing className="w-5 h-5 text-medivault-primary" /> : <BellOff className="w-5 h-5 text-slate-500" />}
-          Reminder times
+          {t('Reminder times')}
         </h2>
         {!editing && (
           <button type="button" onClick={start} className="px-4 min-h-touch rounded-xl border border-slate-300 text-label text-slate-800 hover:bg-slate-50">
-            {current.length ? 'Change times' : 'Set reminders'}
+            {current.length ? t('Change times') : t('Set reminders')}
           </button>
         )}
       </div>
@@ -62,22 +63,22 @@ export const ReminderTimesEditor: React.FC<{ med: Medication; onSaved: (m: Medic
       {!editing ? (
         <p className="text-body text-slate-700">
           {current.length
-            ? `You are reminded at ${current.join(', ')} each day. The dose pattern ${med.dosage_pattern} is from your prescription and does not change here.`
-            : 'Reminders are off. Doses are not tracked for adherence while reminders are off.'}
+            ? t('You are reminded at {0} each day. The dose pattern {1} is from your prescription and does not change here.', current.join(', '), med.dosage_pattern)
+            : t('Reminders are off. Doses are not tracked for adherence while reminders are off.')}
         </p>
       ) : (
         <div className="space-y-3">
           <p className="text-secondary text-slate-600">
-            Pick when you want to be reminded. This changes only the reminder times, not the prescribed dose ({med.dosage_pattern}).
+            {t('Pick when you want to be reminded. This changes only the reminder times, not the prescribed dose ({0}).', med.dosage_pattern)}
           </p>
           <ul className="space-y-2">
-            {times.map((t, i) => (
+            {times.map((time, i) => (
               <li key={i} className="flex items-center gap-2">
-                <label className="sr-only" htmlFor={`rt-${i}`}>Reminder {i + 1}</label>
+                <label className="sr-only" htmlFor={`rt-${i}`}>{t('Reminder {0}', i + 1)}</label>
                 <input
                   id={`rt-${i}`}
                   type="time"
-                  value={t}
+                  value={time}
                   onChange={(e) => setTimes((prev) => prev.map((x, j) => (j === i ? e.target.value : x)))}
                   className="px-3 min-h-touch border border-slate-300 rounded-xl text-body font-mono"
                 />
@@ -85,7 +86,7 @@ export const ReminderTimesEditor: React.FC<{ med: Medication; onSaved: (m: Medic
                   type="button"
                   onClick={() => setTimes((prev) => prev.filter((_, j) => j !== i))}
                   className="p-2 min-h-touch min-w-[44px] flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-50 hover:text-rose-700"
-                  aria-label={`Remove reminder ${t}`}
+                  aria-label={t('Remove reminder {0}', time)}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -98,10 +99,10 @@ export const ReminderTimesEditor: React.FC<{ med: Medication; onSaved: (m: Medic
               onClick={() => setTimes((prev) => [...prev, ''])}
               className="inline-flex items-center gap-1 text-label text-medivault-primaryDark hover:underline"
             >
-              <Plus className="w-4 h-4" /> Add a time
+              <Plus className="w-4 h-4" /> {t('Add a time')}
             </button>
           )}
-          {duplicate && <p className="text-secondary text-amber-800">The same time is listed twice; it will be saved once.</p>}
+          {duplicate && <p className="text-secondary text-amber-800">{t('The same time is listed twice; it will be saved once.')}</p>}
           {error && <p className="text-secondary text-rose-700" role="alert">{error}</p>}
           <div className="flex flex-wrap gap-2 justify-end">
             {current.length > 0 && (
@@ -111,11 +112,11 @@ export const ReminderTimesEditor: React.FC<{ med: Medication; onSaved: (m: Medic
                 onClick={() => save([])}
                 className="mr-auto px-4 min-h-touch rounded-xl text-label text-rose-700 hover:bg-rose-50"
               >
-                Turn off reminders
+                {t('Turn off reminders')}
               </button>
             )}
             <button type="button" disabled={saving} onClick={() => setEditing(false)} className="px-4 min-h-touch rounded-xl border border-slate-300 text-label text-slate-700 hover:bg-slate-50">
-              Cancel
+              {t('Cancel')}
             </button>
             <button
               type="button"
@@ -123,7 +124,7 @@ export const ReminderTimesEditor: React.FC<{ med: Medication; onSaved: (m: Medic
               onClick={() => save(times)}
               className="px-5 min-h-touch rounded-xl bg-medivault-primary text-white text-label hover:bg-medivault-primaryDark disabled:bg-medivault-disabled disabled:text-medivault-disabledText"
             >
-              {saving ? 'Saving…' : 'Save times'}
+              {saving ? t('Saving…') : t('Save times')}
             </button>
           </div>
         </div>

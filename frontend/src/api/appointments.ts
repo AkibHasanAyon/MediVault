@@ -1,4 +1,5 @@
 import { apiClient } from './client';
+import { apiErrorInfo } from '../utils/apiError';
 
 export interface DirectoryDoctor {
   doctor_profile_id: string;
@@ -71,7 +72,11 @@ export interface FollowUp {
   patient_phone?: string;
 }
 
-const rows = <T,>(data: any): T[] => data?.results || data?.data || data || [];
+const rows = <T,>(data: unknown): T[] => {
+  const d = data as { results?: T[]; data?: T[] } | T[] | null | undefined;
+  if (Array.isArray(d)) return d;
+  return d?.results || d?.data || [];
+};
 
 export const appointmentsApi = {
   /** GET /clinics/directory/ — active clinics and their verified doctors. */
@@ -117,8 +122,8 @@ export const appointmentsApi = {
     try {
       const { data } = await apiClient.get(`/appointments/${id}/pre-summary/`);
       return data.data || data;
-    } catch (err: any) {
-      if (err?.response?.status === 404) return null;
+    } catch (err) {
+      if (apiErrorInfo(err).status === 404) return null;
       throw err;
     }
   },

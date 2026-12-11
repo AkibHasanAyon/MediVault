@@ -18,6 +18,7 @@ from apps.appointments.models import Appointment, QueueEntry
 from apps.common.params import date_param, uuid_param
 from apps.common.permissions import IsClinicAssistant, is_verified_doctor
 from apps.patients.models import FamilyMember, PatientProfile
+from apps.common.i18n import tr
 
 
 def _age(dob):
@@ -201,7 +202,7 @@ class DoctorPatientRegistryView(APIView):
 
     def get(self, request):
         if not is_verified_doctor(request.user):
-            return Response({"error": "Only verified doctors have a patient registry."}, status=status.HTTP_403_FORBIDDEN)
+            return Response({"error": tr("Only verified doctors have a patient registry.")}, status=status.HTTP_403_FORBIDDEN)
         rel = _doctor_relationships(request.user.doctor_profile)
         people = _load_people(rel.keys())
         q = request.query_params.get('q', '')
@@ -230,13 +231,13 @@ class DoctorPatientHistoryView(APIView):
     def get(self, request, patient_id):
         from apps.prescriptions.models import Prescription
         if not is_verified_doctor(request.user):
-            return Response({"error": "Only verified doctors can see patient history."}, status=status.HTTP_403_FORBIDDEN)
+            return Response({"error": tr("Only verified doctors can see patient history.")}, status=status.HTTP_403_FORBIDDEN)
         doctor = request.user.doctor_profile
         fm_id = uuid_param(request, 'family_member_id')
         rel = _doctor_relationships(doctor)
         key = next((k for k in rel if str(k[0]) == str(patient_id) and (str(k[1]) if k[1] else None) == (str(fm_id) if fm_id else None)), None)
         if key is None:
-            return Response({"error": "No consultation history with this person."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"error": tr("No consultation history with this person.")}, status=status.HTTP_404_NOT_FOUND)
         person = _load_people([key])[key]
         fm_filter = {"family_member_id": fm_id} if fm_id else {"family_member__isnull": True}
         visits = [

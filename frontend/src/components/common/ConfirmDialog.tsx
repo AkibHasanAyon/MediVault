@@ -1,5 +1,6 @@
 import React from 'react';
 import { Modal } from './Modal';
+import { t } from '../../i18n';
 
 interface ConfirmDialogProps {
   isOpen: boolean;
@@ -44,7 +45,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             tone === 'danger' ? 'bg-medivault-danger hover:brightness-95' : 'bg-medivault-primary hover:bg-medivault-primaryDark'
           }`}
         >
-          {busy ? 'Please wait…' : confirmLabel}
+          {busy ? t('Please wait…') : confirmLabel}
         </button>
       </div>
     </div>

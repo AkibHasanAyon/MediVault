@@ -5,6 +5,7 @@ from rest_framework.response import Response
 
 from .models import FamilyMember
 from .serializers import FamilyMemberSerializer
+from apps.common.i18n import tr
 
 
 class FamilyMemberViewSet(viewsets.ModelViewSet):
@@ -23,7 +24,7 @@ class FamilyMemberViewSet(viewsets.ModelViewSet):
 
     def create(self, request, *args, **kwargs):
         if not hasattr(request.user, 'patient_profile'):
-            return Response({"error": "Only patients can add family profiles."}, status=status.HTTP_403_FORBIDDEN)
+            return Response({"error": tr("Only patients can add family profiles.")}, status=status.HTTP_403_FORBIDDEN)
         return super().create(request, *args, **kwargs)
 
     def perform_create(self, serializer):
@@ -53,7 +54,7 @@ class FamilyMemberViewSet(viewsets.ModelViewSet):
         if linked:
             return Response({
                 "code": "PROFILE_HAS_RECORDS",
-                "error": f"{member.full_name}'s profile still has health records, so it cannot be removed.",
+                "error": tr("{0}'s profile still has health records, so it cannot be removed.", member.full_name),
                 "linked_records": linked,
             }, status=status.HTTP_409_CONFLICT)
         member.delete()

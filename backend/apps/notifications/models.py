@@ -20,7 +20,8 @@ class Notification(TimeStampedUUIDModel):
         LAB_RESULT = 'LAB_RESULT'
         LAB_REVIEWED = 'LAB_REVIEWED'
         REPORT_VIEWED = 'REPORT_VIEWED'
-        DATA_EXPORT = 'DATA_EXPORT', 'Follow-up reminder'
+        DATA_EXPORT = 'DATA_EXPORT', 'Data downloaded'
+        ACCOUNT_DELETION = 'ACCOUNT_DELETION', 'Account deletion'
 
     user = models.ForeignKey('accounts.User', on_delete=models.CASCADE, related_name='notifications')
     kind = models.CharField(max_length=30, choices=Kind.choices, db_index=True)

@@ -20,6 +20,7 @@ from .services.adherence import AdherenceEngine
 from .services.schedule_builder import ScheduleBuilder
 from apps.common.params import uuid_param as _uuid_param, int_param as _int_param, scope_to_profile
 from apps.notifications.services import MessagingService
+from apps.common.i18n import tr
 
 logger = logging.getLogger('medivault.medications')
 
@@ -126,14 +127,14 @@ class MedicationViewSet(viewsets.ModelViewSet):
 
     def create(self, request, *args, **kwargs):
         if not hasattr(request.user, 'patient_profile'):
-            return Response({"error": "Only patients can add medications to their own list."}, status=status.HTTP_403_FORBIDDEN)
+            return Response({"error": tr("Only patients can add medications to their own list.")}, status=status.HTTP_403_FORBIDDEN)
         return super().create(request, *args, **kwargs)
 
     def _dose_response(self, entry, medication, http_status):
         days_left = AdherenceEngine.refill_days_remaining(medication)
         data = {
             "success": True,
-            "message": f"Dose marked as {entry.action}.",
+            "message": tr("Dose marked as {0}.", entry.action),
             "adherence_log": MedicationAdherenceSerializer(entry).data,
             "refill_remaining_doses": medication.refill_remaining_doses,
             "refill_days_remaining": days_left,
@@ -154,7 +155,7 @@ class MedicationViewSet(viewsets.ModelViewSet):
         """
         medication = self.get_object()
         if medication.review_status != Medication.ReviewStatus.CONFIRMED:
-            return Response({"error": "Confirm this medicine first; reminder times are chosen when you confirm it."},
+            return Response({"error": tr("Confirm this medicine first; reminder times are chosen when you confirm it.")},
                             status=status.HTTP_409_CONFLICT)
         serializer = ConfirmMedicationReviewSerializer(data={"reminder_times": request.data.get('reminder_times', [])})
         serializer.is_valid(raise_exception=True)
@@ -185,13 +186,13 @@ class MedicationViewSet(viewsets.ModelViewSet):
         data = request.data
         if 'add_doses' in data:
             if medication.supply_updated_at is None:
-                return Response({"add_doses": ["Enter how many doses you have first."]}, status=status.HTTP_400_BAD_REQUEST)
+                return Response({"add_doses": [tr("Enter how many doses you have first.")]}, status=status.HTTP_400_BAD_REQUEST)
             try:
                 n = int(data.get('add_doses'))
             except (TypeError, ValueError):
                 n = -1
             if not 1 <= n <= 1000:
-                return Response({"add_doses": ["Enter a number from 1 to 1000."]}, status=status.HTTP_400_BAD_REQUEST)
+                return Response({"add_doses": [tr("Enter a number from 1 to 1000.")]}, status=status.HTTP_400_BAD_REQUEST)
             medication.refill_remaining_doses = min(medication.refill_remaining_doses + n, 32767)
         elif data.get('doses_on_hand') is None and 'doses_on_hand' in data:
             medication.supply_updated_at = None
@@ -203,7 +204,7 @@ class MedicationViewSet(viewsets.ModelViewSet):
             except (TypeError, ValueError):
                 n = -1
             if not 0 <= n <= 2000:
-                return Response({"doses_on_hand": ["Enter a number from 0 to 2000."]}, status=status.HTTP_400_BAD_REQUEST)
+                return Response({"doses_on_hand": [tr("Enter a number from 0 to 2000.")]}, status=status.HTTP_400_BAD_REQUEST)
             medication.refill_remaining_doses = n
         medication.supply_updated_at = timezone.now()
         medication.save(update_fields=['refill_remaining_doses', 'supply_updated_at'])
@@ -234,7 +235,7 @@ class MedicationViewSet(viewsets.ModelViewSet):
         if data.get('reminder_id'):
             reminder = MedicationReminder.objects.filter(id=data['reminder_id'], medication=medication).first()
             if reminder is None:
-                return Response({"error": "Reminder not found for this medication."}, status=status.HTTP_404_NOT_FOUND)
+                return Response({"error": tr("Reminder not found for this medication.")}, status=status.HTTP_404_NOT_FOUND)
 
         entry, created, medication = log_dose(
             medication, reminder, data['action'], data.get('scheduled_time') or timezone.now(), data.get('skip_reason', '')
@@ -245,18 +246,18 @@ class MedicationViewSet(viewsets.ModelViewSet):
     def record_reminder_action(self, request, reminder_id=None):
         """Log a dose action directly against one of the patient's own reminder slots."""
         if not hasattr(request.user, 'patient_profile'):
-            return Response({"error": "Medication reminder not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"error": tr("Medication reminder not found.")}, status=status.HTTP_404_NOT_FOUND)
         try:
             reminder_uuid = uuid.UUID(str(reminder_id))
         except ValueError:
-            return Response({"error": "Medication reminder not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"error": tr("Medication reminder not found.")}, status=status.HTTP_404_NOT_FOUND)
 
         # Ownership check: only the patient's own reminders are addressable (no IDOR).
         reminder = MedicationReminder.objects.filter(
             id=reminder_uuid, medication__patient=request.user.patient_profile
         ).select_related('medication').first()
         if not reminder:
-            return Response({"error": "Medication reminder not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"error": tr("Medication reminder not found.")}, status=status.HTTP_404_NOT_FOUND)
 
         payload = {k: v for k, v in request.data.items()} if hasattr(request.data, 'items') else {}
         payload.setdefault('action', MedicationAdherence.Action.TAKEN)
@@ -316,7 +317,7 @@ class MedicationViewSet(viewsets.ModelViewSet):
         """
         user = request.user
         if not hasattr(user, 'patient_profile'):
-            return Response({"error": "Only registered patients have active medication schedules."}, status=status.HTTP_403_FORBIDDEN)
+            return Response({"error": tr("Only registered patients have active medication schedules.")}, status=status.HTTP_403_FORBIDDEN)
 
         patient = user.patient_profile
         today_date = timezone.localdate()
@@ -379,7 +380,7 @@ class MedicationViewSet(viewsets.ModelViewSet):
         """Returns adherence analytics (% taken over completed days) for the last N days."""
         user = request.user
         if not hasattr(user, 'patient_profile'):
-            return Response({"error": "Only registered patients have adherence analytics."}, status=status.HTTP_403_FORBIDDEN)
+            return Response({"error": tr("Only registered patients have adherence analytics.")}, status=status.HTTP_403_FORBIDDEN)
 
         days = _int_param(request, 'days', default=30, minimum=1, maximum=365)
         medication_id = _uuid_param(request, 'medication_id')
@@ -387,7 +388,7 @@ class MedicationViewSet(viewsets.ModelViewSet):
         if medication_id:
             med = Medication.objects.filter(id=medication_id, patient=user.patient_profile).first()
             if not med:
-                return Response({"error": "Medication not found."}, status=status.HTTP_404_NOT_FOUND)
+                return Response({"error": tr("Medication not found.")}, status=status.HTTP_404_NOT_FOUND)
             stats = AdherenceEngine.calculate_medication_adherence(med, days=days)
         else:
             stats = AdherenceEngine.calculate_overall_patient_adherence(user.patient_profile, days=days)

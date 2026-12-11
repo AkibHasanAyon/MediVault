@@ -6,6 +6,8 @@ export const QUEUE_STATE_LABEL: Record<string, { en: string; bn: string }> = {
   DONE: { en: 'Seen', bn: 'দেখা হয়েছে' },
   SKIPPED: { en: 'Skipped', bn: 'বাদ দেওয়া হয়েছে' },
   NO_SHOW: { en: 'Did not attend', bn: 'উপস্থিত হননি' },
+  /** Waiting-room screen only: nobody has been called to this chamber yet. */
+  IDLE: { en: 'Chamber free', bn: 'চেম্বার খালি' },
 };
 
 export const queueStateLabel = (state: string | null | undefined, lang: 'en' | 'bn' = 'en'): string => {

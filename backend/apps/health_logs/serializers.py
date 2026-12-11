@@ -14,6 +14,7 @@ from .models import (
 )
 from .validators import validate_glucose_value
 from apps.patients.models import FamilyMember
+from apps.common.i18n import tr
 
 
 def _ranges_for(serializer, obj):
@@ -41,9 +42,9 @@ class RecordedAtMixin:
     def validate_recorded_at(self, value):
         now = timezone.now()
         if value > now + self.FUTURE_TOLERANCE:
-            raise serializers.ValidationError("A reading cannot be dated in the future.")
+            raise serializers.ValidationError(tr("A reading cannot be dated in the future."))
         if value < now - self.MAX_AGE:
-            raise serializers.ValidationError("Readings older than one year cannot be added here.")
+            raise serializers.ValidationError(tr("Readings older than one year cannot be added here."))
         return value
 
 
@@ -133,7 +134,7 @@ class BloodGlucoseLogSerializer(RecordedAtMixin, serializers.ModelSerializer):
             elif unit in self.MMOL_UNITS:
                 attrs['glucose_value_mmol'] = generic_val
             else:
-                raise serializers.ValidationError({"unit": f"Unsupported glucose unit '{raw_unit}'. Use 'mmol/L' or 'mg/dL'."})
+                raise serializers.ValidationError({"unit": tr("Unsupported glucose unit '{0}'. Use 'mmol/L' or 'mg/dL'.", raw_unit)})
 
         # Handle generic 'context' -> 'reading_type'
         context_val = attrs.pop('context', None)
@@ -147,7 +148,7 @@ class BloodGlucoseLogSerializer(RecordedAtMixin, serializers.ModelSerializer):
 
         # A partial update (e.g. editing only notes) may omit the value.
         if 'glucose_value_mmol' not in attrs and not self.partial:
-            raise serializers.ValidationError({"glucose_value_mmol": "Glucose value is required (either in mmol/L or mg/dL)."})
+            raise serializers.ValidationError({"glucose_value_mmol": tr("Glucose value is required (either in mmol/L or mg/dL).")})
 
         val = attrs.get('glucose_value_mmol')
         if val is not None:
@@ -165,7 +166,7 @@ class BloodGlucoseLogSerializer(RecordedAtMixin, serializers.ModelSerializer):
         if request and hasattr(request.user, 'patient_profile'):
             family_member = attrs.get('family_member')
             if family_member and family_member.primary_account != request.user.patient_profile:
-                raise serializers.ValidationError({"family_member": "Selected family member does not belong to your account."})
+                raise serializers.ValidationError({"family_member": tr("Selected family member does not belong to your account.")})
 
         return attrs
 
@@ -246,7 +247,7 @@ class BloodPressureLogSerializer(RecordedAtMixin, serializers.ModelSerializer):
         if request and hasattr(request.user, 'patient_profile'):
             family_member = attrs.get('family_member')
             if family_member and family_member.primary_account != request.user.patient_profile:
-                raise serializers.ValidationError({"family_member": "Selected family member does not belong to your account."})
+                raise serializers.ValidationError({"family_member": tr("Selected family member does not belong to your account.")})
 
         return attrs
 
@@ -308,7 +309,7 @@ class WeightLogSerializer(RecordedAtMixin, serializers.ModelSerializer):
         if request and hasattr(request.user, 'patient_profile'):
             family_member = attrs.get('family_member')
             if family_member and family_member.primary_account != request.user.patient_profile:
-                raise serializers.ValidationError({"family_member": "Selected family member does not belong to your account."})
+                raise serializers.ValidationError({"family_member": tr("Selected family member does not belong to your account.")})
 
         return attrs
 
@@ -359,7 +360,7 @@ class SymptomNoteSerializer(RecordedAtMixin, serializers.ModelSerializer):
         if request and hasattr(request.user, 'patient_profile'):
             family_member = attrs.get('family_member')
             if family_member and family_member.primary_account != request.user.patient_profile:
-                raise serializers.ValidationError({"family_member": "Selected family member does not belong to your account."})
+                raise serializers.ValidationError({"family_member": tr("Selected family member does not belong to your account.")})
 
         return attrs
 
@@ -420,15 +421,17 @@ class PulseLogSerializer(RecordedAtMixin, serializers.ModelSerializer):
         """General resting heart-rate guidance (50–100 bpm); not a diagnosis."""
         bpm = obj.pulse_bpm
         if bpm < 50:
-            return {"status": "LOW", "message": f"{bpm} bpm is slow for a resting heart rate. If you feel faint or dizzy, contact your doctor."}
+            return {"status": "LOW", "message": tr("{0} bpm is slow for a resting heart rate. If you feel faint or dizzy, contact your doctor.", bpm)}
         if bpm > 100:
-            note = "" if obj.at_rest else " If you were active just before, rest 5 minutes and measure again."
-            return {"status": "HIGH", "message": f"{bpm} bpm is fast for a resting heart rate.{note}"}
-        return {"status": "NORMAL", "message": f"{bpm} bpm is within the usual resting range (50–100)."}
+            if obj.at_rest:
+                return {"status": "HIGH", "message": tr("{0} bpm is fast for a resting heart rate.", bpm)}
+            return {"status": "HIGH", "message": tr(
+                "{0} bpm is fast for a resting heart rate. If you were active just before, rest 5 minutes and measure again.", bpm)}
+        return {"status": "NORMAL", "message": tr("{0} bpm is within the usual resting range (50–100).", bpm)}
 
     def validate(self, attrs):
         request = self.context.get('request')
         fm = attrs.get('family_member')
         if fm and request and hasattr(request.user, 'patient_profile') and fm.primary_account != request.user.patient_profile:
-            raise serializers.ValidationError({"family_member": "Selected family member does not belong to your account."})
+            raise serializers.ValidationError({"family_member": tr("Selected family member does not belong to your account.")})
         return attrs

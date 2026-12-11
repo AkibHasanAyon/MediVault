@@ -24,6 +24,7 @@ from .serializers import (
 from rest_framework.exceptions import PermissionDenied
 from apps.common.permissions import IsPatient, IsOwnerOrSharedDoctor
 from apps.common.params import uuid_param, date_param, scope_to_profile
+from apps.common.i18n import in_language_of, tr
 
 class BasePatientScopedViewSet(viewsets.ModelViewSet):
     """Base ViewSet ensuring data is scoped to the requesting patient and permitted family members."""
@@ -50,7 +51,7 @@ class BasePatientScopedViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         # Vitals are patient-recorded data; other roles get a clear 403, not a 500.
         if not hasattr(self.request.user, 'patient_profile'):
-            raise PermissionDenied("Only patients can record their own health logs.")
+            raise PermissionDenied(tr("Only patients can record their own health logs."))
         serializer.save(patient=self.request.user.patient_profile)
 
 
@@ -110,7 +111,7 @@ class DangerAlertViewSet(viewsets.ReadOnlyModelViewSet):
             alert.save(update_fields=['is_acknowledged', 'acknowledged_at', 'acknowledged_by'])
         return Response({
             "success": True,
-            "message": "Danger alert acknowledged by patient.",
+            "message": tr("Danger alert acknowledged by patient."),
             "data": DangerAlertSerializer(alert).data
         }, status=status.HTTP_200_OK)
 
@@ -125,7 +126,7 @@ class VitalsSummaryView(APIView):
     def get(self, request):
         user = request.user
         if not hasattr(user, 'patient_profile'):
-            return Response({"error": "Only registered patients have health logs."}, status=status.HTTP_403_FORBIDDEN)
+            return Response({"error": tr("Only registered patients have health logs.")}, status=status.HTTP_403_FORBIDDEN)
 
         patient = user.patient_profile
         family_member_id = uuid_param(request, 'family_member_id')
@@ -212,7 +213,7 @@ class AlertRangesView(APIView):
         patient = request.user.patient_profile
         fm_id = uuid_param(request, 'family_member_id')
         if fm_id and not FamilyMember.objects.filter(id=fm_id, primary_account=patient).exists():
-            return Response({"error": "Family profile not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"error": tr("Family profile not found.")}, status=status.HTTP_404_NOT_FOUND)
         return Response({"success": True, "data": describe(effective(patient, fm_id))})
 
 
@@ -230,11 +231,11 @@ class DoctorAlertRangesView(APIView):
         from apps.common.permissions import is_verified_doctor
         from apps.sharing.services.scope import active_share_for, ShareScope
         if not is_verified_doctor(request.user):
-            return None, Response({"error": "Only verified doctors can change alert ranges."}, status=status.HTTP_403_FORBIDDEN)
+            return None, Response({"error": tr("Only verified doctors can change alert ranges.")}, status=status.HTTP_403_FORBIDDEN)
         share = active_share_for(request.user.doctor_profile, patient_id)
         if share is None:
             return None, Response({"code": "NO_ACTIVE_CONSULTATION",
-                                   "error": "Alert ranges can only be changed during a consultation, while the patient's QR share is active."},
+                                   "error": tr("Alert ranges can only be changed during a consultation, while the patient's QR share is active.")},
                                   status=status.HTTP_403_FORBIDDEN)
         return (share, ShareScope(share).family_member_id), None
 
@@ -263,9 +264,9 @@ class DoctorAlertRangesView(APIView):
         cleaned, errors = clean_override(request.data)
         reason = str(request.data.get('reason', '')).strip()
         if len(reason) < 5:
-            errors['reason'] = ["Say why these ranges suit this patient (the patient sees this)."]
+            errors['reason'] = [tr("Say why these ranges suit this patient (the patient sees this).")]
         if errors:
-            return Response({"success": False, "errors": errors, "message": "Please check the ranges."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"success": False, "errors": errors, "message": tr("Please check the ranges.")}, status=status.HTTP_400_BAD_REQUEST)
         doctor = request.user.doctor_profile
         with transaction.atomic():
             AlertRangeOverride.objects.filter(patient=share.patient, family_member_id=fm_id, is_active=True).update(is_active=False)
@@ -273,11 +274,17 @@ class DoctorAlertRangesView(APIView):
                 AlertRangeOverride.objects.create(patient=share.patient, family_member_id=fm_id, set_by=doctor, reason=reason,
                                                   **{k: v for k, v in cleaned.items() if v is not None})
         eff = effective(share.patient, fm_id)
-        who = f" for {eff['override'].family_member.full_name}" if eff['override'] and eff['override'].family_member else ""
+        member = eff['override'].family_member.full_name if eff['override'] and eff['override'].family_member else None
         self._audit(request, share, "Changed personal alert ranges" if eff["custom"] else "Reset alert ranges to general ranges")
-        notify(share.patient.user, 'ALERT_RANGES',
-               f"{doctor.user.full_name} set personal alert ranges{who}" if eff["custom"] else f"{doctor.user.full_name} restored the general alert ranges",
-               f"Reason: {reason}. They apply to new readings.", '/patient/alerts#ranges')
+        with in_language_of(share.patient.user):
+            if not eff["custom"]:
+                title = tr("{0} restored the general alert ranges", doctor.user.full_name)
+            elif member:
+                title = tr("{0} set personal alert ranges for {1}", doctor.user.full_name, member)
+            else:
+                title = tr("{0} set personal alert ranges", doctor.user.full_name)
+            notify(share.patient.user, 'ALERT_RANGES', title,
+                   tr("Reason: {0}. They apply to new readings.", reason), '/patient/alerts#ranges')
         return Response({"success": True, "data": describe(eff)})
 
     def delete(self, request, patient_id):
@@ -291,6 +298,8 @@ class DoctorAlertRangesView(APIView):
         changed = AlertRangeOverride.objects.filter(patient=share.patient, family_member_id=fm_id, is_active=True).update(is_active=False)
         if changed:
             self._audit(request, share, "Reset alert ranges to general ranges")
-            notify(share.patient.user, 'ALERT_RANGES', f"{request.user.doctor_profile.user.full_name} restored the general alert ranges",
-                   "They apply to new readings.", '/patient/alerts#ranges')
+            with in_language_of(share.patient.user):
+                notify(share.patient.user, 'ALERT_RANGES',
+                       tr("{0} restored the general alert ranges", request.user.doctor_profile.user.full_name),
+                       tr("They apply to new readings."), '/patient/alerts#ranges')
         return Response({"success": True, "data": describe(effective(share.patient, fm_id))})

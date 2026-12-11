@@ -1,4 +1,5 @@
 import { apiClient } from './client';
+import { dateLocale } from '../i18n';
 
 /** A record the answer was grounded in (shown as a numbered source). */
 export interface AICitation {
@@ -55,7 +56,7 @@ export interface Conversation {
 }
 
 const time = (iso?: string) =>
-  (iso ? new Date(iso) : new Date()).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  (iso ? new Date(iso) : new Date()).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 export const aiApi = {
   /**

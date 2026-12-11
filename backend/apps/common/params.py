@@ -6,6 +6,7 @@ import uuid
 from datetime import date, datetime
 
 from rest_framework.exceptions import ValidationError
+from apps.common.i18n import tr
 
 
 def uuid_param(request, name):
@@ -16,7 +17,7 @@ def uuid_param(request, name):
     try:
         return uuid.UUID(str(raw))
     except ValueError:
-        raise ValidationError({name: "Must be a valid UUID."})
+        raise ValidationError({name: tr("Must be a valid UUID.")})
 
 
 def date_param(request, name):
@@ -27,7 +28,7 @@ def date_param(request, name):
     try:
         return datetime.strptime(raw, '%Y-%m-%d').date()
     except ValueError:
-        raise ValidationError({name: "Must be a valid date in YYYY-MM-DD format."})
+        raise ValidationError({name: tr("Must be a valid date in YYYY-MM-DD format.")})
 
 
 def int_param(request, name, default, minimum, maximum):
@@ -38,9 +39,9 @@ def int_param(request, name, default, minimum, maximum):
     try:
         value = int(raw)
     except ValueError:
-        raise ValidationError({name: "Must be an integer."})
+        raise ValidationError({name: tr("Must be an integer.")})
     if not (minimum <= value <= maximum):
-        raise ValidationError({name: f"Must be between {minimum} and {maximum}."})
+        raise ValidationError({name: tr("Must be between {0} and {1}.", minimum, maximum)})
     return value
 
 

@@ -1,14 +1,17 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { UserProfile, RegisterPayload, authApi } from '../api/auth';
+import { UserProfile, RegisterPayload, AuthTokens, authApi } from '../api/auth';
 
 interface AuthContextType {
   user: UserProfile | null;
   role: 'PATIENT' | 'DOCTOR' | 'ASSISTANT' | 'ADMIN' | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  loginWithOtp: (identifier: string, otp: string) => Promise<void>;
+  /** Resolves with the sign-in reply (e.g. whether it cancelled an account deletion). */
+  loginWithOtp: (identifier: string, otp: string) => Promise<AuthTokens>;
   register: (payload: RegisterPayload) => Promise<void>;
   logout: () => Promise<void>;
+  /** Forget this device's session without calling the server (its tokens were already revoked). */
+  endSession: () => void;
   /** Replace the cached profile (e.g. after accepting the terms). */
   updateUser: (profile: UserProfile) => void;
 }
@@ -66,6 +69,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         localStorage.setItem('user', JSON.stringify(tokens.user));
         setUser(tokens.user);
       }
+      return tokens;
     } finally {
       setIsLoading(false);
     }
@@ -90,6 +94,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const endSession = () => {
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('refresh_token');
+    localStorage.removeItem('user');
+    setUser(null);
+  };
+
   const updateUser = (profile: UserProfile) => {
     localStorage.setItem('user', JSON.stringify(profile));
     setUser(profile);
@@ -105,6 +116,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loginWithOtp,
         register,
         logout,
+        endSession,
         updateUser,
       }}
     >

@@ -5,6 +5,7 @@ from rest_framework.response import Response
 from apps.common.permissions import is_platform_admin, is_verified_doctor
 from apps.sharing.services.scope import ShareScope, active_share_for
 from .services.brief_service import DoctorBriefService
+from apps.common.i18n import tr
 
 class DoctorPatientBriefView(APIView):
     """
@@ -22,7 +23,7 @@ class DoctorPatientBriefView(APIView):
             share = active_share_for(request.user.doctor_profile, patient_id) if is_verified_doctor(request.user) else None
             if share is None:
                 return Response(
-                    {"error": "No active consultation authorization for this patient. Ask the patient to share a consultation QR code."},
+                    {"error": tr("No active consultation authorization for this patient. Ask the patient to share a consultation QR code.")},
                     status=status.HTTP_403_FORBIDDEN,
                 )
             scope = ShareScope(share)  # the brief only covers what the patient chose to share

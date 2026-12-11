@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { authApi } from '../../api/auth';
 import { getApiErrorMessage } from '../../utils/apiError';
 import { LogoutDialog } from './LogoutDialog';
+import { t } from '../../i18n';
 
 /**
  * Accounts that have not accepted the current Terms & Privacy notice (older accounts, or after a
@@ -25,7 +26,7 @@ export const ConsentGate: React.FC<{ children: React.ReactNode }> = ({ children 
       const profile = await authApi.acceptTerms(user.terms_version_current || '');
       updateUser({ ...user, ...profile });
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Could not save your answer. Please try again.'));
+      setError(getApiErrorMessage(err, t('Could not save your answer. Please try again.')));
     } finally {
       setSaving(false);
     }
@@ -37,24 +38,23 @@ export const ConsentGate: React.FC<{ children: React.ReactNode }> = ({ children 
         <div className="flex items-center gap-3">
           <ShieldCheck className="w-7 h-7 text-medivault-primary shrink-0" />
           <h1 id="consent-title" className="text-section text-slate-900">
-            Please review our Terms &amp; Privacy notice
+            {t('Please review our Terms & Privacy notice')}
           </h1>
         </div>
         <p className="text-body text-slate-700">
-          Before you continue, read how MediVault stores your health information, who can see it, and how AI is used.
-          {user.terms_version_current ? ` (Version ${user.terms_version_current})` : ''}
+          {t('Before you continue, read how MediVault stores your health information, who can see it, and how AI is used.{0}', user.terms_version_current ? t(' (Version {0})', user.terms_version_current) : '')}
         </p>
         <a href="/terms" target="_blank" rel="noreferrer" className="inline-block text-label text-medivault-primaryDark hover:underline">
-          Read the Terms of use &amp; Privacy notice (opens in a new tab)
+          {t('Read the Terms of use & Privacy notice (opens in a new tab)')}
         </a>
         <label className="flex items-start gap-3 p-3 rounded-xl border border-slate-200 cursor-pointer">
           <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} className="mt-1 w-5 h-5 accent-teal-700" />
-          <span className="text-body text-slate-800">I have read and accept the Terms of use and Privacy notice.</span>
+          <span className="text-body text-slate-800">{t('I have read and accept the Terms of use and Privacy notice.')}</span>
         </label>
         {error && <p className="text-secondary text-rose-700" role="alert">{error}</p>}
         <div className="flex flex-wrap gap-3 justify-end">
           <button type="button" onClick={() => setConfirmLogout(true)} className="px-4 min-h-touch rounded-xl border border-slate-300 text-label text-slate-700 hover:bg-slate-50">
-            Sign out
+            {t('Sign out')}
           </button>
           <button
             type="button"
@@ -62,7 +62,7 @@ export const ConsentGate: React.FC<{ children: React.ReactNode }> = ({ children 
             onClick={accept}
             className="px-5 min-h-touch rounded-xl bg-medivault-primary text-white text-label hover:bg-medivault-primaryDark disabled:bg-medivault-disabled disabled:text-medivault-disabledText"
           >
-            {saving ? 'Saving…' : 'Accept and continue'}
+            {saving ? t('Saving…') : t('Accept and continue')}
           </button>
         </div>
       </section>

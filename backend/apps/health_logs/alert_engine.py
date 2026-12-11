@@ -3,6 +3,7 @@ from decimal import Decimal
 from typing import Optional
 
 from .models import BloodGlucoseLog, BloodPressureLog, DangerAlert
+from apps.common.i18n import in_language_of, tr
 
 logger = logging.getLogger('medivault.alerts')
 
@@ -43,20 +44,22 @@ class DangerAlertEngine:
         alert_type = None
         instruction = ""
 
-        if val < r['glucose_danger_low']:
-            alert_type = DangerAlert.AlertType.HYPOGLYCEMIA
-            instruction = (
-                "Take 15g fast-acting sugar immediately (1/2 cup fruit juice or 3 candies). "
-                "Rest and re-check blood glucose in 15 minutes. "
-                "Call National Emergency 999 if feeling faint or unresponsive."
-            )
-        elif val > r['glucose_danger_high']:
-            alert_type = DangerAlert.AlertType.HYPERGLYCEMIA
-            instruction = (
-                f"Critical high blood glucose level (> {r['glucose_danger_high']} mmol/L). "
-                "Drink plenty of water to prevent severe dehydration, monitor for ketones, "
-                "and contact your physician immediately. If vomiting, call 999."
-            )
+        # The instruction is stored with the alert: write it in the patient's saved language.
+        with in_language_of(log.patient.user):
+            if val < r['glucose_danger_low']:
+                alert_type = DangerAlert.AlertType.HYPOGLYCEMIA
+                instruction = tr(
+                    "Take 15g fast-acting sugar immediately (1/2 cup fruit juice or 3 candies). "
+                    "Rest and re-check blood glucose in 15 minutes. "
+                    "Call National Emergency 999 if feeling faint or unresponsive."
+                )
+            elif val > r['glucose_danger_high']:
+                alert_type = DangerAlert.AlertType.HYPERGLYCEMIA
+                instruction = tr(
+                    "Critical high blood glucose level (> {0} mmol/L). "
+                    "Drink plenty of water to prevent severe dehydration, monitor for ketones, "
+                    "and contact your physician immediately. If vomiting, call 999.", r['glucose_danger_high']
+                )
 
         if alert_type:
             alert = DangerAlert.objects.create(
@@ -82,11 +85,13 @@ class DangerAlertEngine:
 
         r = cls._r(ranges)
         if cls.is_bp_crisis(sys, dia, r):
-            instruction = (
-                "Hypertensive Crisis detected! Rest calmly for 5 minutes and repeat measurement. "
-                f"If reading remains above {r['bp_crisis_systolic']}/{r['bp_crisis_diastolic']} or you experience severe headache, blurred vision, "
-                "chest discomfort or breathlessness, call National Emergency 999 or proceed to nearest hospital emergency room immediately."
-            )
+            with in_language_of(log.patient.user):
+                instruction = tr(
+                    "Hypertensive Crisis detected! Rest calmly for 5 minutes and repeat measurement. "
+                    "If reading remains above {0}/{1} or you experience severe headache, blurred vision, "
+                    "chest discomfort or breathlessness, call National Emergency 999 or proceed to nearest hospital emergency room immediately.",
+                    r['bp_crisis_systolic'], r['bp_crisis_diastolic'],
+                )
             alert = DangerAlert.objects.create(
                 patient=log.patient,
                 family_member=log.family_member,
@@ -105,7 +110,7 @@ class DangerAlertEngine:
     @staticmethod
     def _who(eff):
         ov = eff.get("override") if eff else None
-        name = ov.set_by.user.full_name if ov and ov.set_by else "your doctor"
+        name = ov.set_by.user.full_name if ov and ov.set_by else tr("your doctor")
         return name
 
     @classmethod
@@ -116,34 +121,34 @@ class DangerAlertEngine:
         base = {"range_source": "DOCTOR", "range_set_by": who}
         if val < r['glucose_danger_low']:
             return {**base, "is_out_of_range": True, "severity": "CRITICAL", "status": "CRITICAL_HYPOGLYCEMIA",
-                    "warning_title": "Severe Low Blood Sugar (Hypoglycemia Danger)",
-                    "warning_message": f"Your blood sugar ({val} mmol/L) is below {r['glucose_danger_low']} mmol/L, the emergency level {who} set for you.",
-                    "recommendation": "Take 15g fast-acting sugar immediately (1/2 cup fruit juice, 3 candies, or 1 tablespoon honey/sugar). Rest quietly and re-check blood sugar in 15 minutes. Call National Emergency 999 if feeling faint or unresponsive.",
+                    "warning_title": tr("Severe Low Blood Sugar (Hypoglycemia Danger)"),
+                    "warning_message": tr("Your blood sugar ({0} mmol/L) is below {1} mmol/L, the emergency level {2} set for you.", val, r['glucose_danger_low'], who),
+                    "recommendation": tr("Take 15g fast-acting sugar immediately (1/2 cup fruit juice, 3 candies, or 1 tablespoon honey/sugar). Rest quietly and re-check blood sugar in 15 minutes. Call National Emergency 999 if feeling faint or unresponsive."),
                     "is_emergency": True}
         if val > r['glucose_danger_high']:
             return {**base, "is_out_of_range": True, "severity": "CRITICAL", "status": "CRITICAL_HYPERGLYCEMIA",
-                    "warning_title": "Severe High Blood Sugar (Hyperglycemia Crisis)",
-                    "warning_message": f"Your blood sugar ({val} mmol/L) is above {r['glucose_danger_high']} mmol/L, the emergency level {who} set for you.",
-                    "recommendation": "Drink plenty of plain water, monitor for ketones, and contact your physician or nearest emergency clinic immediately. If vomiting or breathing rapidly, call 999.",
+                    "warning_title": tr("Severe High Blood Sugar (Hyperglycemia Crisis)"),
+                    "warning_message": tr("Your blood sugar ({0} mmol/L) is above {1} mmol/L, the emergency level {2} set for you.", val, r['glucose_danger_high'], who),
+                    "recommendation": tr("Drink plenty of plain water, monitor for ketones, and contact your physician or nearest emergency clinic immediately. If vomiting or breathing rapidly, call 999."),
                     "is_emergency": True}
         if val < r['glucose_low']:
             return {**base, "is_out_of_range": True, "severity": "WARNING", "status": "LOW_GLUCOSE",
-                    "warning_title": "Below your target range",
-                    "warning_message": f"Your blood sugar ({val} mmol/L) is below {r['glucose_low']} mmol/L, the lower limit {who} set for you.",
-                    "recommendation": "Have a light snack with carbohydrates and watch for trembling, dizziness or sweating. Follow the plan your doctor gave you.",
+                    "warning_title": tr("Below your target range"),
+                    "warning_message": tr("Your blood sugar ({0} mmol/L) is below {1} mmol/L, the lower limit {2} set for you.", val, r['glucose_low'], who),
+                    "recommendation": tr("Have a light snack with carbohydrates and watch for trembling, dizziness or sweating. Follow the plan your doctor gave you."),
                     "is_emergency": False}
         high = r['glucose_fasting_high'] if ctx == 'FASTING' else r['glucose_after_meal_high']
-        label = "fasting" if ctx == 'FASTING' else "after-meal / random"
+        label = tr("fasting") if ctx == 'FASTING' else tr("after-meal / random")
         if val >= high:
             return {**base, "is_out_of_range": True, "severity": "WARNING", "status": "ABOVE_TARGET",
-                    "warning_title": "Above your target range",
-                    "warning_message": f"Your {label} reading ({val} mmol/L) is at or above {high} mmol/L, the limit {who} set for you.",
-                    "recommendation": "Follow your doctor's plan for high readings, take medicines as prescribed, and mention repeated high readings at your next visit.",
+                    "warning_title": tr("Above your target range"),
+                    "warning_message": tr("Your {0} reading ({1} mmol/L) is at or above {2} mmol/L, the limit {3} set for you.", label, val, high, who),
+                    "recommendation": tr("Follow your doctor's plan for high readings, take medicines as prescribed, and mention repeated high readings at your next visit."),
                     "is_emergency": False}
         return {**base, "is_out_of_range": False, "severity": "NORMAL", "status": "WITHIN_TARGET",
-                "warning_title": "Within your target range",
-                "warning_message": f"Your {label} reading ({val} mmol/L) is within the range {who} set for you.",
-                "recommendation": "Keep following your plan.", "is_emergency": False}
+                "warning_title": tr("Within your target range"),
+                "warning_message": tr("Your {0} reading ({1} mmol/L) is within the range {2} set for you.", label, val, who),
+                "recommendation": tr("Keep following your plan."), "is_emergency": False}
 
     @classmethod
     def assess_blood_pressure_personal(cls, sys, dia, pulse, eff) -> dict:
@@ -151,31 +156,31 @@ class DangerAlertEngine:
         base = {"range_source": "DOCTOR", "range_set_by": who}
         pulse_warning = ""
         if pulse and pulse < 50:
-            pulse_warning = f" Pulse of {pulse} bpm is slow (bradycardia)."
+            pulse_warning = tr(" Pulse of {0} bpm is slow (bradycardia).", pulse)
         elif pulse and pulse > 100:
-            pulse_warning = f" Pulse of {pulse} bpm is fast (tachycardia)."
+            pulse_warning = tr(" Pulse of {0} bpm is fast (tachycardia).", pulse)
         if sys > r['bp_crisis_systolic'] or dia > r['bp_crisis_diastolic']:
             return {**base, "is_out_of_range": True, "severity": "CRITICAL", "status": "HYPERTENSIVE_CRISIS",
-                    "warning_title": f"Blood pressure crisis (> {r['bp_crisis_systolic']} / {r['bp_crisis_diastolic']} mmHg)",
-                    "warning_message": f"Your blood pressure ({sys}/{dia} mmHg) is above the emergency level {who} set for you.{pulse_warning}",
-                    "recommendation": "Rest calmly in a seated position for 5 minutes and repeat the measurement. If it stays this high or you have severe headache, blurred vision, chest discomfort or shortness of breath, call 999 or go to the nearest hospital emergency room.",
+                    "warning_title": tr("Blood pressure crisis (> {0} / {1} mmHg)", r['bp_crisis_systolic'], r['bp_crisis_diastolic']),
+                    "warning_message": tr("Your blood pressure ({0}/{1} mmHg) is above the emergency level {2} set for you.{3}", sys, dia, who, pulse_warning),
+                    "recommendation": tr("Rest calmly in a seated position for 5 minutes and repeat the measurement. If it stays this high or you have severe headache, blurred vision, chest discomfort or shortness of breath, call 999 or go to the nearest hospital emergency room."),
                     "is_emergency": True}
         if sys >= r['bp_systolic_high'] or dia >= r['bp_diastolic_high']:
             return {**base, "is_out_of_range": True, "severity": "WARNING", "status": "ABOVE_TARGET",
-                    "warning_title": "Above your target range",
-                    "warning_message": f"Your blood pressure ({sys}/{dia} mmHg) is at or above {r['bp_systolic_high']}/{r['bp_diastolic_high']} mmHg, the limit {who} set for you.{pulse_warning}",
-                    "recommendation": "Rest for 15 minutes and measure again. Take prescribed medicines as directed and mention repeated high readings to your doctor.",
+                    "warning_title": tr("Above your target range"),
+                    "warning_message": tr("Your blood pressure ({0}/{1} mmHg) is at or above {2}/{3} mmHg, the limit {4} set for you.{5}", sys, dia, r['bp_systolic_high'], r['bp_diastolic_high'], who, pulse_warning),
+                    "recommendation": tr("Rest for 15 minutes and measure again. Take prescribed medicines as directed and mention repeated high readings to your doctor."),
                     "is_emergency": False}
         if sys < r['bp_systolic_low'] or dia < r['bp_diastolic_low']:
             return {**base, "is_out_of_range": True, "severity": "WARNING", "status": "BELOW_TARGET",
-                    "warning_title": "Below your target range",
-                    "warning_message": f"Your blood pressure ({sys}/{dia} mmHg) is below {r['bp_systolic_low']}/{r['bp_diastolic_low']} mmHg, the lower limit {who} set for you.{pulse_warning}",
-                    "recommendation": "Sit or lie down, drink fluids and avoid standing up quickly. Contact your doctor if you feel dizzy or faint.",
+                    "warning_title": tr("Below your target range"),
+                    "warning_message": tr("Your blood pressure ({0}/{1} mmHg) is below {2}/{3} mmHg, the lower limit {4} set for you.{5}", sys, dia, r['bp_systolic_low'], r['bp_diastolic_low'], who, pulse_warning),
+                    "recommendation": tr("Sit or lie down, drink fluids and avoid standing up quickly. Contact your doctor if you feel dizzy or faint."),
                     "is_emergency": False}
         return {**base, "is_out_of_range": bool(pulse_warning), "severity": "WARNING" if pulse_warning else "NORMAL",
-                "status": "WITHIN_TARGET", "warning_title": "Within your target range",
-                "warning_message": f"Your blood pressure ({sys}/{dia} mmHg) is within the range {who} set for you.{pulse_warning}",
-                "recommendation": "Keep following your plan.", "is_emergency": False}
+                "status": "WITHIN_TARGET", "warning_title": tr("Within your target range"),
+                "warning_message": tr("Your blood pressure ({0}/{1} mmHg) is within the range {2} set for you.{3}", sys, dia, who, pulse_warning),
+                "recommendation": tr("Keep following your plan."), "is_emergency": False}
 
     @classmethod
     def assess_glucose(cls, val: Decimal, reading_type: str = 'FASTING', eff=None) -> dict:
@@ -205,9 +210,9 @@ class DangerAlertEngine:
                 "is_out_of_range": True,
                 "severity": "CRITICAL",
                 "status": "CRITICAL_HYPOGLYCEMIA",
-                "warning_title": "Severe Low Blood Sugar (Hypoglycemia Danger)",
-                "warning_message": f"Your blood sugar ({val} mmol/L) is critically low (< 3.9 mmol/L). Danger of fainting, severe weakness, or loss of consciousness.",
-                "recommendation": "Take 15g fast-acting sugar immediately (1/2 cup fruit juice, 3 candies, or 1 tablespoon honey/sugar). Rest quietly and re-check blood sugar in 15 minutes. Call National Emergency 999 if feeling faint or unresponsive.",
+                "warning_title": tr("Severe Low Blood Sugar (Hypoglycemia Danger)"),
+                "warning_message": tr("Your blood sugar ({0} mmol/L) is critically low (< 3.9 mmol/L). Danger of fainting, severe weakness, or loss of consciousness.", val),
+                "recommendation": tr("Take 15g fast-acting sugar immediately (1/2 cup fruit juice, 3 candies, or 1 tablespoon honey/sugar). Rest quietly and re-check blood sugar in 15 minutes. Call National Emergency 999 if feeling faint or unresponsive."),
                 "is_emergency": True,
             }
 
@@ -217,9 +222,9 @@ class DangerAlertEngine:
                 "is_out_of_range": True,
                 "severity": "CRITICAL",
                 "status": "CRITICAL_HYPERGLYCEMIA",
-                "warning_title": "Severe High Blood Sugar (Hyperglycemia Crisis)",
-                "warning_message": f"Your blood sugar ({val} mmol/L) is dangerously high (> 16.0 mmol/L). High risk of severe dehydration and ketoacidosis/hyperosmolar crisis.",
-                "recommendation": "Drink plenty of plain water immediately to prevent severe dehydration, monitor for ketones, and contact your physician or nearest emergency clinic immediately. If vomiting or breathing rapidly, call 999.",
+                "warning_title": tr("Severe High Blood Sugar (Hyperglycemia Crisis)"),
+                "warning_message": tr("Your blood sugar ({0} mmol/L) is dangerously high (> 16.0 mmol/L). High risk of severe dehydration and ketoacidosis/hyperosmolar crisis.", val),
+                "recommendation": tr("Drink plenty of plain water immediately to prevent severe dehydration, monitor for ketones, and contact your physician or nearest emergency clinic immediately. If vomiting or breathing rapidly, call 999."),
                 "is_emergency": True,
             }
 
@@ -229,9 +234,9 @@ class DangerAlertEngine:
                 "is_out_of_range": True,
                 "severity": "WARNING",
                 "status": "LOW_GLUCOSE",
-                "warning_title": "Low Blood Sugar (< 4.0 mmol/L)",
-                "warning_message": f"Your blood sugar ({val} mmol/L) is below the recommended physiological lower limit (4.0 mmol/L).",
-                "recommendation": "Have a light balanced snack or meal with complex carbohydrates and protein. Avoid skipping meals and watch for trembling, dizziness, or sweating.",
+                "warning_title": tr("Low Blood Sugar (< 4.0 mmol/L)"),
+                "warning_message": tr("Your blood sugar ({0} mmol/L) is below the recommended physiological lower limit (4.0 mmol/L).", val),
+                "recommendation": tr("Have a light balanced snack or meal with complex carbohydrates and protein. Avoid skipping meals and watch for trembling, dizziness, or sweating."),
                 "is_emergency": False,
             }
 
@@ -242,9 +247,9 @@ class DangerAlertEngine:
                     "is_out_of_range": False,
                     "severity": "NORMAL",
                     "status": "NORMAL",
-                    "warning_title": "Normal Fasting Glucose",
-                    "warning_message": f"Fasting blood glucose ({val} mmol/L) is within the optimal healthy target range (4.0 – 5.5 mmol/L).",
-                    "recommendation": "Keep up your balanced diet, healthy morning routine, and regular physical activity.",
+                    "warning_title": tr("Normal Fasting Glucose"),
+                    "warning_message": tr("Fasting blood glucose ({0} mmol/L) is within the optimal healthy target range (4.0 – 5.5 mmol/L).", val),
+                    "recommendation": tr("Keep up your balanced diet, healthy morning routine, and regular physical activity."),
                     "is_emergency": False,
                 }
             elif val <= Decimal('6.9'):
@@ -252,9 +257,9 @@ class DangerAlertEngine:
                     "is_out_of_range": True,
                     "severity": "ELEVATED",
                     "status": "ELEVATED_PREDIABETES",
-                    "warning_title": "Elevated Fasting Glucose (Pre-diabetic Range)",
-                    "warning_message": f"Fasting reading ({val} mmol/L) is elevated above the standard normal limit (< 5.6 mmol/L).",
-                    "recommendation": "Moderate dietary carbohydrates, eliminate sweetened beverages, aim for at least 30 minutes of daily brisk walking, and consult your physician for an HbA1c screening.",
+                    "warning_title": tr("Elevated Fasting Glucose (Pre-diabetic Range)"),
+                    "warning_message": tr("Fasting reading ({0} mmol/L) is elevated above the standard normal limit (< 5.6 mmol/L).", val),
+                    "recommendation": tr("Moderate dietary carbohydrates, eliminate sweetened beverages, aim for at least 30 minutes of daily brisk walking, and consult your physician for an HbA1c screening."),
                     "is_emergency": False,
                 }
             else: # 7.0 - 16.0
@@ -262,9 +267,9 @@ class DangerAlertEngine:
                     "is_out_of_range": True,
                     "severity": "HIGH",
                     "status": "HIGH_FASTING",
-                    "warning_title": "High Fasting Blood Sugar",
-                    "warning_message": f"Fasting reading ({val} mmol/L) is significantly above the 7.0 mmol/L diabetic threshold.",
-                    "recommendation": "Drink plenty of water, adhere strictly to prescribed diabetes medications or insulin, avoid high-glycemic foods, and consult your healthcare provider to review treatment.",
+                    "warning_title": tr("High Fasting Blood Sugar"),
+                    "warning_message": tr("Fasting reading ({0} mmol/L) is significantly above the 7.0 mmol/L diabetic threshold.", val),
+                    "recommendation": tr("Drink plenty of water, adhere strictly to prescribed diabetes medications or insulin, avoid high-glycemic foods, and consult your healthcare provider to review treatment."),
                     "is_emergency": False,
                 }
 
@@ -274,9 +279,9 @@ class DangerAlertEngine:
                     "is_out_of_range": False,
                     "severity": "NORMAL",
                     "status": "NORMAL",
-                    "warning_title": "Normal Post-Meal Glucose",
-                    "warning_message": f"Your 2-hour post-meal glucose ({val} mmol/L) is within the healthy target range (< 7.8 mmol/L).",
-                    "recommendation": "Great job! Continue mindful portion sizes and balanced meals.",
+                    "warning_title": tr("Normal Post-Meal Glucose"),
+                    "warning_message": tr("Your 2-hour post-meal glucose ({0} mmol/L) is within the healthy target range (< 7.8 mmol/L).", val),
+                    "recommendation": tr("Great job! Continue mindful portion sizes and balanced meals."),
                     "is_emergency": False,
                 }
             elif val <= Decimal('11.0'):
@@ -284,9 +289,9 @@ class DangerAlertEngine:
                     "is_out_of_range": True,
                     "severity": "ELEVATED",
                     "status": "ELEVATED_POST_MEAL",
-                    "warning_title": "Elevated Post-Meal Glucose",
-                    "warning_message": f"Your 2-hour post-meal glucose ({val} mmol/L) is above standard target (< 7.8 mmol/L).",
-                    "recommendation": "Moderate portion sizes of white rice, roti, and sweets. A light 10–15 minute walk after meals significantly lowers post-meal blood sugar surges.",
+                    "warning_title": tr("Elevated Post-Meal Glucose"),
+                    "warning_message": tr("Your 2-hour post-meal glucose ({0} mmol/L) is above standard target (< 7.8 mmol/L).", val),
+                    "recommendation": tr("Moderate portion sizes of white rice, roti, and sweets. A light 10–15 minute walk after meals significantly lowers post-meal blood sugar surges."),
                     "is_emergency": False,
                 }
             else: # 11.1 - 16.0
@@ -294,9 +299,9 @@ class DangerAlertEngine:
                     "is_out_of_range": True,
                     "severity": "HIGH",
                     "status": "HIGH_POST_MEAL",
-                    "warning_title": "High Post-Meal Blood Sugar",
-                    "warning_message": f"Your 2-hour post-meal glucose ({val} mmol/L) exceeds 11.1 mmol/L (diabetic post-prandial hyperglycemia).",
-                    "recommendation": "Drink water to assist renal clearance, take your diabetes medication as prescribed, log meal components, and review this pattern with your doctor.",
+                    "warning_title": tr("High Post-Meal Blood Sugar"),
+                    "warning_message": tr("Your 2-hour post-meal glucose ({0} mmol/L) exceeds 11.1 mmol/L (diabetic post-prandial hyperglycemia).", val),
+                    "recommendation": tr("Drink water to assist renal clearance, take your diabetes medication as prescribed, log meal components, and review this pattern with your doctor."),
                     "is_emergency": False,
                 }
 
@@ -306,9 +311,9 @@ class DangerAlertEngine:
                     "is_out_of_range": False,
                     "severity": "NORMAL",
                     "status": "NORMAL",
-                    "warning_title": "Normal Blood Glucose",
-                    "warning_message": f"Your blood glucose ({val} mmol/L) is within expected normal reference parameters (< 7.8 mmol/L).",
-                    "recommendation": "Continue following your healthy lifestyle and balanced diet.",
+                    "warning_title": tr("Normal Blood Glucose"),
+                    "warning_message": tr("Your blood glucose ({0} mmol/L) is within expected normal reference parameters (< 7.8 mmol/L).", val),
+                    "recommendation": tr("Continue following your healthy lifestyle and balanced diet."),
                     "is_emergency": False,
                 }
             elif val <= Decimal('11.0'):
@@ -316,9 +321,9 @@ class DangerAlertEngine:
                     "is_out_of_range": True,
                     "severity": "ELEVATED",
                     "status": "ELEVATED_RANDOM",
-                    "warning_title": "Elevated Blood Glucose",
-                    "warning_message": f"Blood glucose ({val} mmol/L) is higher than standard normal daytime targets.",
-                    "recommendation": "Stay well hydrated, avoid sugary snacks, and maintain regular meal schedules.",
+                    "warning_title": tr("Elevated Blood Glucose"),
+                    "warning_message": tr("Blood glucose ({0} mmol/L) is higher than standard normal daytime targets.", val),
+                    "recommendation": tr("Stay well hydrated, avoid sugary snacks, and maintain regular meal schedules."),
                     "is_emergency": False,
                 }
             else: # 11.1 - 16.0
@@ -326,9 +331,9 @@ class DangerAlertEngine:
                     "is_out_of_range": True,
                     "severity": "HIGH",
                     "status": "HIGH_RANDOM",
-                    "warning_title": "High Blood Glucose",
-                    "warning_message": f"Blood glucose ({val} mmol/L) is elevated in the diabetic hyperglycemia range (>= 11.1 mmol/L).",
-                    "recommendation": "Drink plenty of water, adhere to your prescribed medical regimen, and schedule a follow-up with your doctor if readings stay elevated.",
+                    "warning_title": tr("High Blood Glucose"),
+                    "warning_message": tr("Blood glucose ({0} mmol/L) is elevated in the diabetic hyperglycemia range (>= 11.1 mmol/L).", val),
+                    "recommendation": tr("Drink plenty of water, adhere to your prescribed medical regimen, and schedule a follow-up with your doctor if readings stay elevated."),
                     "is_emergency": False,
                 }
 
@@ -355,11 +360,11 @@ class DangerAlertEngine:
         pulse_warning = ""
         if pulse:
             if pulse < 50:
-                pulse_note = f", Pulse: {pulse} bpm (Bradycardia)"
-                pulse_warning = f" Pulse of {pulse} bpm indicates bradycardia (slow heart rate)."
+                pulse_note = tr(", Pulse: {0} bpm (Bradycardia)", pulse)
+                pulse_warning = tr(" Pulse of {0} bpm indicates bradycardia (slow heart rate).", pulse)
             elif pulse > 100:
-                pulse_note = f", Pulse: {pulse} bpm (Tachycardia)"
-                pulse_warning = f" Pulse of {pulse} bpm indicates tachycardia (elevated resting heart rate)."
+                pulse_note = tr(", Pulse: {0} bpm (Tachycardia)", pulse)
+                pulse_warning = tr(" Pulse of {0} bpm indicates tachycardia (elevated resting heart rate).", pulse)
 
         # 1. Hypertensive Crisis (Systolic > 180 OR Diastolic > 120)
         if sys > cls.CRISIS_SYSTOLIC_THRESHOLD or dia > cls.CRISIS_DIASTOLIC_THRESHOLD:
@@ -367,9 +372,9 @@ class DangerAlertEngine:
                 "is_out_of_range": True,
                 "severity": "CRITICAL",
                 "status": "HYPERTENSIVE_CRISIS",
-                "warning_title": "Hypertensive Crisis Alert (> 180 / 120 mmHg)",
-                "warning_message": f"Critical blood pressure detected: {sys}/{dia} mmHg{pulse_note}. Extremely high vascular pressure.{pulse_warning}",
-                "recommendation": "Rest calmly in a seated position for 5 minutes and repeat measurement. If reading remains above 180/120 mmHg or you experience severe headache, blurred vision, chest discomfort, or shortness of breath, call National Emergency 999 or proceed immediately to the nearest hospital emergency room.",
+                "warning_title": tr("Hypertensive Crisis Alert (> 180 / 120 mmHg)"),
+                "warning_message": tr("Critical blood pressure detected: {0}/{1} mmHg{2}. Extremely high vascular pressure.{3}", sys, dia, pulse_note, pulse_warning),
+                "recommendation": tr("Rest calmly in a seated position for 5 minutes and repeat measurement. If reading remains above 180/120 mmHg or you experience severe headache, blurred vision, chest discomfort, or shortness of breath, call National Emergency 999 or proceed immediately to the nearest hospital emergency room."),
                 "is_emergency": True,
             }
 
@@ -379,9 +384,9 @@ class DangerAlertEngine:
                 "is_out_of_range": True,
                 "severity": "HIGH",
                 "status": "STAGE_2_HYPERTENSION",
-                "warning_title": "Stage 2 Hypertension (>= 140/90 mmHg)",
-                "warning_message": f"Your blood pressure ({sys}/{dia} mmHg{pulse_note}) is classified as Stage 2 Hypertension.{pulse_warning}",
-                "recommendation": "Rest calmly for 15 minutes and retake reading. Take any prescribed antihypertensive medication as directed. Avoid table salt, caffeine, and smoking. Consult your physician promptly for clinical management.",
+                "warning_title": tr("Stage 2 Hypertension (>= 140/90 mmHg)"),
+                "warning_message": tr("Your blood pressure ({0}/{1} mmHg{2}) is classified as Stage 2 Hypertension.{3}", sys, dia, pulse_note, pulse_warning),
+                "recommendation": tr("Rest calmly for 15 minutes and retake reading. Take any prescribed antihypertensive medication as directed. Avoid table salt, caffeine, and smoking. Consult your physician promptly for clinical management."),
                 "is_emergency": False,
             }
 
@@ -391,9 +396,9 @@ class DangerAlertEngine:
                 "is_out_of_range": True,
                 "severity": "WARNING",
                 "status": "HYPOTENSION",
-                "warning_title": "Low Blood Pressure / Hypotension (< 90/60 mmHg)",
-                "warning_message": f"Your blood pressure ({sys}/{dia} mmHg{pulse_note}) is lower than standard physiological limits (90/60 mmHg).{pulse_warning}",
-                "recommendation": "Sit or lie down with legs slightly elevated. Drink fluids or oral rehydration saline (ORS). Avoid sudden standing. If experiencing dizziness, cold clammy skin, or lightheadedness, rest and contact your healthcare provider.",
+                "warning_title": tr("Low Blood Pressure / Hypotension (< 90/60 mmHg)"),
+                "warning_message": tr("Your blood pressure ({0}/{1} mmHg{2}) is lower than standard physiological limits (90/60 mmHg).{3}", sys, dia, pulse_note, pulse_warning),
+                "recommendation": tr("Sit or lie down with legs slightly elevated. Drink fluids or oral rehydration saline (ORS). Avoid sudden standing. If experiencing dizziness, cold clammy skin, or lightheadedness, rest and contact your healthcare provider."),
                 "is_emergency": False,
             }
 
@@ -403,9 +408,9 @@ class DangerAlertEngine:
                 "is_out_of_range": False,
                 "severity": "NORMAL",
                 "status": "NORMAL",
-                "warning_title": "Normal Blood Pressure (120/80 mmHg Target)",
-                "warning_message": f"Optimal blood pressure ({sys}/{dia} mmHg{pulse_note}). Reading is within healthy target guidelines.{pulse_warning}",
-                "recommendation": "Great job! Maintain your balanced low-salt diet, regular physical exercise, and restorative sleep habits.",
+                "warning_title": tr("Normal Blood Pressure (120/80 mmHg Target)"),
+                "warning_message": tr("Optimal blood pressure ({0}/{1} mmHg{2}). Reading is within healthy target guidelines.{3}", sys, dia, pulse_note, pulse_warning),
+                "recommendation": tr("Great job! Maintain your balanced low-salt diet, regular physical exercise, and restorative sleep habits."),
                 "is_emergency": False,
             }
 
@@ -415,9 +420,9 @@ class DangerAlertEngine:
                 "is_out_of_range": True,
                 "severity": "ELEVATED",
                 "status": "ELEVATED",
-                "warning_title": "Elevated Blood Pressure (121-129 / <=80 mmHg)",
-                "warning_message": f"Systolic pressure ({sys} mmHg{pulse_note}) is slightly elevated above 120 mmHg.{pulse_warning}",
-                "recommendation": "Adopt heart-healthy nutrition (DASH diet rich in vegetables, fruits, and potassium), limit sodium intake, stay active, and monitor your BP weekly.",
+                "warning_title": tr("Elevated Blood Pressure (121-129 / <=80 mmHg)"),
+                "warning_message": tr("Systolic pressure ({0} mmHg{1}) is slightly elevated above 120 mmHg.{2}", sys, pulse_note, pulse_warning),
+                "recommendation": tr("Adopt heart-healthy nutrition (DASH diet rich in vegetables, fruits, and potassium), limit sodium intake, stay active, and monitor your BP weekly."),
                 "is_emergency": False,
             }
 
@@ -427,9 +432,9 @@ class DangerAlertEngine:
                 "is_out_of_range": True,
                 "severity": "WARNING",
                 "status": "STAGE_1_HYPERTENSION",
-                "warning_title": "Stage 1 Hypertension (130-139 / 81-89 mmHg)",
-                "warning_message": f"Your blood pressure ({sys}/{dia} mmHg{pulse_note}) is in Stage 1 Hypertension.{pulse_warning}",
-                "recommendation": "Focus on lifestyle modifications: reduce dietary salt/sodium, engage in 30 minutes of daily aerobic exercise, manage stress, and maintain a daily morning/evening BP log to review with your doctor.",
+                "warning_title": tr("Stage 1 Hypertension (130-139 / 81-89 mmHg)"),
+                "warning_message": tr("Your blood pressure ({0}/{1} mmHg{2}) is in Stage 1 Hypertension.{3}", sys, dia, pulse_note, pulse_warning),
+                "recommendation": tr("Focus on lifestyle modifications: reduce dietary salt/sodium, engage in 30 minutes of daily aerobic exercise, manage stress, and maintain a daily morning/evening BP log to review with your doctor."),
                 "is_emergency": False,
             }
 
@@ -438,8 +443,8 @@ class DangerAlertEngine:
             "is_out_of_range": False,
             "severity": "NORMAL",
             "status": "NORMAL",
-            "warning_title": "Normal Blood Pressure",
-            "warning_message": f"Blood pressure ({sys}/{dia} mmHg{pulse_note}) recorded.",
-            "recommendation": "Continue healthy lifestyle habits.",
+            "warning_title": tr("Normal Blood Pressure"),
+            "warning_message": tr("Blood pressure ({0}/{1} mmHg{2}) recorded.", sys, dia, pulse_note),
+            "recommendation": tr("Continue healthy lifestyle habits."),
             "is_emergency": False,
         }

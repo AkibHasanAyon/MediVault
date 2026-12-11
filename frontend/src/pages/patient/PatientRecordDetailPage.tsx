@@ -21,14 +21,15 @@ import {
   fmtDate,
   fmtDateTime,
 } from '../../components/patient/recordUtils';
+import { t, msg } from '../../i18n';
 
 type Tab = 'structured' | 'original' | 'details';
 
 const STAGES: Array<{ key: string; label: string; detail: string }> = [
-  { key: 'UPLOADED', label: 'Uploaded', detail: 'Stored privately in your vault' },
-  { key: 'PROCESSING_OCR', label: 'Reading the document', detail: 'Turning the pages into text' },
-  { key: 'EXTRACTING_AI', label: 'Finding medicines, results and dates', detail: 'AI extraction — you review it next' },
-  { key: 'COMPLETED', label: 'Ready for your review', detail: 'Nothing is added to your medicines until you check it' },
+  { key: 'UPLOADED', label: msg('Uploaded'), detail: msg('Stored privately in your vault') },
+  { key: 'PROCESSING_OCR', label: msg('Reading the document'), detail: msg('Turning the pages into text') },
+  { key: 'EXTRACTING_AI', label: msg('Finding medicines, results and dates'), detail: msg('AI extraction — you review it next') },
+  { key: 'COMPLETED', label: msg('Ready for your review'), detail: msg('Nothing is added to your medicines until you check it') },
 ];
 
 /** Staged processing view (design P15), from the real pipeline status. */
@@ -36,7 +37,7 @@ const ProcessingStages: React.FC<{ status: MedicalDocument['processing_status'] 
   const current = status === 'PENDING' ? 1 : status === 'PROCESSING_OCR' ? 1 : status === 'EXTRACTING_AI' ? 2 : 3;
   return (
     <section className="bg-white rounded-card border border-slate-200 p-5 space-y-3" aria-live="polite">
-      <h2 className="text-section text-slate-900">Processing</h2>
+      <h2 className="text-section text-slate-900">{t('Processing')}</h2>
       <ol className="space-y-3">
         {STAGES.map((s, i) => {
           const done = i < current;
@@ -52,16 +53,16 @@ const ProcessingStages: React.FC<{ status: MedicalDocument['processing_status'] 
               )}
               <span>
                 <span className={`block text-body ${active ? 'font-semibold text-slate-900' : done ? 'text-slate-800' : 'text-slate-500'}`}>
-                  {s.label}
-                  {active && status === 'PENDING' ? ' · waiting to start' : active ? ' · in progress' : done ? ' · done' : ''}
+                  {t(s.label)}
+                  {active && status === 'PENDING' ? t(' · waiting to start') : active ? t(' · in progress') : done ? t(' · done') : ''}
                 </span>
-                <span className="block text-caption text-slate-500">{s.detail}</span>
+                <span className="block text-caption text-slate-500">{t(s.detail)}</span>
               </span>
             </li>
           );
         })}
       </ol>
-      <p className="text-caption text-slate-500">This page updates by itself. You can leave and come back.</p>
+      <p className="text-caption text-slate-500">{t('This page updates by itself. You can leave and come back.')}</p>
     </section>
   );
 };
@@ -85,7 +86,7 @@ export const PatientRecordDetailPage: React.FC = () => {
       setDoc(await documentsApi.getDocument(documentId));
       setError(null);
     } catch (err) {
-      setError(getApiErrorMessage(err, 'This record could not be loaded.'));
+      setError(getApiErrorMessage(err, t('This record could not be loaded.')));
     }
   }, [documentId]);
 
@@ -108,7 +109,7 @@ export const PatientRecordDetailPage: React.FC = () => {
       await documentsApi.retryDocument(doc.id);
       await load();
     } catch (err) {
-      showToast(getApiErrorMessage(err, 'Could not restart processing.'), 'error');
+      showToast(getApiErrorMessage(err, t('Could not restart processing.')), 'error');
     } finally {
       setRetrying(false);
     }
@@ -119,10 +120,10 @@ export const PatientRecordDetailPage: React.FC = () => {
     setDeleting(true);
     try {
       await documentsApi.deleteDocument(doc.id);
-      showToast('Record deleted');
+      showToast(t('Record deleted'));
       navigate('/patient/records', { replace: true });
     } catch (err) {
-      showToast(getApiErrorMessage(err, 'Could not delete this record.'), 'error');
+      showToast(getApiErrorMessage(err, t('Could not delete this record.')), 'error');
       setDeleting(false);
       setConfirmDelete(false);
     }
@@ -139,7 +140,7 @@ export const PatientRecordDetailPage: React.FC = () => {
   if (!doc) {
     return (
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        <LoadingBlock label="Loading record…" />
+        <LoadingBlock label={t('Loading record…')} />
       </main>
     );
   }
@@ -167,7 +168,7 @@ export const PatientRecordDetailPage: React.FC = () => {
                 confirmed ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-amber-50 text-amber-900 border-amber-200'
               }`}
             >
-              {confirmed ? 'User-confirmed' : 'AI-extracted · not yet reviewed'}
+              {confirmed ? t('User-confirmed') : t('AI-extracted · not yet reviewed')}
             </span>
           )}
           {doc.family_member_name && (
@@ -186,15 +187,15 @@ export const PatientRecordDetailPage: React.FC = () => {
       {failed && (
         <section className="bg-white rounded-card border border-rose-200 p-5 space-y-3" role="alert">
           <h2 className="text-section text-rose-800 flex items-center gap-2">
-            <AlertTriangle className="w-5 h-5" /> This document could not be read
+            <AlertTriangle className="w-5 h-5" /> {t('This document could not be read')}
           </h2>
-          <p className="text-body text-slate-700">{doc.error_message || 'Processing failed.'} The original is still stored and you can view it below.</p>
+          <p className="text-body text-slate-700">{t('{0} The original is still stored and you can view it below.', doc.error_message || t('Processing failed.'))}</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={retry} disabled={retrying} className="inline-flex items-center gap-2 px-4 min-h-touch rounded-xl bg-medivault-primary text-white text-label hover:bg-medivault-primaryDark disabled:opacity-60">
-              <RefreshCw className={`w-4 h-4 ${retrying ? 'animate-spin' : ''}`} /> {retrying ? 'Restarting…' : 'Try reading it again'}
+              <RefreshCw className={`w-4 h-4 ${retrying ? 'animate-spin' : ''}`} /> {retrying ? t('Restarting…') : t('Try reading it again')}
             </button>
             <button type="button" onClick={() => setConfirmDelete(true)} className="px-4 min-h-touch rounded-xl border border-slate-300 text-label text-rose-700 hover:bg-rose-50">
-              Delete and upload a clearer copy
+              {t('Delete and upload a clearer copy')}
             </button>
           </div>
         </section>
@@ -203,42 +204,41 @@ export const PatientRecordDetailPage: React.FC = () => {
       {mode === 'saved' ? (
         <section className="bg-white rounded-card border border-emerald-200 p-5 space-y-4" aria-live="polite">
           <h2 className="text-section text-slate-900 flex items-center gap-2">
-            <CheckCircle2 className="w-6 h-6 text-emerald-700" /> Record saved
+            <CheckCircle2 className="w-6 h-6 text-emerald-700" /> {t('Record saved')}
           </h2>
           <p className="text-body text-slate-700">
-            Added to {doc.family_member_name ? `${doc.family_member_name}'s` : 'your'} timeline · {docTypeLabel(doc.document_type)} · document date{' '}
-            {fmtDate(doc.document_date)} · uploaded {fmtDateTime(doc.created_at)}.
+            {t('Added to {0} timeline · {1} · document date {2} · uploaded {3}.', doc.family_member_name ? t("{0}'s", doc.family_member_name) : t('your'), docTypeLabel(doc.document_type), fmtDate(doc.document_date), fmtDateTime(doc.created_at))}
           </p>
           <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="rounded-xl border border-slate-200 p-3">
-              <dt className="text-caption text-slate-500">Original document</dt>
-              <dd className="text-body text-slate-900">Preserved unchanged</dd>
+              <dt className="text-caption text-slate-500">{t('Original document')}</dt>
+              <dd className="text-body text-slate-900">{t('Preserved unchanged')}</dd>
             </div>
             <div className="rounded-xl border border-slate-200 p-3">
-              <dt className="text-caption text-slate-500">Extracted details</dt>
+              <dt className="text-caption text-slate-500">{t('Extracted details')}</dt>
               <dd className="text-body text-slate-900">
-                Checked by {user?.full_name || 'you'} · {fmtDateTime(doc.confirmed_at)}
+                {t('Checked by {0} · {1}', user?.full_name || 'you', fmtDateTime(doc.confirmed_at))}
               </dd>
             </div>
             <div className="rounded-xl border border-slate-200 p-3">
-              <dt className="text-caption text-slate-500">Clinical verification</dt>
-              <dd className="text-body text-slate-900">Not performed by the app</dd>
+              <dt className="text-caption text-slate-500">{t('Clinical verification')}</dt>
+              <dd className="text-body text-slate-900">{t('Not performed by the app')}</dd>
             </div>
           </dl>
           {entities.some((e) => entityType(e) === 'MEDICATION') && (
             <p className="text-secondary text-slate-700">
-              Medicines from this record appear under Medications for you to confirm before any reminders start.
+              {t('Medicines from this record appear under Medications for you to confirm before any reminders start.')}
             </p>
           )}
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => setMode('view')} className="px-4 min-h-touch rounded-xl bg-medivault-primary text-white text-label hover:bg-medivault-primaryDark">
-              View record
+              {t('View record')}
             </button>
             <Link to="/patient/timeline" className="inline-flex items-center gap-2 px-4 min-h-touch rounded-xl border border-slate-300 text-label text-slate-800 hover:bg-slate-50">
-              <CalendarRange className="w-4 h-4" /> Open medical timeline
+              <CalendarRange className="w-4 h-4" /> {t('Open medical timeline')}
             </Link>
             <Link to="/patient/records" className="inline-flex items-center px-4 min-h-touch rounded-xl text-label text-medivault-primaryDark hover:underline">
-              Back to records
+              {t('Back to records')}
             </Link>
           </div>
         </section>
@@ -257,21 +257,20 @@ export const PatientRecordDetailPage: React.FC = () => {
           {completed && !confirmed && (
             <section className="rounded-card border border-amber-200 bg-amber-50 p-4 flex flex-wrap items-center gap-3 justify-between">
               <p className="text-body text-amber-900 max-w-2xl">
-                Check these AI-extracted details against the original before they are used in your timeline and summaries.
-                {entities.some((e) => isLowConfidence(e, doc)) ? ' Some fields have low confidence.' : ''}
+                {t('Check these AI-extracted details against the original before they are used in your timeline and summaries.{0}', entities.some((e) => isLowConfidence(e, doc)) ? t(' Some fields have low confidence.') : '')}
               </p>
               <button type="button" onClick={() => setMode('review')} className="px-5 min-h-touch rounded-xl bg-medivault-primary text-white text-label hover:bg-medivault-primaryDark">
-                Review &amp; confirm
+                {t('Review & confirm')}
               </button>
             </section>
           )}
 
-          <div role="tablist" aria-label="Record views" className="flex gap-1 p-1 bg-white border border-slate-200 rounded-xl w-full sm:w-fit overflow-x-auto">
+          <div role="tablist" aria-label={t('Record views')} className="flex gap-1 p-1 bg-white border border-slate-200 rounded-xl w-full sm:w-fit overflow-x-auto">
             {(
               [
-                ['structured', 'Structured data'],
-                ['original', 'Original'],
-                ['details', 'Details'],
+                ['structured', t('Structured data')],
+                ['original', t('Original')],
+                ['details', t('Details')],
               ] as Array<[Tab, string]>
             ).map(([key, label]) => (
               <button
@@ -300,22 +299,22 @@ export const PatientRecordDetailPage: React.FC = () => {
           <div className="flex flex-wrap gap-2">
             {completed && confirmed && (
               <button type="button" onClick={() => setMode('review')} className="inline-flex items-center gap-2 px-4 min-h-touch rounded-xl border border-slate-300 bg-white text-label text-slate-800 hover:bg-slate-50">
-                <Edit3 className="w-4 h-4" /> Edit fields
+                <Edit3 className="w-4 h-4" /> {t('Edit fields')}
               </button>
             )}
             <Link to="/patient/timeline" className="inline-flex items-center gap-2 px-4 min-h-touch rounded-xl border border-slate-300 bg-white text-label text-slate-800 hover:bg-slate-50">
-              <CalendarRange className="w-4 h-4" /> Medical timeline
+              <CalendarRange className="w-4 h-4" /> {t('Medical timeline')}
             </Link>
             {completed && entities.length > 0 && (
               <Link
                 to={`/patient/ask?document=${doc.id}`}
                 className="inline-flex items-center gap-2 px-4 min-h-touch rounded-xl border border-slate-300 bg-white text-label text-slate-800 hover:bg-slate-50"
               >
-                <Bot className="w-4 h-4" /> Ask AI about this record
+                <Bot className="w-4 h-4" /> {t('Ask AI about this record')}
               </Link>
             )}
             <button type="button" onClick={() => setConfirmDelete(true)} className="inline-flex items-center gap-2 px-4 min-h-touch rounded-xl border border-slate-300 bg-white text-label text-rose-700 hover:bg-rose-50 sm:ml-auto">
-              <Trash2 className="w-4 h-4" /> Delete record
+              <Trash2 className="w-4 h-4" /> {t('Delete record')}
             </button>
           </div>
         </>
@@ -323,21 +322,19 @@ export const PatientRecordDetailPage: React.FC = () => {
 
       <ConfirmDialog
         isOpen={confirmDelete}
-        title="Delete this record?"
-        confirmLabel="Delete record"
-        cancelLabel="Keep record"
+        title={t('Delete this record?')}
+        confirmLabel={t('Delete record')}
+        cancelLabel={t('Keep record')}
         tone="danger"
         busy={deleting}
         onConfirm={remove}
         onCancel={() => setConfirmDelete(false)}
       >
         <p>
-          “{doc.title || 'Untitled record'}” ({fmtDate(doc.document_date)}{doc.family_member_name ? `, ${doc.family_member_name}` : ''}) and its original
-          file will be permanently removed. No other family profile is affected.
+          {t('“{0}” ({1}{2}) and its original file will be permanently removed. No other family profile is affected.', doc.title || t('Untitled record'), fmtDate(doc.document_date), doc.family_member_name ? `, ${doc.family_member_name}` : '')}
         </p>
         <p className="mt-2">
-          Medicines from this record that you have not confirmed are removed too; medicines you already confirmed stay on your list. A doctor
-          with an active sharing pass will no longer see this record.
+          {t('Medicines from this record that you have not confirmed are removed too; medicines you already confirmed stay on your list. A doctor with an active sharing pass will no longer see this record.')}
         </p>
       </ConfirmDialog>
     </main>
@@ -346,29 +343,29 @@ export const PatientRecordDetailPage: React.FC = () => {
 
 const BackLink: React.FC = () => (
   <Link to="/patient/records" className="inline-flex items-center gap-1 text-label text-medivault-primaryDark hover:underline">
-    <ArrowLeft className="w-4 h-4" /> All records
+    <ArrowLeft className="w-4 h-4" /> {t('All records')}
   </Link>
 );
 
 const StructuredData: React.FC<{ doc: MedicalDocument }> = ({ doc }) => {
   const entities = doc.extracted_entities || [];
-  if (isProcessing(doc)) return <p className="text-body text-slate-600">Details appear here once the document has been read.</p>;
+  if (isProcessing(doc)) return <p className="text-body text-slate-600">{t('Details appear here once the document has been read.')}</p>;
   if (entities.length === 0) {
     return (
       <p className="text-body text-slate-600">
-        No medicines, results or diagnoses were found in this document. The original is still stored — open the Original tab to view it.
+        {t('No medicines, results or diagnoses were found in this document. The original is still stored — open the Original tab to view it.')}
       </p>
     );
   }
   const groups = ENTITY_GROUPS.map((g) => ({ ...g, items: entities.filter((e) => entityType(e) === g.type) }))
-    .concat([{ type: 'OTHER', label: 'Other findings', add: '', items: entities.filter((e) => !ENTITY_GROUPS.some((g) => g.type === entityType(e))) }])
+    .concat([{ type: 'OTHER', label: t('Other findings'), add: '', items: entities.filter((e) => !ENTITY_GROUPS.some((g) => g.type === entityType(e))) }])
     .filter((g) => g.items.length > 0);
   return (
     <div className="space-y-5">
       {groups.map((g) => (
         <div key={g.type}>
           <h2 className="text-card-title text-slate-900 mb-2">
-            {g.label} <span className="text-caption text-slate-500 font-normal">({g.items.length})</span>
+            {t(g.label)} <span className="text-caption text-slate-500 font-normal">({g.items.length})</span>
           </h2>
           <ul className="divide-y divide-slate-100 border border-slate-200 rounded-xl">
             {g.items.map((e, i) => {
@@ -377,25 +374,25 @@ const StructuredData: React.FC<{ doc: MedicalDocument }> = ({ doc }) => {
               return (
                 <li key={e.id || i} className={`p-3 ${low ? 'bg-amber-50/60' : ''}`}>
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                    <span className="text-body font-semibold text-slate-900">{e.entity_name || 'Unnamed item'}</span>
+                    <span className="text-body font-semibold text-slate-900">{e.entity_name || t('Unnamed item')}</span>
                     {(e.entity_value || e.unit) && (
                       <span className={`text-body font-semibold tabular-nums ${e.is_abnormal ? 'text-rose-700' : 'text-slate-900'}`}>
                         {[e.entity_value, e.unit].filter(Boolean).join(' ')}
-                        {e.is_abnormal ? ' · outside range' : ''}
+                        {e.is_abnormal ? t(' · outside range') : ''}
                       </span>
                     )}
                   </div>
                   {lab && (
                     <p className="text-caption text-slate-600 mt-0.5">
-                      Reference range: {e.reference_range ? e.reference_range : <span className="italic">not provided by source</span>}
-                      {!e.unit && e.entity_value ? ' · unit not stated' : ''}
+                      {t('Reference range:')} {e.reference_range ? e.reference_range : <span className="italic">{t('not provided by source')}</span>}
+                      {!e.unit && e.entity_value ? t(' · unit not stated') : ''}
                     </p>
                   )}
                   <p className="text-caption text-slate-500 mt-0.5">
                     {low ? (
-                      <span className="font-semibold text-amber-900">Low confidence — check against the original</span>
+                      <span className="font-semibold text-amber-900">{t('Low confidence — check against the original')}</span>
                     ) : (
-                      PROVENANCE_LABEL[e.provenance || ''] || ''
+                      t(PROVENANCE_LABEL[e.provenance || ''] || '')
                     )}
                   </p>
                 </li>
@@ -405,7 +402,7 @@ const StructuredData: React.FC<{ doc: MedicalDocument }> = ({ doc }) => {
         </div>
       ))}
       <p className="text-caption text-slate-500 flex items-start gap-1">
-        <ShieldCheck className="w-4 h-4 shrink-0" /> Values are copied from the document, not interpreted. Ask your doctor what they mean for you.
+        <ShieldCheck className="w-4 h-4 shrink-0" /> {t('Values are copied from the document, not interpreted. Ask your doctor what they mean for you.')}
       </p>
     </div>
   );
@@ -414,23 +411,25 @@ const StructuredData: React.FC<{ doc: MedicalDocument }> = ({ doc }) => {
 const Details: React.FC<{ doc: MedicalDocument; person: string }> = ({ doc, person }) => {
   const [showText, setShowText] = useState(false);
   const rows: Array<[string, React.ReactNode]> = [
-    ['Whose record', person],
-    ['Record type', docTypeLabel(doc.document_type)],
-    ['Document date', `${fmtDate(doc.document_date)} (${dateSourceNote(doc)})`],
-    ['Doctor', doc.issuing_doctor_name || 'Not stated'],
-    ['Clinic, hospital or lab', doc.issuing_clinic_name || 'Not stated'],
-    ['Uploaded', fmtDateTime(doc.created_at)],
+    [t('Whose record'), person],
+    [t('Record type'), docTypeLabel(doc.document_type)],
+    [t('Document date'), `${fmtDate(doc.document_date)} (${dateSourceNote(doc)})`],
+    [t('Doctor'), doc.issuing_doctor_name || t('Not stated')],
+    [t('Clinic, hospital or lab'), doc.issuing_clinic_name || t('Not stated')],
+    [t('Uploaded'), fmtDateTime(doc.created_at)],
     [
-      'Extracted details',
+      t('Extracted details'),
       isConfirmed(doc)
-        ? `Checked by you${doc.confirmed_at ? ` · ${fmtDateTime(doc.confirmed_at)}` : ''}`
+        ? doc.confirmed_at
+          ? t('Checked by you · {0}', fmtDateTime(doc.confirmed_at))
+          : t('Checked by you')
         : doc.processing_status === 'COMPLETED'
-        ? 'AI-extracted · not yet reviewed'
+        ? t('AI-extracted · not yet reviewed')
         : doc.processing_status === 'FAILED'
-        ? 'Could not be read'
-        : 'Being processed',
+        ? t('Could not be read')
+        : t('Being processed'),
     ],
-    ['Clinical verification', 'Not performed by the app'],
+    [t('Clinical verification'), t('Not performed by the app')],
   ];
   const text = doc.raw_ocr_text || doc.ocr_raw_text;
   return (
@@ -446,7 +445,7 @@ const Details: React.FC<{ doc: MedicalDocument; person: string }> = ({ doc, pers
       {text && (
         <div>
           <button type="button" onClick={() => setShowText((s) => !s)} className="text-label text-medivault-primaryDark hover:underline">
-            {showText ? 'Hide text read from the page' : 'Show text read from the page'}
+            {showText ? t('Hide text read from the page') : t('Show text read from the page')}
           </button>
           {showText && (
             <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap text-caption text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-3">{text}</pre>

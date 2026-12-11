@@ -9,6 +9,7 @@ from apps.appointments.serializers import QueueEntrySerializer, DoctorCallNextSe
 from apps.appointments.consumers import broadcast_queue_event
 from apps.appointments.services.queue_notifier import QueueNotifierService
 from apps.appointments.services.queue_state import QueueTransitionError, transition_entry
+from apps.common.i18n import tr
 
 
 def _transition_or_error(entry, new_state, user):
@@ -84,7 +85,7 @@ class DoctorCallNextView(APIView):
         if pk:
             target_entry = QueueEntry.objects.filter(id=pk, doctor=doctor).first()
             if not target_entry:
-                return Response({"error": "Queue entry not found."}, status=status.HTTP_404_NOT_FOUND)
+                return Response({"error": tr("Queue entry not found.")}, status=status.HTTP_404_NOT_FOUND)
         else:
             serializer = DoctorCallNextSerializer(data=request.data)
             serializer.is_valid(raise_exception=True)
@@ -92,7 +93,7 @@ class DoctorCallNextView(APIView):
             if entry_id:
                 target_entry = QueueEntry.objects.filter(id=entry_id, doctor=doctor).first()
                 if not target_entry:
-                    return Response({"error": "Specified queue entry not found."}, status=status.HTTP_404_NOT_FOUND)
+                    return Response({"error": tr("Specified queue entry not found.")}, status=status.HTTP_404_NOT_FOUND)
             else:
                 # Find the next WAITING patient
                 target_entry = QueueEntry.objects.filter(
@@ -104,7 +105,7 @@ class DoctorCallNextView(APIView):
         if not target_entry:
             return Response({
                 "success": False,
-                "message": "No patients currently waiting in line."
+                "message": tr("No patients currently waiting in line.")
             }, status=status.HTTP_404_NOT_FOUND)
 
         # Update status to CALLED_IN (refused if illegal or another patient is already called in)
@@ -136,7 +137,7 @@ class DoctorCallNextView(APIView):
 
         return Response({
             "success": True,
-            "message": f"Called patient with token {target_entry.token_display}.",
+            "message": tr("Called patient with token {0}.", target_entry.token_display),
             "data": entry_data,
             "upcoming_alerted_tokens": alerted_tokens,
         }, status=status.HTTP_200_OK)
@@ -154,7 +155,7 @@ class DoctorStartConsultationView(APIView):
         try:
             entry = QueueEntry.objects.select_related('clinic', 'patient__user').get(id=pk, doctor=doctor)
         except QueueEntry.DoesNotExist:
-            return Response({"error": "Queue entry not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"error": tr("Queue entry not found.")}, status=status.HTTP_404_NOT_FOUND)
 
         denied = _transition_or_error(entry, QueueEntry.State.IN_CHAMBER, request.user)
         if denied:
@@ -170,7 +171,7 @@ class DoctorStartConsultationView(APIView):
 
         return Response({
             "success": True,
-            "message": f"Consultation started for token {entry.token_display}.",
+            "message": tr("Consultation started for token {0}.", entry.token_display),
             "data": entry_data,
         }, status=status.HTTP_200_OK)
 
@@ -187,7 +188,7 @@ class DoctorFinishConsultationView(APIView):
         try:
             entry = QueueEntry.objects.select_related('clinic', 'patient__user').get(id=pk, doctor=doctor)
         except QueueEntry.DoesNotExist:
-            return Response({"error": "Queue entry not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"error": tr("Queue entry not found.")}, status=status.HTTP_404_NOT_FOUND)
 
         denied = _transition_or_error(entry, QueueEntry.State.DONE, request.user)
         if denied:
@@ -203,7 +204,7 @@ class DoctorFinishConsultationView(APIView):
 
         return Response({
             "success": True,
-            "message": f"Consultation completed for token {entry.token_display}.",
+            "message": tr("Consultation completed for token {0}.", entry.token_display),
             "data": entry_data,
         }, status=status.HTTP_200_OK)
 
@@ -220,7 +221,7 @@ class DoctorSkipPatientView(APIView):
         try:
             entry = QueueEntry.objects.select_related('clinic', 'patient__user').get(id=pk, doctor=doctor)
         except QueueEntry.DoesNotExist:
-            return Response({"error": "Queue entry not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"error": tr("Queue entry not found.")}, status=status.HTTP_404_NOT_FOUND)
 
         denied = _transition_or_error(entry, QueueEntry.State.SKIPPED, request.user)
         if denied:
@@ -236,7 +237,7 @@ class DoctorSkipPatientView(APIView):
 
         return Response({
             "success": True,
-            "message": f"Patient with token {entry.token_display} skipped.",
+            "message": tr("Patient with token {0} skipped.", entry.token_display),
             "data": entry_data,
         }, status=status.HTTP_200_OK)
 
@@ -260,9 +261,9 @@ class DoctorQueueTransitionView(APIView):
         try:
             entry = QueueEntry.objects.select_related('clinic', 'patient__user').get(id=pk, doctor=doctor)
         except QueueEntry.DoesNotExist:
-            return Response({"error": "Queue entry not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"error": tr("Queue entry not found.")}, status=status.HTTP_404_NOT_FOUND)
         if action == 'undo-call' and entry.state != QueueEntry.State.CALLED_IN:
-            return Response({"success": False, "error": "Only a patient who has been called (not yet in the chamber) can be returned to waiting.",
+            return Response({"success": False, "error": tr("Only a patient who has been called (not yet in the chamber) can be returned to waiting."),
                              "current_state": entry.state}, status=status.HTTP_409_CONFLICT)
         denied = _transition_or_error(entry, new_state, request.user)
         if denied:

@@ -9,6 +9,7 @@ from .serializers import (
     GenerateReportInputSerializer,
 )
 from .services.pdf_builder import MonthlyReportBuilder
+from apps.common.i18n import tr
 
 class MonthlyHealthReportViewSet(viewsets.ReadOnlyModelViewSet):
     """
@@ -30,7 +31,7 @@ class MonthlyHealthReportViewSet(viewsets.ReadOnlyModelViewSet):
         """
         user = request.user
         if not hasattr(user, 'patient_profile'):
-            return Response({"error": "Only registered patients can generate reports."}, status=status.HTTP_403_FORBIDDEN)
+            return Response({"error": tr("Only registered patients can generate reports.")}, status=status.HTTP_403_FORBIDDEN)
 
         serializer = GenerateReportInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -45,7 +46,7 @@ class MonthlyHealthReportViewSet(viewsets.ReadOnlyModelViewSet):
 
         return Response({
             "success": True,
-            "message": f"Monthly report for {data['year']}-{data['month']:02d} successfully generated.",
+            "message": tr("Monthly report for {0}-{1} successfully generated.", data['year'], format(data['month'], '02d')),
             "data": MonthlyHealthReportSerializer(report, context={'request': request}).data
         }, status=status.HTTP_201_CREATED)
 

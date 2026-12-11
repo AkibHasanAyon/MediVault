@@ -1,15 +1,16 @@
 import { DocumentEntity, MedicalDocument } from '../../api/documents';
 
+import { msg, t, dateLocale } from '../../i18n';
 export const DOC_TYPES: Array<{ value: MedicalDocument['document_type']; label: string }> = [
-  { value: 'PRESCRIPTION', label: 'Prescription' },
-  { value: 'LAB_REPORT', label: 'Lab report' },
-  { value: 'RADIOLOGY', label: 'Radiology / imaging' },
-  { value: 'DISCHARGE', label: 'Discharge summary' },
-  { value: 'OTHER', label: 'Other health document' },
+  { value: 'PRESCRIPTION', label: msg('Prescription') },
+  { value: 'LAB_REPORT', label: msg('Lab report') },
+  { value: 'RADIOLOGY', label: msg('Radiology / imaging') },
+  { value: 'DISCHARGE', label: msg('Discharge summary') },
+  { value: 'OTHER', label: msg('Other health document') },
 ];
 
-export const docTypeLabel = (t?: string) =>
-  DOC_TYPES.find((d) => d.value === t)?.label || (t === 'DISCHARGE_SUMMARY' ? 'Discharge summary' : 'Health document');
+export const docTypeLabel = (type?: string) =>
+  t(DOC_TYPES.find((d) => d.value === type)?.label || (type === 'DISCHARGE_SUMMARY' ? 'Discharge summary' : 'Health document'));
 
 export const isProcessing = (d: Pick<MedicalDocument, 'processing_status'>) =>
   d.processing_status === 'PENDING' || d.processing_status === 'PROCESSING_OCR' || d.processing_status === 'EXTRACTING_AI';
@@ -29,38 +30,41 @@ export const isLowConfidence = (e: DocumentEntity, doc: MedicalDocument) => {
 };
 
 export const ENTITY_GROUPS: Array<{ type: string; label: string; add: string }> = [
-  { type: 'MEDICATION', label: 'Medicines', add: 'Add a medicine' },
-  { type: 'LAB_TEST', label: 'Test results', add: 'Add a test result' },
-  { type: 'DIAGNOSIS', label: 'Diagnoses', add: 'Add a diagnosis' },
-  { type: 'ALLERGY', label: 'Allergies', add: 'Add an allergy' },
-  { type: 'ADVICE', label: 'Advice & instructions', add: 'Add advice' },
+  { type: 'MEDICATION', label: msg('Medicines'), add: msg('Add a medicine') },
+  { type: 'LAB_TEST', label: msg('Test results'), add: msg('Add a test result') },
+  { type: 'DIAGNOSIS', label: msg('Diagnoses'), add: msg('Add a diagnosis') },
+  { type: 'ALLERGY', label: msg('Allergies'), add: msg('Add an allergy') },
+  { type: 'ADVICE', label: msg('Advice & instructions'), add: msg('Add advice') },
 ];
+
+/** Display name of an entity's group, e.g. "Test results" for LAB_TEST. */
+export const entityGroupLabel = (type?: string) => t(ENTITY_GROUPS.find((g) => g.type === type)?.label || 'Other findings');
 
 export const entityType = (e: DocumentEntity) => e.entity_type || e.category || 'MEDICATION';
 
 export const PROVENANCE_LABEL: Record<string, string> = {
-  OCR_EXTRACTED: 'AI-extracted · not reviewed',
-  PATIENT_CONFIRMED: 'Checked by you',
-  CLINICIAN_AUTHORED: 'Written by a clinician',
+  OCR_EXTRACTED: msg('AI-extracted · not reviewed'),
+  PATIENT_CONFIRMED: msg('Checked by you'),
+  CLINICIAN_AUTHORED: msg('Written by a clinician'),
 };
 
 export const dateSourceNote = (d: MedicalDocument) => {
   switch (d.document_date_source) {
     case 'PATIENT':
-      return 'date you entered';
+      return t('date you entered');
     case 'EXTRACTED':
-      return 'date read from the document';
+      return t('date read from the document');
     case 'UPLOAD_DAY':
-      return 'upload day — no date found on the document';
+      return t('upload day — no date found on the document');
     default:
-      return 'document date';
+      return t('document date');
   }
 };
 
 export const fmtDate = (iso?: string | null) =>
-  iso ? new Date(iso.length === 10 ? `${iso}T00:00:00` : iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+  iso ? new Date(iso.length === 10 ? `${iso}T00:00:00` : iso).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
 
 export const fmtDateTime = (iso?: string | null) =>
   iso
-    ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+    ? new Date(iso).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
     : '—';

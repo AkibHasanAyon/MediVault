@@ -11,10 +11,10 @@
 
 | Metric | Status |
 |---|---|
-| **Overall Project Completion** | Phases 1–9 complete (`64 / 64`) · **Phase 10 open: `72 / 83` gap-closure tasks done** |
+| **Overall Project Completion** | Phases 1–9 complete (`64 / 64`) · **Phase 10 open: `79 / 86` gap-closure tasks done** |
 | **Current Active Phase** | **Phase 10 — Design Gap Closure (web app first; mobile app later)** |
 | **Messaging Channel Mode** | `MESSAGING_BACKEND=email` (Zero-cost SMTP dev mode) |
-| **Next Actionable Task** | `T10.26` full Bangla translation; tooling (`T10.90`–`T10.94`: ESLint, code-splitting, Playwright smoke suite, CI action versions, Router v7 flags); optional `T10.51` landing page |
+| **Next Actionable Task** | `T10.101`–`T10.102` (report comparison, staff notices & real-time); optional `T10.51` landing page. Mobile app later. |
 
 ### 🗺️ 9-Phase Roadmap Alignment
 
@@ -31,7 +31,7 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
 | **7** | [Section 8](#phase-7-real-time-chamber-queue-websockets-weeks-89) | Django Channels WebSocket, Live Queue Consumer, Assistant & Doctor Desk, Multi-Channel Serial Alerts | Weeks 8–9 | 6 | `COMPLETED` ✅ |
 | **8** | [Section 9](#phase-8-reactjs-prototype-frontend-weeks-912) | React 18 + Vite + Tailwind, 3 Role Portals (Patient, Doctor, Assistant), WebSockets | Weeks 9–12 | 6 | `COMPLETED` ✅ |
 | **9** | [Section 10 & 11](#phase-9-testing-security-hardening--quality-gates-weeks-1314) | Pytest Suite (84% Coverage), Celery/Channels Tests, Security Audit, Quality Gates | Weeks 13–14 | 7 | `COMPLETED` ✅ |
-| **10** | [Phase 10](#phase-10-design-gap-closure--web-app-opened-2026-11-29) | Design-vs-implementation gaps: broken contracts, safety cleanups, missing screens & APIs, web layout | Open | 83 | `IN PROGRESS` (72/83) |
+| **10** | [Phase 10](#phase-10-design-gap-closure--web-app-opened-2026-11-29) | Design-vs-implementation gaps: broken contracts, safety cleanups, missing screens & APIs, web layout | Open | 86 | `IN PROGRESS` (77/86) |
 
 ---
 
@@ -647,7 +647,7 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
   - The alert engine, per-reading warnings (API and the live check in the app) and the patient's Alerts page all use the person's ranges. Model `AlertRangeOverride` (migration `health_logs/0003`); `GET /health-logs/alert-ranges/`, `GET|PUT|DELETE /doctor/patients/{id}/alert-ranges/`.
   - Still general text: the advice wording shown with warnings has not been reviewed by a clinician.
 
-### 10.C Web layout, navigation & design system (Step 3) — `IN PROGRESS` (only T10.26 full translation remains)
+### 10.C Web layout, navigation & design system (Step 3) — `COMPLETED` ✅
 
 - [x] **T10.22 Per-role app shell** `FE` — `components/common/AppShell.tsx` is the layout route for every role: the header, an offline banner, and a role navigation bar under the header (scrolls sideways on phones and keeps the active tab in view).
   - patient: Home, Records, Medications, Ask AI, More (`/patient`, `/patient/records`, `/patient/medications`, `/patient/ask`, `/patient/more`);
@@ -659,11 +659,18 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
 - [x] **T10.25 Design tokens** `FE` — all 14 colors from 01 Design System are in `tailwind.config.js` (`medivault-*`), with the type scale (11 px minimum), `rounded-card`, `min-h-touch` and a focus ring.
   - Shades 500–900 of `slate`, `rose`/`red`, `amber`, `emerald`/`green`, `sky`/`blue` and `teal` are remapped to the text / danger / warning / success / info / primary tokens, so every existing class renders in the design palette.
   - `docs/Design.md` §1 (colors, type, spacing) and §3 (navigation, now describing the web layout) are rewritten to match the SVGs.
-- [-] **T10.26 Real bilingual UI** `FE+BE` — *partly done:*
-  - done: `<html lang>` follows the chosen language;
-  - done: the choice is saved to the account (new `PATCH /auth/profile/` that accepts only `preferred_language`; any other field gets 403);
-  - done: navigation, header, offline banner, More page and logout dialog are translated.
-  - **Remaining:** move all other copy into `t()` keys. Then adopt the account's language on sign-in — deliberately off for now, because new accounts default to `bn` while most screens are still English.
+- [x] **T10.26 Real bilingual UI** `FE+BE` — *done in 3 parts (2026-12-10 step 18, 2026-12-11 steps 19–20):*
+  - done: `<html lang>` follows the chosen language; the choice is saved to the account (`PATCH /auth/profile/`, only `preferred_language`).
+  - done: translation layer `src/i18n` — the English text is the key (`t('Save', …)` with `{0}` placeholders, `msg()` for module-level labels, `pl()` for English plurals, `dateLocale()` for Bangla month names with Western digits). Dictionaries in `src/i18n/bn/{common,auth,patient,doctor,assistant}.json`, downloaded only when Bangla is chosen (separate ~150 kB chunk; English users never fetch it).
+  - done: every screen's copy goes through `t()` (about 1,680 strings); values sent to the API (symptoms, skip reasons, relationship and gender enums, "None reported", tab and filter keys) stay English — only their display is translated.
+  - done: Bangla for the shell, sign-in, help/privacy/more and all patient screens, including the clinical guidance shown after a reading (**needs review by a native-speaking clinician before release**). Terms/Privacy legal text stays English with a Bangla note until the lawyer approves a Bangla version.
+  - done: `npm run i18n:check` (also in CI) — coverage per dictionary, placeholder mismatches, duplicates, unused entries, keys that differ from the code only in Unicode form (ড় ঢ় য়).
+  - done (part 2): Bangla for the doctor and assistant screens and the waiting-room TV (about 510 strings; every string now has Bangla, so CI runs `i18n:check --strict` and a new untranslated string fails the build). Raw values now shown through labels: gender, relationship ("Child on Rahim's account"), document type, finding type, chamber days ("Sat, Mon"), range-field names in the doctor's alert-range editor, the TV's chamber state (Bangla only in Bangla; both languages in English mode), "None reported" allergies in the brief. Prescription review shows dosage form and timing translated (stored values stay English). Form fields in the prescription writer and walk-in form now have accessible names. Prescription/clinical wording **needs review by a native-speaking clinician**.
+  - done (part 3): server text in Bangla. `apps/common/i18n.py` — `tr()` / `msg()` with the English text as key and `apps/common/locale/bn.json` (385 entries), same model as the web app. The language is the request's (`LocaleMiddleware`; the web app sends `Accept-Language` with its chosen language; no header = English). Covered: API errors and field errors (about 200), the queue's state-change errors, reading guidance and danger-alert instructions from the alert engine, alert-range validation, upload/file errors, the doctor brief's template summary (cached per language), the interaction-check note, the TV's default "Chamber 1". DRF/SimpleJWT built-in messages are translated by `apps/common/exceptions.py`, Django's own by its catalogue.
+  - done (part 3): in-app notifications (and the approval and follow-up emails built from them) are written in the **recipient's** saved language (`in_language_of(user)`), whatever language the request was in; family-member variants are whole sentences, not glued fragments. Old notifications stay as written.
+  - done (part 3): the account's language is adopted on sign-in, unless the person picked a language on that device while signed out (that choice is kept and saved to the account). New accounts start in the language used at registration. Restoring a session on page load changes nothing. Note: older accounts default to `bn`, so someone who never chose a language sees Bangla at their next sign-in and can switch back once.
+  - done (part 3): dose names "Custom Dose" and "Dose at 08:00" shown translated. `tests/test_i18n_catalog.py` fails on any `tr()`/`msg()` text without Bangla, placeholder mismatches or unused entries (like `i18n:check --strict`).
+  - Not translated (by design or later): AI-written text (the doctor brief's AI bullets are English; Ask AI answers in the patient's language), stored data (document titles, report titles, OCR error notes, interaction-rule descriptions), and the OTP / queue / danger / medicine-reminder emails (OTP is English; the queue emails are already partly bilingual). Bangla server wording, especially clinical guidance, **needs review by a native-speaking clinician**.
 
 ### 10.D Patient screens — backend already exists — `COMPLETED` ✅
 
@@ -705,7 +712,7 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
   - Delete moved to the record page, with a dialog naming the record, person and consequences (P18a).
   - Medical timeline `/patient/timeline` (P19): records, MediVault prescriptions (PDF) and completed visits for the person being viewed, grouped by month, with search and Reports / Prescriptions / Visits filters.
   - Backend: `document_date_source` (PATIENT / EXTRACTED / UPLOAD_DAY) and `confirmed_at` on `MedicalDocument` (migration `documents/0003`).
-  - Not done: per-record sharing (T10.36), "Ask AI about this record" (T10.35), comparing reports (P19a), multi-page camera capture (T10.81).
+  - Per-record sharing and "Ask AI about this record" were added in T10.36 / T10.35. Not done: comparing reports (P19a → T10.101) and multi-page camera capture (T10.81, mobile).
 - [x] **T10.35 Ask AI** `FE+BE` (P26–P27):
   - New page: conversation history (search, reopen, delete), a start screen to choose **my records**, **explain a record** (record picker) or **general question**, suggested questions, English/বাংলা answers, and numbered sources that open the record.
   - "Ask AI about this record" on the record page starts an explanation of that record.
@@ -719,7 +726,7 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
 - [x] **T10.37 More / settings** `FE+BE` (P34–P34g):
   - Edit profile (`/patient/profile`): name, date of birth, gender, blood group, height, allergies, emergency contact (validated BD mobile). Mobile/email changes need verification and stay with support; staff names stay admin-only (they appear on prescriptions). `PATCH /auth/profile/` accepts these for patients; anything else is still refused (403). The profile returns `health_profile`.
   - Privacy & your data and Help pages for every role (`/<role>/privacy`, `/<role>/help`, role-specific answers); More links to them and to Sharing history.
-  - Self-service data export added in T10.71. Not done: account deletion — the Privacy page says to contact support.
+  - Self-service data export added in T10.71; account deletion added in T10.100 (patients). Doctors and assistants still close their accounts through support.
 
 ### 10.E Doctor screens — `COMPLETED` ✅
 
@@ -783,7 +790,7 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
   - `Notification` model (migration `notifications/0001`) and `/api/v1/notifications/` (latest 50 + `unread_count`, `{id}/read/`, `read-all/`), scoped to the signed-in user.
   - Created automatically for the patient on: a new prescription, a danger alert, a document finishing or failing, a doctor opening a QR share, a serial token, and follow-up reminders. Family-member events name the person.
   - Header bell with unread badge and a panel; clicking a notice opens the related page. It polls every 60 s while the tab is visible.
-  - Not done: real-time push (websocket) and notices for doctors and assistants.
+  - Not done: real-time push (websocket) and notices for doctors and assistants (T10.102).
 - [x] **T10.62 Follow-ups** `FE+BE` (P23, D12):
   - backend `follow_ups` service: the latest prescription per doctor and person with a `follow_up_date`, fulfilled once that person is seen by that doctor after the prescription; a booking counts only if strictly after the prescription day;
   - backend endpoints `GET /appointments/follow-ups/` (patient) and `GET /doctor/follow-ups/?within_days=7` (doctor; includes the patient's phone);
@@ -833,13 +840,35 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
 - [ ] **T10.82 Native patterns** — bottom sheets, push notifications for dose reminders and danger alerts.
 - [ ] **T10.83 Offline-first states** (07 Components and States).
 
-### 10.J Tooling & quality — `NOT STARTED`
+### 10.J Tooling & quality — `COMPLETED` ✅
 
-- [ ] **T10.90 Lint** — `npm run lint` is defined but ESLint is not installed.
-- [ ] **T10.91 Bundle size** — the build emits a single 1 MB JS chunk; code-split per role.
-- [ ] **T10.92 Frontend tests** — there are none. Add a Playwright smoke suite for login, the patient flows, QR → brief → prescription, and walk-in → queue.
-- [ ] **T10.93 CI** — bump `actions/checkout`, `setup-python`, `setup-node` to their Node 24 versions (deprecation warning).
-- [ ] **T10.94 React Router v7 warnings** — opt into the `v7_startTransition` / `v7_relativeSplatPath` future flags.
+- [x] **T10.90 Lint** — ESLint 9 (flat config `frontend/eslint.config.js`: recommended + typescript-eslint + react-hooks); `npm run lint` fails on any warning, and CI runs it.
+  - Fixed all 50 findings properly (no blanket disables): API types now match what the serializers return (`GlucoseLog.reading_type`, `ServerAssessment`, `TodayDose`, typed `getRange`), and error handling goes through one helper (`apiErrorInfo`).
+  - **Bug found by the typing:** the home dashboard read `context` on the latest glucose reading, which the API never returns. Every latest reading was judged against **fasting** limits (a normal 6.5 mmol/L after-meal reading showed as high) and the context badge was empty. It now uses `reading_type` and shows "2 h after meal" etc.
+  - The doctor chamber page had no `<main>` landmark; added.
+- [x] **T10.91 Bundle size** — every page loads on first use (`React.lazy` in `routes/AppRoutes.tsx`); the shell keeps its header and navigation while a page loads.
+  - First load is now ~350 kB of app code + 48 kB of icons (was one 1.4 MB file). Charts (375 kB) load only for patients, the QR decoder only in the doctor's chamber, the Markdown renderer only on Ask AI. Tiny chunks are merged (`vite.config.ts`).
+  - After sign-in, the rest of that role's pages download in the background, so moving between screens stays instant.
+  - After a new deploy, a page whose old file is gone reloads the app once (not when offline, at most once a minute); a failed background download never reloads.
+- [x] **T10.92 Frontend tests** — Playwright smoke suite in `frontend/e2e/` (`npm run test:e2e`, 13 tests, ~50 s), also run in CI (new `e2e` job; report uploaded on failure).
+  - Covers: sign-in (redirect when signed out, phone + emailed code, wrong code refused, unknown number offered registration); patient (glucose judged for its context — guards the step-16 fix, dose taken, lab report values, family view shows only that person's records, trends); QR pass → doctor unlocks and confirms identity → brief and shared records → prescription reviewed and signed → patient receives the medicine; walk-in token → doctor calls → waiting-room screen → patient entered → finished → desk counts them seen.
+  - Playwright starts a **throwaway backend** (`backend/scripts/e2e_server.py`, port 8100: fresh SQLite + media in `frontend/e2e/.data/`, AI keys blank, email to memory, login codes logged for the tests; refuses any folder it did not create) and a production build on port 5180. It never reuses a running server, so the dev servers on 8000/3000 and real data are untouched. `MEDIVAULT_API_HOST` lets the Vite proxy point elsewhere (default `localhost:8000`).
+  - Browser: bundled Chromium, or `PW_CHANNEL=msedge`. How to run: README → Tests.
+- [x] **T10.93 CI** — `actions/checkout@v5`, `setup-python@v6`, `setup-node@v5` (Node 24 runtimes); the frontend job builds on Node 24 and runs the lint step before the build.
+- [x] **T10.94 React Router v7** — upgraded to `react-router-dom` 7.18.7 instead of only opting into the flags: v6 had high-severity advisories (open redirect, ReDoS) fixed only in v7, and both flags are v7's defaults. No code changes were needed beyond that.
+  - Also `vite` 5 → 6.4.6 (esbuild dev-server advisory). `npm audit`: 0 vulnerabilities.
+
+### 10.K Extra features (added 2026-12-10) — `NOT STARTED`
+
+- [x] **T10.100 Account deletion** `FE+BE` (P34) — a patient can delete their account from the Privacy page (patients only; staff keep the "contact support" line).
+  - Flow: the section lists what is removed and what is kept, and offers "Download my data" above it. "Delete my account…" emails a 6-digit code (`POST /auth/delete-account/code/`, a separate `delete-account:<email>` code, so a sign-in code cannot confirm it). Entering it (`POST /auth/delete-account/ {otp_code}`) locks the account. The person is signed out on every device (refresh tokens blacklisted, access tokens refused with `account_pending_deletion`, password login and websockets refused), sharing passes end, and the login page shows the deletion date.
+  - 14-day grace (user decision): signing in with a code before the date cancels the deletion, with a notice and a "Welcome back" message. Reminders, follow-up reminders and monthly reports skip locked accounts.
+  - Purge (`apps/accounts/deletion.py`, daily beat 03:30 `purge_due_account_deletions`, or `manage.py purge_deleted_accounts [--dry-run]`): readings, symptoms, alerts, range overrides, medicines and reminders, appointments, documents and their files (and search index), monthly reports, prescription PDFs, AI conversations, notices and codes are deleted. Family profiles and the health profile are cleared.
+  - Kept, de-identified (user decision): prescriptions, lab orders, queue history and the access log stay in doctors' records as "Deleted account". Name, email and date of birth are wiped, the phone is replaced so the number can register again, and the password is made unusable.
+  - DB: migrations `accounts.0004_account_deletion` and `notifications.0004_account_deletion_kind` applied to the dev database after a backup (`backups/db.sqlite3.before-step21-20261211-060443`, md5 `ac0639817eba…`; after: `4928b1452dfd…`). `backups/` is git-ignored.
+  - Open: the lawyer should confirm the retention rule and the 14-day grace, and the Terms/Privacy text should describe them.
+- [ ] **T10.101 Compare reports** `FE` (P19a) — pick two lab reports and see the same tests side by side (values, units, reference ranges, change and direction), with a clear note when units or ranges differ.
+- [ ] **T10.102 Staff notices & real-time updates** `FE+BE` — bring the notification bell to doctors (lab results attached, follow-ups due) and assistants, and deliver notices over the existing websocket instead of checking every 60 seconds.
 
 ---
 
@@ -873,6 +902,12 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
 | 2026-12-04 | 10 | T10.28, T10.32, T10.33 | Step 13: honest medicine supply (untracked until entered; set / refill / stop; run-out date; refill-soon list; migration medications/0003); heart rate as its own entry and notes on BP/weight (migration health_logs/0004); Trends page with ranges, gaps, warning lines and every reading with its source; patient screens complete; backend 1304 passed; browser QA 16/16 | Claude Code |
 | 2026-12-05 | 10 | T10.39, T10.48, T10.65, T10.67 | Step 14: webcam QR scanning (BarcodeDetector or jsqr) with validating state and identity/scope confirmation; family passes now show the family member, not the account holder; doctor patient registry and history; assistant appointments with one-step check-in, clinic patient registry, desk settings; duplicate same-day bookings refused; doctor and assistant screens complete; backend 1308 passed; browser QA 21/21 (real decode via fake camera) | Claude Code |
 | 2026-12-05 | 10 | T10.63, T10.64, T10.66, T10.70, T10.71 | Step 15: lab orders end to end (doctor orders during consultation, patient attaches a record, doctor reviews on the new Lab results page; notices both ways; older-result warning); doctor-built patient report PDF limited to the pass; temporary report share links (hashed token, expiry, view count, revoke); patient data export ZIP; token message preview and resend with stored status; migrations appointments/0003, notifications/0003, prescriptions/0003, reports/0005; Section 10.H complete; backend 1313 passed; browser QA 19/19 | Claude Code |
+| 2026-12-10 | 10 | T10.90, T10.91, T10.93, T10.94 (+T10.100–T10.102 added) | Step 16: ESLint 9 with zero findings (50 fixed with real types); fixed the home dashboard judging every latest glucose reading as fasting; pages load on demand (first load ~350 kB instead of 1.4 MB) with background prefetch per role and a safe reload after deploys; React Router v7 and Vite 6 (npm audit 0); CI on Node 24 with a lint step; added tasks for account deletion, report comparison and staff notices; backend suite passed; browser QA 22/22 | Claude Code |
+| 2026-12-10 | 10 | T10.92 | Step 17: Playwright smoke suite in the repo (13 tests: sign-in, patient screens, QR → brief → signed prescription → patient, walk-in → call → TV → finish) with its own throwaway backend on :8100 and build on :5180; CI job added; checked that it catches the step-16 glucose bug if reintroduced; 3 consecutive local runs green (Edge); real database unchanged | Claude Code |
+| 2026-12-11 | 10 | T10.26 (part 1) | Step 18: translation layer (`src/i18n`, English text as key, placeholders, lazy-loaded Bangla dictionaries); all ~1,680 UI strings routed through `t()` with API values kept English; Bangla for shell, sign-in, common pages and every patient screen (clinical guidance needs native clinical review); dates in Bangla month names; `npm run i18n:check` in CI; fixed: plural/possessive English fragments, unlinked labels in the Log-reading dialog; backend: queue WebSocket updates with UUID/datetime values were dropped (now converted; test added); backend 1314 passed; e2e 13/13; Bangla browser QA desktop + mobile | Claude Code |
+| 2026-12-11 | 10 | T10.26 (part 3) | Step 20: server text in Bangla (`tr()` + `apps/common/locale/bn.json`, 385 entries; `LocaleMiddleware` + `Accept-Language` from the web app; DRF built-ins via exception handler): API errors, queue errors, alert-engine guidance and danger instructions, brief template summary (cache per language), interaction note, TV "Chamber 1"; notifications written in the recipient's saved language; account language adopted at sign-in (signed-out choice wins) and set at registration; dose labels "Custom Dose"/"Dose at …"; catalogue test; backend 1321 passed; e2e 15/15 (2 new language tests) | Claude Code |
+| 2026-12-11 | 10 | T10.26 (part 2) | Step 19: Bangla for every doctor, assistant and waiting-room screen (1,724/1,724 strings; CI check now `--strict`); shared labels for gender, relationship, weekdays, document and finding types, alert-range fields; TV clock/date and chamber state follow the language; accessible names on prescription-writer and walk-in fields; e2e 13/13; Bangla browser QA (token issue, QR unlock, all workspace tabs, prescription sign, TV) desktop + mobile with no errors or overflow | Claude Code |
+| 2026-12-11 | 10 | T10.100 | Step 21: patient account deletion. Privacy page section and emailed-code confirmation; account locked at once (all sessions, shares, websockets and scheduled jobs) and purged after 14 days unless the person signs in again; the patient's own data and files deleted; prescriptions, lab orders, queue history and access log kept as "Deleted account". Daily purge job and command; OTP errors return a `code` so the web app no longer matches English text; Bangla 1,746/1,746 and 402 server entries; each test starts with an empty cache (the anonymous rate limit was leaking across tests); dev DB backed up then migrated; backend 1327 passed; e2e 16/16 (new deletion test) | Claude Code |
 
 ---
 

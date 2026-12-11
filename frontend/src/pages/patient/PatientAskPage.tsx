@@ -10,6 +10,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useToast } from '../../context/ToastContext';
 import { getApiErrorMessage } from '../../utils/apiError';
+import { t, msg, dateLocale } from '../../i18n';
 
 const SUGGESTIONS: Record<AskMode, Array<{ en: string; bn: string }>> = {
   RECORDS: [
@@ -28,9 +29,9 @@ const SUGGESTIONS: Record<AskMode, Array<{ en: string; bn: string }>> = {
 };
 
 const MODE_LABEL: Record<AskMode, string> = {
-  RECORDS: 'Uses your records',
-  DOCUMENT: 'Explains one record',
-  GENERAL: 'General education · no records',
+  RECORDS: msg('Uses your records'),
+  DOCUMENT: msg('Explains one record'),
+  GENERAL: msg('General education · no records'),
 };
 
 /** Ask AI (Designs P26–P27): history, record vs general mode, "Explain this record", numbered sources. */
@@ -91,7 +92,7 @@ export const PatientAskPage: React.FC = () => {
     try {
       setMessages(await aiApi.getMessages(c.id));
     } catch (err) {
-      showToast(getApiErrorMessage(err, 'This conversation could not be opened.'), 'error');
+      showToast(getApiErrorMessage(err, t('This conversation could not be opened.')), 'error');
     } finally {
       setLoadingThread(false);
     }
@@ -112,7 +113,7 @@ export const PatientAskPage: React.FC = () => {
     const useMode = override?.mode || mode;
     const docId = override?.documentId ?? recordId;
     if (!active && useMode === 'DOCUMENT' && !docId) {
-      showToast('Choose the record you want explained.', 'error');
+      showToast(t('Choose the record you want explained.'), 'error');
       return;
     }
     setMessages((prev) => [...prev, { id: `u${Date.now()}`, sender: 'USER', content: q, timestamp: nowStamp() }]);
@@ -146,7 +147,7 @@ export const PatientAskPage: React.FC = () => {
     } catch (err) {
       setMessages((prev) => [
         ...prev,
-        { id: `e${Date.now()}`, sender: 'AI', content: getApiErrorMessage(err, 'Sorry, there was a connection problem. Please try again.'), isRefusal: true, timestamp: nowStamp() },
+        { id: `e${Date.now()}`, sender: 'AI', content: getApiErrorMessage(err, t('Sorry, there was a connection problem. Please try again.')), isRefusal: true, timestamp: nowStamp() },
       ]);
     } finally {
       setSending(false);
@@ -179,9 +180,9 @@ export const PatientAskPage: React.FC = () => {
       if (active?.id === deleting.id) startNew();
       setDeleting(null);
       loadConversations();
-      showToast('Conversation deleted.');
+      showToast(t('Conversation deleted.'));
     } catch (err) {
-      showToast(getApiErrorMessage(err, 'Could not delete this conversation.'), 'error');
+      showToast(getApiErrorMessage(err, t('Could not delete this conversation.')), 'error');
     }
   };
 
@@ -202,13 +203,13 @@ export const PatientAskPage: React.FC = () => {
   return (
     <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-4 items-start">
       {/* History */}
-      <aside className="bg-white rounded-card border border-slate-200 p-3 space-y-3 lg:sticky lg:top-36" aria-label="Conversation history">
+      <aside className="bg-white rounded-card border border-slate-200 p-3 space-y-3 lg:sticky lg:top-36" aria-label={t('Conversation history')}>
         <button
           type="button"
           onClick={() => startNew()}
           className="w-full inline-flex items-center justify-center gap-2 min-h-touch rounded-xl bg-medivault-primary text-white text-label hover:bg-medivault-primaryDark"
         >
-          <Plus className="w-4 h-4" /> New conversation
+          <Plus className="w-4 h-4" /> {t('New conversation')}
         </button>
         <button
           type="button"
@@ -216,25 +217,25 @@ export const PatientAskPage: React.FC = () => {
           aria-expanded={showHistory}
           className="lg:hidden w-full min-h-touch rounded-xl border border-slate-300 text-label text-slate-700"
         >
-          {showHistory ? 'Hide history' : `History (${conversations?.length ?? 0})`}
+          {showHistory ? t('Hide history') : t('History ({0})', conversations?.length ?? 0)}
         </button>
         <div className={`${showHistory ? 'block' : 'hidden'} lg:block space-y-3`}>
         <label className="relative block">
-          <span className="sr-only">Search conversations</span>
+          <span className="sr-only">{t('Search conversations')}</span>
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search questions or records"
+            placeholder={t('Search questions or records')}
             className="w-full pl-9 pr-3 min-h-touch border border-slate-300 rounded-xl text-secondary"
           />
         </label>
         <ul className="space-y-1 max-h-[50vh] lg:max-h-[65vh] overflow-y-auto">
           {conversations === null ? (
-            <li className="text-caption text-slate-500 px-2 py-3">Loading…</li>
+            <li className="text-caption text-slate-500 px-2 py-3">{t('Loading…')}</li>
           ) : shown.length === 0 ? (
-            <li className="text-caption text-slate-500 px-2 py-3">{conversations.length ? 'No conversations match.' : 'No conversations yet.'}</li>
+            <li className="text-caption text-slate-500 px-2 py-3">{conversations.length ? t('No conversations match.') : t('No conversations yet.')}</li>
           ) : (
             shown.map((c) => (
               <li key={c.id} className="group flex items-start gap-1">
@@ -249,15 +250,15 @@ export const PatientAskPage: React.FC = () => {
                 >
                   <span className="block text-secondary font-semibold text-slate-900 truncate">{c.title}</span>
                   <span className="block text-caption text-slate-500 truncate">
-                    {c.mode === 'GENERAL' ? 'General education' : c.mode === 'DOCUMENT' ? c.document_title || 'A record' : `${c.family_member_name || 'Your'} records`} ·{' '}
-                    {new Date(c.updated_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
+                    {c.mode === 'GENERAL' ? t('General education') : c.mode === 'DOCUMENT' ? c.document_title || t('A record') : c.family_member_name ? t("{0}'s records", c.family_member_name) : t('Your records')} ·{' '}
+                    {new Date(c.updated_at).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' })}
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setDeleting(c)}
                   className="p-2 rounded-lg text-slate-400 hover:text-rose-700 hover:bg-rose-50"
-                  aria-label={`Delete conversation ${c.title}`}
+                  aria-label={t('Delete conversation {0}', c.title)}
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -265,21 +266,21 @@ export const PatientAskPage: React.FC = () => {
             ))
           )}
         </ul>
-        {activeMember && <p className="text-caption text-slate-500 px-1">Showing conversations about {activeMember.full_name}.</p>}
+        {activeMember && <p className="text-caption text-slate-500 px-1">{t('Showing conversations about {0}.', activeMember.full_name)}</p>}
         </div>
       </aside>
 
       {/* Conversation */}
-      <section className="bg-white rounded-card border border-slate-200 flex flex-col min-h-[560px]" aria-label="Ask AI">
+      <section className="bg-white rounded-card border border-slate-200 flex flex-col min-h-[560px]" aria-label={t('Ask AI')}>
         <header className="px-4 sm:px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <Bot className="w-6 h-6 text-medivault-primary shrink-0" />
             <div className="min-w-0">
-              <h1 className="text-card-title text-slate-900 truncate">{active ? active.title : 'Ask AI'}</h1>
-              <p className="text-caption text-slate-500">{MODE_LABEL[currentMode]}</p>
+              <h1 className="text-card-title text-slate-900 truncate">{active ? active.title : t('Ask AI')}</h1>
+              <p className="text-caption text-slate-500">{t(MODE_LABEL[currentMode])}</p>
             </div>
           </div>
-          <div role="radiogroup" aria-label="Answer language" className="flex gap-1 text-label">
+          <div role="radiogroup" aria-label={t('Answer language')} className="flex gap-1 text-label">
             {(['en', 'bn'] as const).map((l) => (
               <button
                 key={l}
@@ -288,7 +289,7 @@ export const PatientAskPage: React.FC = () => {
                 onClick={() => setLang(l)}
                 className={`px-3 min-h-[36px] rounded-full border ${lang === l ? 'bg-medivault-primary text-white border-medivault-primary' : 'border-slate-300 text-slate-700'}`}
               >
-                {l === 'en' ? 'English' : 'বাংলা'}
+                {l === 'en' ? t('English') : 'বাংলা'}
               </button>
             ))}
           </div>
@@ -297,17 +298,17 @@ export const PatientAskPage: React.FC = () => {
         {/* What this conversation can see */}
         {currentMode === 'GENERAL' && (
           <p className="mx-4 sm:mx-5 mt-3 p-3 rounded-xl border border-slate-200 bg-slate-50 text-secondary text-slate-700">
-            <strong>General education.</strong> No health records are attached. Answers are not personalised and do not interpret {person}'s health.
+            <strong>{t('General education.')}</strong> {t('No health records are attached. Answers are not personalised and do not interpret {0}\'s health.', person)}
           </p>
         )}
         {currentMode === 'DOCUMENT' && currentRecord && (
           <p className="mx-4 sm:mx-5 mt-3 p-3 rounded-xl border border-teal-200 bg-teal-50/60 text-secondary text-slate-800 flex items-start gap-2">
             <FileText className="w-4 h-4 mt-0.5 text-medivault-primary shrink-0" />
             <span>
-              Explaining <strong>{currentRecord}</strong> only.{' '}
+              {t('Explaining')} <strong>{currentRecord}</strong> {t('only.')}{' '}
               {(active?.document || recordId) && (
                 <Link to={`/patient/records/${active?.document || recordId}`} className="text-medivault-primaryDark underline">
-                  Open the record
+                  {t('Open the record')}
                 </Link>
               )}
             </span>
@@ -315,25 +316,25 @@ export const PatientAskPage: React.FC = () => {
         )}
         {currentMode === 'RECORDS' && (active || messages.length > 0) && (
           <p className="mx-4 sm:mx-5 mt-3 text-caption text-slate-500 flex items-center gap-1">
-            <UserRound className="w-3.5 h-3.5" /> Uses {active?.family_member_name || person}'s readings, confirmed medicines and records.
+            <UserRound className="w-3.5 h-3.5" /> {t('Uses {0}\'s readings, confirmed medicines and records.', active?.family_member_name || person)}
           </p>
         )}
 
         <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 space-y-4" aria-live="polite">
           {loadingThread ? (
-            <p className="text-secondary text-slate-500">Loading conversation…</p>
+            <p className="text-secondary text-slate-500">{t('Loading conversation…')}</p>
           ) : !active && messages.length === 0 ? (
             <div className="space-y-5">
               <div>
-                <h2 className="text-section text-slate-900">Understand {activeMember ? `${person}'s` : 'your'} health</h2>
-                <p className="text-secondary text-slate-600">Choose what the assistant may use, then ask. It explains; it does not diagnose or prescribe.</p>
+                <h2 className="text-section text-slate-900">{t('Understand {0} health', activeMember ? t("{0}'s", person) : t('your'))}</h2>
+                <p className="text-secondary text-slate-600">{t('Choose what the assistant may use, then ask. It explains; it does not diagnose or prescribe.')}</p>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3" role="radiogroup" aria-label="What should the assistant use?">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3" role="radiogroup" aria-label={t('What should the assistant use?')}>
                 {(
                   [
-                    ['RECORDS', MessageSquare, `${activeMember ? `${person}'s` : 'My'} records`, 'Readings, confirmed medicines and records.'],
-                    ['DOCUMENT', FileText, 'Explain a record', 'One record only, with its source.'],
-                    ['GENERAL', BookOpen, 'General question', 'No records attached. Not personal advice.'],
+                    ['RECORDS', MessageSquare, activeMember ? t("{0}'s records", person) : t('My records'), t('Readings, confirmed medicines and records.')],
+                    ['DOCUMENT', FileText, t('Explain a record'), t('One record only, with its source.')],
+                    ['GENERAL', BookOpen, t('General question'), t('No records attached. Not personal advice.')],
                   ] as const
                 ).map(([key, Icon, label, hint]) => (
                   <button
@@ -352,24 +353,24 @@ export const PatientAskPage: React.FC = () => {
               </div>
               {mode === 'DOCUMENT' && (
                 <label className="block">
-                  <span className="text-caption text-slate-600">Record to explain</span>
+                  <span className="text-caption text-slate-600">{t('Record to explain')}</span>
                   <select
                     value={recordId}
                     onChange={(e) => setRecordId(e.target.value)}
                     className="w-full px-3 min-h-touch border border-slate-300 rounded-xl text-body bg-white"
                   >
-                    <option value="">{records === null ? 'Loading records…' : records.length ? 'Choose a record' : 'No processed records yet'}</option>
+                    <option value="">{records === null ? t('Loading records…') : records.length ? t('Choose a record') : t('No processed records yet')}</option>
                     {(records || []).map((r) => (
                       <option key={r.id} value={r.id}>
-                        {r.title || 'Untitled record'} · {r.document_date}
-                        {r.user_confirmed ? '' : ' · not yet reviewed'}
+                        {r.title || t('Untitled record')} · {r.document_date}
+                        {r.user_confirmed ? '' : t(' · not yet reviewed')}
                       </option>
                     ))}
                   </select>
                 </label>
               )}
               <div>
-                <h3 className="text-label text-slate-700 mb-2">Suggested questions</h3>
+                <h3 className="text-label text-slate-700 mb-2">{t('Suggested questions')}</h3>
                 <div className="flex flex-col gap-2">
                   {SUGGESTIONS[mode].map((sgt) => (
                     <button
@@ -398,11 +399,11 @@ export const PatientAskPage: React.FC = () => {
                   ) : (
                     <>
                       <span className="inline-block mb-1.5 text-caption font-semibold px-2 py-0.5 rounded-full bg-white text-slate-600 border border-slate-200">
-                        {m.isRefusal ? 'MediVault' : 'AI-generated · not a diagnosis'}
+                        {m.isRefusal ? t('MediVault') : t('AI-generated · not a diagnosis')}
                       </span>
                       <MarkdownRenderer content={m.content} className="text-secondary" />
                       {(m.citations || []).length > 0 && (
-                        <ol className="mt-3 pt-2 border-t border-slate-200 space-y-1" aria-label="Sources">
+                        <ol className="mt-3 pt-2 border-t border-slate-200 space-y-1" aria-label={t('Sources')}>
                           {(m.citations || []).map((c) => (
                             <li key={c.document_id} className="text-caption">
                               <Link to={`/patient/records/${c.document_id}`} className="text-medivault-primaryDark hover:underline">
@@ -420,12 +421,12 @@ export const PatientAskPage: React.FC = () => {
               </div>
             ))
           )}
-          {sending && <p className="text-secondary text-slate-500" role="status">Thinking…</p>}
+          {sending && <p className="text-secondary text-slate-500" role="status">{t('Thinking…')}</p>}
           <div ref={endRef} />
         </div>
 
         <div className="px-4 sm:px-5 py-2 border-t border-slate-100 text-caption text-slate-500 flex items-start gap-1.5">
-          <ShieldCheck className="w-4 h-4 shrink-0 text-medivault-primary" /> MediVault explains and educates. It does not diagnose, prescribe or change doses. In an emergency call 999.
+          <ShieldCheck className="w-4 h-4 shrink-0 text-medivault-primary" /> {t('MediVault explains and educates. It does not diagnose, prescribe or change doses. In an emergency call 999.')}
         </div>
         <form
           onSubmit={(e) => {
@@ -434,13 +435,13 @@ export const PatientAskPage: React.FC = () => {
           }}
           className="px-4 sm:px-5 pb-4 flex gap-2"
         >
-          <label className="sr-only" htmlFor="ask-input">Your question</label>
+          <label className="sr-only" htmlFor="ask-input">{t('Your question')}</label>
           <input
             id="ask-input"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             maxLength={2000}
-            placeholder={active ? 'Ask a follow-up…' : 'Ask a question…'}
+            placeholder={active ? t('Ask a follow-up…') : t('Ask a question…')}
             className="flex-1 min-w-0 px-3 min-h-touch border border-slate-300 rounded-xl text-body"
           />
           <button
@@ -448,20 +449,20 @@ export const PatientAskPage: React.FC = () => {
             disabled={sending || !input.trim() || (!active && mode === 'DOCUMENT' && !recordId)}
             className="inline-flex items-center gap-1 px-4 min-h-touch rounded-xl bg-medivault-primary text-white text-label hover:bg-medivault-primaryDark disabled:bg-medivault-disabled disabled:text-medivault-disabledText"
           >
-            <Send className="w-4 h-4" /> Send
+            <Send className="w-4 h-4" /> {t('Send')}
           </button>
         </form>
       </section>
 
       <ConfirmDialog
         isOpen={!!deleting}
-        title="Delete this conversation?"
-        confirmLabel="Delete"
+        title={t('Delete this conversation?')}
+        confirmLabel={t('Delete')}
         tone="danger"
         onConfirm={removeConversation}
         onCancel={() => setDeleting(null)}
       >
-        <p>“{deleting?.title}” and its messages are removed. Your records are not affected.</p>
+        <p>{t('“{0}” and its messages are removed. Your records are not affected.', deleting?.title)}</p>
       </ConfirmDialog>
     </main>
   );

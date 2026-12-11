@@ -174,6 +174,31 @@ class TestPhase7RealTimeChamberQueue:
 
         asyncio.run(run_test())
 
+    def test_broadcast_with_uuid_and_datetime_values_reaches_clients(self):
+        """
+        Serializer data holds UUID/datetime objects (PrimaryKeyRelatedField, DateTimeField sources).
+        They must be converted before the channel layer, or the update is dropped for every listener.
+        """
+        async def run_test():
+            comm = WebsocketCommunicator(application, f"/ws/queue/{self.clinic.id}/?token={self.assistant_jwt}")
+            await comm.connect()
+            await comm.receive_json_from()  # greeting
+
+            called_at = timezone.now()
+            await async_broadcast_queue_event(
+                clinic_id=self.clinic.id,
+                event_type='PATIENT_CALLED',
+                data={"token_display": "A-002", "patient": self.patient_profile1.id, "called_at": called_at},
+                doctor_id=self.doctor_profile.id,
+            )
+            msg = await comm.receive_json_from(timeout=2)
+            assert msg["event"] == "PATIENT_CALLED"
+            assert msg["data"]["patient"] == str(self.patient_profile1.id)
+            assert msg["data"]["called_at"].startswith(called_at.isoformat()[:19])
+            await comm.disconnect()
+
+        asyncio.run(run_test())
+
     def test_assistant_assign_token_flow(self):
         """
         Task 7.3: Tests assistant assigning sequential daily tokens, wait estimation, and roster view.

@@ -66,6 +66,11 @@ yarn-error.log*
 .pnpm-debug.log*
 frontend/dist/
 frontend/build/
+# Browser tests: throwaway database/media and reports (frontend/e2e)
+frontend/e2e/.data/
+frontend/playwright-report/
+frontend/test-results/
+frontend/blob-report/
 
 # IDE & OS files
 .vscode/
@@ -80,3 +85,5 @@ Desktop.ini
 # Local runtime data that can contain patient health information (never commit)
 backend/data/
 backend/scratch/
+# Local database backups (contain real user data)
+backups/

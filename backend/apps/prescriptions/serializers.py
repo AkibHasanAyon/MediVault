@@ -2,6 +2,7 @@ from rest_framework import serializers
 from .models import Prescription, PrescriptionMedication, DrugInteractionRule
 from .services.interaction_service import DrugInteractionService
 from .signals import sync_prescription_to_patient_roster
+from apps.common.i18n import tr
 
 class PrescriptionMedicationSerializer(serializers.ModelSerializer):
     class Meta:
@@ -85,7 +86,7 @@ class PrescriptionCreateSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         meds = attrs.get('medications', [])
         if not meds:
-            raise serializers.ValidationError({"medications": "Prescription must contain at least one medication."})
+            raise serializers.ValidationError({"medications": tr("Prescription must contain at least one medication.")})
 
         # Only a verified doctor with an ACTIVE consultation share from this patient may write
         # into their record, and only for the profile that was shared (PRD PR8, QR-5, FAM-5).
@@ -97,11 +98,11 @@ class PrescriptionCreateSerializer(serializers.ModelSerializer):
         if request and is_verified_doctor(request.user) and patient:
             share = active_share_for(request.user.doctor_profile, patient.id)
         if share is None:
-            raise serializers.ValidationError({"patient": "No active consultation authorization for this patient."})
+            raise serializers.ValidationError({"patient": tr("No active consultation authorization for this patient.")})
         family_member = attrs.get('family_member')
         shared_fm = ShareScope(share).family_member_id
         if (str(family_member.id) if family_member else None) != shared_fm:
-            raise serializers.ValidationError({"family_member": "Must match the profile the patient shared for this consultation."})
+            raise serializers.ValidationError({"family_member": tr("Must match the profile the patient shared for this consultation.")})
 
         # Run safety interaction check on generics
         generics = [m.get('generic_name') or m.get('brand_name') for m in meds if m.get('generic_name') or m.get('brand_name')]
@@ -115,7 +116,7 @@ class PrescriptionCreateSerializer(serializers.ModelSerializer):
         if has_contraindicated and not override_note:
             contraindicated_pairs = [f"{i['drug_a']} + {i['drug_b']}" for i in interactions if i["severity"] == DrugInteractionRule.Severity.CONTRAINDICATED]
             raise serializers.ValidationError({
-                "clinical_override_notes": f"Prescription includes CONTRAINDICATED drug pair(s): {', '.join(contraindicated_pairs)}. A clinical justification override note is required."
+                "clinical_override_notes": tr("Prescription includes CONTRAINDICATED drug pair(s): {0}. A clinical justification override note is required.", ', '.join(contraindicated_pairs))
             })
 
         return attrs

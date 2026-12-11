@@ -9,6 +9,7 @@ import { ErrorRetry, LoadingBlock, EmptyState } from '../../components/common/St
 import { useToast } from '../../context/ToastContext';
 import { getApiErrorMessage } from '../../utils/apiError';
 import { docTypeLabel, isConfirmed, fmtDate } from '../../components/patient/recordUtils';
+import { t, pl, msg, dateLocale } from '../../i18n';
 
 type Kind = 'REPORT' | 'PRESCRIPTION' | 'VISIT';
 interface Event {
@@ -23,15 +24,15 @@ interface Event {
 }
 
 const FILTERS: Array<{ key: 'ALL' | Kind; label: string }> = [
-  { key: 'ALL', label: 'All' },
-  { key: 'REPORT', label: 'Reports' },
-  { key: 'PRESCRIPTION', label: 'Prescriptions' },
-  { key: 'VISIT', label: 'Visits' },
+  { key: 'ALL', label: msg('All') },
+  { key: 'REPORT', label: msg('Reports') },
+  { key: 'PRESCRIPTION', label: msg('Prescriptions') },
+  { key: 'VISIT', label: msg('Visits') },
 ];
 
 const ICON: Record<Kind, React.FC<{ className?: string }>> = { REPORT: FileText, PRESCRIPTION: ClipboardList, VISIT: Stethoscope };
 
-const monthLabel = (d: string) => new Date(`${d.slice(0, 7)}-01T00:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+const monthLabel = (d: string) => new Date(`${d.slice(0, 7)}-01T00:00:00`).toLocaleDateString(dateLocale(), { month: 'long', year: 'numeric' });
 
 /**
  * Medical timeline (design P19): uploaded records, prescriptions written in MediVault and completed
@@ -51,7 +52,7 @@ export const PatientTimelinePage: React.FC = () => {
     setError(null);
     const [docs, rxs, appts] = await Promise.allSettled([documentsApi.getTimeline(), prescriptionsApi.listPrescriptions(), appointmentsApi.list()]);
     if (docs.status === 'rejected' && rxs.status === 'rejected' && appts.status === 'rejected') {
-      setError(getApiErrorMessage(docs.reason, 'Your timeline could not be loaded.'));
+      setError(getApiErrorMessage(docs.reason, t('Your timeline could not be loaded.')));
       return;
     }
     const mine = (fm?: string | null) => (fm || null) === (activeId || null);
@@ -66,7 +67,7 @@ export const PatientTimelinePage: React.FC = () => {
             date: d.document_date,
             title: d.title || docTypeLabel(d.document_type),
             subtitle: [docTypeLabel(d.document_type), d.issuing_clinic_name, d.issuing_doctor_name].filter(Boolean).join(' · '),
-            badge: d.processing_status === 'COMPLETED' ? (isConfirmed(d) ? 'User-confirmed' : 'Not yet reviewed') : 'Processing',
+            badge: d.processing_status === 'COMPLETED' ? (isConfirmed(d) ? t('User-confirmed') : t('Not yet reviewed')) : t('Processing'),
             to: `/patient/records/${d.id}`,
           }),
         );
@@ -79,8 +80,8 @@ export const PatientTimelinePage: React.FC = () => {
             key: `r${r.id}`,
             kind: 'PRESCRIPTION',
             date: r.created_at.slice(0, 10),
-            title: `Prescription${r.doctor_name ? ` · ${r.doctor_name}` : ''}`,
-            subtitle: [r.diagnosis, r.clinic_name, `${r.medications?.length || 0} medicine${r.medications?.length === 1 ? '' : 's'}`].filter(Boolean).join(' · '),
+            title: t('Prescription{0}', r.doctor_name ? ` · ${r.doctor_name}` : ''),
+            subtitle: [r.diagnosis, r.clinic_name, `${r.medications?.length || 0} medicine${pl(r.medications?.length)}`].filter(Boolean).join(' · '),
             badge: 'Clinician-authored',
             rxId: r.id,
           }),
@@ -94,7 +95,7 @@ export const PatientTimelinePage: React.FC = () => {
             key: `a${a.id}`,
             kind: 'VISIT',
             date: a.scheduled_date,
-            title: `Visit · ${a.doctor_name}`,
+            title: t('Visit · {0}', a.doctor_name),
             subtitle: [a.doctor_specialty, a.clinic_name].filter(Boolean).join(' · '),
             to: '/patient/appointments',
           }),
@@ -133,35 +134,35 @@ export const PatientTimelinePage: React.FC = () => {
     try {
       await prescriptionsApi.downloadPdf(id);
     } catch (err) {
-      showToast(getApiErrorMessage(err, 'The prescription PDF could not be opened.'), 'error');
+      showToast(getApiErrorMessage(err, t('The prescription PDF could not be opened.')), 'error');
     }
   };
 
   return (
     <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-5">
       <Link to="/patient/records" className="inline-flex items-center gap-1 text-label text-medivault-primaryDark hover:underline">
-        <ArrowLeft className="w-4 h-4" /> Records
+        <ArrowLeft className="w-4 h-4" /> {t('Records')}
       </Link>
       <header>
-        <h1 className="text-page-title text-slate-900">Medical timeline</h1>
+        <h1 className="text-page-title text-slate-900">{t('Medical timeline')}</h1>
         <p className="text-secondary text-slate-600">
-          {activeMember ? `${activeMember.full_name}'s` : 'Your'} records, prescriptions and visits by date. Dates are the document or visit date, not the upload day.
+          {t('{0} records, prescriptions and visits by date. Dates are the document or visit date, not the upload day.', activeMember ? t("{0}'s", activeMember.full_name) : t('Your'))}
         </p>
       </header>
 
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
         <label className="relative w-full sm:w-72">
-          <span className="sr-only">Search the timeline</span>
+          <span className="sr-only">{t('Search the timeline')}</span>
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search events"
+            placeholder={t('Search events')}
             className="w-full pl-9 pr-3 min-h-touch border border-slate-300 rounded-xl text-body bg-white"
           />
         </label>
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Event type">
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('Event type')}>
           {FILTERS.map((f) => (
             <button
               key={f.key}
@@ -172,7 +173,7 @@ export const PatientTimelinePage: React.FC = () => {
                 filter === f.key ? 'bg-medivault-primary text-white border-medivault-primary' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
               }`}
             >
-              {f.label}
+              {t(f.label)}
             </button>
           ))}
         </div>
@@ -180,18 +181,18 @@ export const PatientTimelinePage: React.FC = () => {
 
       {partial.length > 0 && (
         <p className="text-secondary text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-3">
-          Some items could not be loaded ({partial.join(', ')}). The timeline below may be incomplete.
+          {t('Some items could not be loaded ({0}). The timeline below may be incomplete.', partial.join(', '))}
         </p>
       )}
 
       {error ? (
         <ErrorRetry message={error} onRetry={load} />
       ) : events === null ? (
-        <LoadingBlock label="Loading timeline…" />
+        <LoadingBlock label={t('Loading timeline…')} />
       ) : groups.length === 0 ? (
         <EmptyState
-          title={events.length === 0 ? 'Nothing on the timeline yet' : 'No events match'}
-          description={events.length === 0 ? 'Upload a record or visit a MediVault doctor and it will appear here.' : 'Try another filter or search.'}
+          title={events.length === 0 ? t('Nothing on the timeline yet') : t('No events match')}
+          description={events.length === 0 ? t('Upload a record or visit a MediVault doctor and it will appear here.') : t('Try another filter or search.')}
         />
       ) : (
         groups.map((g) => (
@@ -199,7 +200,7 @@ export const PatientTimelinePage: React.FC = () => {
             <h2 id={`m-${g.month}`} className="text-card-title text-slate-900 mb-2 flex justify-between">
               <span>{monthLabel(g.month)}</span>
               <span className="text-caption text-slate-500 font-normal">
-                {g.items.length} event{g.items.length === 1 ? '' : 's'}
+                {t('{0} event{1}', g.items.length, pl(g.items.length))}
               </span>
             </h2>
             <ol className="relative border-l-2 border-slate-200 ml-2 space-y-3">
@@ -233,7 +234,7 @@ export const PatientTimelinePage: React.FC = () => {
                         <div className="min-w-0">{body}</div>
                         {e.rxId && (
                           <button type="button" onClick={() => openRx(e.rxId!)} className="inline-flex items-center gap-1 text-label text-medivault-primaryDark hover:underline">
-                            <Download className="w-4 h-4" /> PDF
+                            <Download className="w-4 h-4" /> {t('PDF')}
                           </button>
                         )}
                       </div>

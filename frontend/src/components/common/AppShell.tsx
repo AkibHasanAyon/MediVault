@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { Suspense, useEffect, useRef } from 'react';
 import { NavLink, Outlet, useLocation, Link } from 'react-router-dom';
 import { ActiveProfileProvider, useActiveProfile } from '../../context/ActiveProfileContext';
 import {
@@ -20,12 +20,14 @@ import {
 import { Header } from './Header';
 import { OfflineBanner } from './OfflineBanner';
 import { ConsentGate } from './ConsentGate';
+import { LoadingBlock } from './States';
 import { useAuth } from '../../context/AuthContext';
-import { useLanguage } from '../../context/LanguageContext';
+import { t, msg } from '../../i18n';
+import { relationshipLabel } from '../../utils/labels';
 
 interface NavItem {
   to: string;
-  labelKey: string;
+  label: string;
   Icon: React.FC<{ className?: string }>;
   end?: boolean;
   external?: boolean;
@@ -42,31 +44,31 @@ const navFor = (role: string | null, clinicId?: string): NavItem[] => {
   switch (role) {
     case 'PATIENT':
       return [
-        { to: '/patient', labelKey: 'nav_home', Icon: Home, end: true },
-        { to: '/patient/records', labelKey: 'nav_records', Icon: FileText },
-        { to: '/patient/medications', labelKey: 'nav_medications', Icon: Pill },
-        { to: '/patient/appointments', labelKey: 'nav_appointments', Icon: CalendarDays },
-        { to: '/patient/reports', labelKey: 'nav_reports', Icon: FileBarChart },
-        { to: '/patient/ask', labelKey: 'nav_ask_ai', Icon: Bot },
-        { to: '/patient/more', labelKey: 'nav_more', Icon: MoreHorizontal },
+        { to: '/patient', label: msg('Home'), Icon: Home, end: true },
+        { to: '/patient/records', label: msg('Records'), Icon: FileText },
+        { to: '/patient/medications', label: msg('Medications'), Icon: Pill },
+        { to: '/patient/appointments', label: msg('Appointments'), Icon: CalendarDays },
+        { to: '/patient/reports', label: msg('Reports'), Icon: FileBarChart },
+        { to: '/patient/ask', label: msg('Ask AI'), Icon: Bot },
+        { to: '/patient/more', label: msg('More'), Icon: MoreHorizontal },
       ];
     case 'DOCTOR':
       return [
-        { to: '/doctor', labelKey: 'nav_dashboard', Icon: LayoutDashboard, end: true },
-        { to: '/doctor/chamber', labelKey: 'nav_queue', Icon: Stethoscope },
-        { to: '/doctor/patients', labelKey: 'nav_patients', Icon: UsersRound },
-        { to: '/doctor/lab-results', labelKey: 'nav_lab_results', Icon: FlaskConical },
-        { to: '/doctor/prescriptions', labelKey: 'nav_prescriptions', Icon: ClipboardList },
-        { to: '/doctor/more', labelKey: 'nav_more', Icon: MoreHorizontal },
+        { to: '/doctor', label: msg('Dashboard'), Icon: LayoutDashboard, end: true },
+        { to: '/doctor/chamber', label: msg('Chamber'), Icon: Stethoscope },
+        { to: '/doctor/patients', label: msg('Patients'), Icon: UsersRound },
+        { to: '/doctor/lab-results', label: msg('Lab results'), Icon: FlaskConical },
+        { to: '/doctor/prescriptions', label: msg('Prescriptions'), Icon: ClipboardList },
+        { to: '/doctor/more', label: msg('More'), Icon: MoreHorizontal },
       ];
     case 'ASSISTANT':
     case 'ADMIN':
       return [
-        { to: '/assistant', labelKey: 'nav_desk', Icon: Users, end: true },
-        { to: '/assistant/appointments', labelKey: 'nav_appointments', Icon: CalendarDays },
-        { to: '/assistant/patients', labelKey: 'nav_patients', Icon: UsersRound },
-        ...(clinicId ? [{ to: `/display/${clinicId}`, labelKey: 'nav_tv', Icon: Tv, external: true }] : []),
-        { to: '/assistant/more', labelKey: 'nav_more', Icon: MoreHorizontal },
+        { to: '/assistant', label: msg('Queue desk'), Icon: Users, end: true },
+        { to: '/assistant/appointments', label: msg('Appointments'), Icon: CalendarDays },
+        { to: '/assistant/patients', label: msg('Patients'), Icon: UsersRound },
+        ...(clinicId ? [{ to: `/display/${clinicId}`, label: msg('TV display'), Icon: Tv, external: true }] : []),
+        { to: '/assistant/more', label: msg('More'), Icon: MoreHorizontal },
       ];
     default:
       return [];
@@ -90,29 +92,29 @@ const PatientProfileBar: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-secondary">
         <label className="flex items-center gap-2">
           <UsersRound className="w-4 h-4 text-slate-500" />
-          <span className="text-slate-600">Viewing</span>
+          <span className="text-slate-600">{t('Viewing')}</span>
           <select
             value={activeId || ''}
             onChange={(e) => setActive(e.target.value || null)}
             className="px-2 py-1 border border-slate-300 rounded-lg bg-white text-slate-900 font-semibold"
-            aria-label="Whose health records to show"
+            aria-label={t('Whose health records to show')}
           >
-            <option value="">{user?.full_name} (me)</option>
+            <option value="">{t('{0} (me)', user?.full_name)}</option>
             {members.map((m) => (
               <option key={m.id} value={m.id}>
-                {m.full_name} ({m.relationship.toLowerCase()})
+                {m.full_name} ({relationshipLabel(m.relationship)})
               </option>
             ))}
           </select>
         </label>
         {activeMember && aware && (
-          <span className="text-amber-900">Readings, medicines and records you add here are saved to {activeMember.full_name}'s profile.</span>
+          <span className="text-amber-900">{t('Readings, medicines and records you add here are saved to {0}\'s profile.', activeMember.full_name)}</span>
         )}
         {activeMember && !aware && path !== '/patient/family' && (
-          <span className="text-slate-600">This page is for your own account and is not filtered by family profile.</span>
+          <span className="text-slate-600">{t('This page is for your own account and is not filtered by family profile.')}</span>
         )}
         <Link to="/patient/family" className="ml-auto text-label text-medivault-primaryDark hover:underline">
-          Manage family
+          {t('Manage family')}
         </Link>
       </div>
     </div>
@@ -128,7 +130,6 @@ export const AppShell: React.FC = () => (
 const ShellInner: React.FC = () => {
   const { role, user } = useAuth();
   const { activeId } = useActiveProfile();
-  const { t } = useLanguage();
   const items = navFor(role, user?.clinic_id);
   const location = useLocation();
   const navRef = useRef<HTMLDivElement>(null);
@@ -149,18 +150,18 @@ const ShellInner: React.FC = () => {
       <Header />
       <OfflineBanner />
       {items.length > 0 && (
-        <nav aria-label={t('main_navigation')} className="bg-white border-b border-slate-200 sticky top-16 z-30">
+        <nav aria-label={t('Main navigation')} className="bg-white border-b border-slate-200 sticky top-16 z-30">
           <div ref={navRef} className="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 flex gap-1 overflow-x-auto py-1.5">
-            {items.map(({ to, labelKey, Icon, end, external }) =>
+            {items.map(({ to, label, Icon, end, external }) =>
               external ? (
                 <a key={to} href={to} target="_blank" rel="noreferrer" className={linkCls({ isActive: false })}>
                   <Icon className="w-5 h-5" />
-                  <span>{t(labelKey)}</span>
+                  <span>{t(label)}</span>
                 </a>
               ) : (
                 <NavLink key={to} to={to} end={end} className={linkCls}>
                   <Icon className="w-5 h-5" />
-                  <span>{t(labelKey)}</span>
+                  <span>{t(label)}</span>
                 </NavLink>
               ),
             )}
@@ -171,7 +172,10 @@ const ShellInner: React.FC = () => {
       {/* Remount the page when the viewed person changes so every fetch is for that person. */}
       <div key={role === 'PATIENT' ? activeId || 'self' : 'staff'} className="flex-1 flex flex-col">
         <ConsentGate>
-          <Outlet />
+          {/* Pages load on first use: keep the header and navigation while one arrives. */}
+          <Suspense fallback={<LoadingBlock />}>
+            <Outlet />
+          </Suspense>
         </ConsentGate>
       </div>
     </div>

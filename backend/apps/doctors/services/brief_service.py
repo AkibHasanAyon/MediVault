@@ -10,8 +10,16 @@ from apps.medications.models import Medication
 from apps.documents.models import MedicalDocument
 from apps.ai_services.openai_service import OpenAIService
 from apps.ai_services.prompts import DOCTOR_BRIEF_SYNTHESIS_PROMPT
+from apps.common.i18n import current_language, msg, tr
 
 logger = logging.getLogger('medivault.doctor')
+
+BP_STAGE_TEXT = {
+    'NORMAL': msg('NORMAL'),
+    'STAGE_1_HYPERTENSION': msg('STAGE_1_HYPERTENSION'),
+    'STAGE_2_HYPERTENSION': msg('STAGE_2_HYPERTENSION'),
+    'HYPERTENSIVE_CRISIS': msg('HYPERTENSIVE_CRISIS'),
+}
 
 class DoctorBriefService:
     """
@@ -28,7 +36,8 @@ class DoctorBriefService:
         `scope` (apps.sharing.services.scope.ShareScope) restricts the brief to what the patient
         chose to share (PRD QR-5). Pass None only for platform staff.
         """
-        cache_key = f"doctor_patient_brief_{patient_id}_{scope.fingerprint if scope else 'full'}"
+        # The template summary is written in the request's language, so each language has its own copy.
+        cache_key = f"doctor_patient_brief_{patient_id}_{scope.fingerprint if scope else 'full'}_{current_language()}"
 
         if not force_refresh:
             cached_data = cache.get(cache_key)
@@ -40,7 +49,7 @@ class DoctorBriefService:
         try:
             patient = PatientProfile.objects.select_related('user').get(id=patient_id)
         except PatientProfile.DoesNotExist:
-            return {"error": "Patient profile not found."}
+            return {"error": tr("Patient profile not found.")}
 
         ninety_days_ago = timezone.now() - timedelta(days=90)
 
@@ -60,7 +69,7 @@ class DoctorBriefService:
         avg_glucose_val = round(float(avg_glucose), 1) if avg_glucose else None
 
         latest_bp = bp_logs.order_by('-recorded_at').first()
-        bp_reading = f"{latest_bp.systolic_mmHg}/{latest_bp.diastolic_mmHg} mmHg" if latest_bp else "Not recorded"
+        bp_reading = f"{latest_bp.systolic_mmHg}/{latest_bp.diastolic_mmHg} mmHg" if latest_bp else tr("Not recorded")
         bp_stage = "NORMAL"
         if latest_bp:
             if latest_bp.systolic_mmHg > 180 or latest_bp.diastolic_mmHg > 120:
@@ -126,9 +135,11 @@ class DoctorBriefService:
         if not ai_bullets:
             # Deterministic fallback bullets (not AI-generated; labelled as such for the doctor)
             ai_bullets = [
-                f"• 90-Day Glucose Control: {avg_glucose_val or 'No recent readings'} mmol/L; BP: {bp_reading} ({bp_stage}).",
-                f"• Active Medications: {len(meds_summary)} drug(s) on file with {danger_count} danger incident(s) in last 90 days.",
-                f"• Recent Records: {len(docs_summary)} medical document(s) uploaded on file for review today."
+                tr("• 90-Day Glucose Control: {0} mmol/L; BP: {1} ({2}).",
+                   avg_glucose_val or tr('No recent readings'), bp_reading, tr(BP_STAGE_TEXT[bp_stage])),
+                tr("• Active Medications: {0} drug(s) on file with {1} danger incident(s) in last 90 days.",
+                   len(meds_summary), danger_count),
+                tr("• Recent Records: {0} medical document(s) uploaded on file for review today.", len(docs_summary)),
             ]
 
         brief_payload = {

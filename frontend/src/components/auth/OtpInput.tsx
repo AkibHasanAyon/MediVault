@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { t } from '../../i18n';
 
 interface Props {
   value: string;
@@ -77,7 +78,7 @@ export const OtpInput: React.FC<Props> = ({ value, onChange, onComplete, disable
   };
 
   return (
-    <div className="flex justify-center gap-2 sm:gap-3" role="group" aria-label="6-digit verification code">
+    <div className="flex justify-center gap-2 sm:gap-3" role="group" aria-label={t('6-digit verification code')}>
       {digits.map((d, i) => (
         <input
           key={i}
@@ -88,7 +89,7 @@ export const OtpInput: React.FC<Props> = ({ value, onChange, onComplete, disable
           maxLength={LENGTH}
           value={d}
           disabled={disabled}
-          aria-label={`Digit ${i + 1}`}
+          aria-label={t('Digit {0}', i + 1)}
           aria-invalid={invalid || undefined}
           onChange={(e) => setAt(i, e.target.value.replace(d, '') || e.target.value)}
           onKeyDown={(e) => onKeyDown(i, e)}

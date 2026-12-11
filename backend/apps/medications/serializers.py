@@ -2,6 +2,7 @@ from rest_framework import serializers
 from django.utils import timezone
 from .models import Medication, MedicationReminder, MedicationAdherence
 from .services.schedule_builder import ScheduleBuilder
+from apps.common.i18n import tr
 
 class MedicationReminderSerializer(serializers.ModelSerializer):
     class Meta:
@@ -76,7 +77,7 @@ class MedicationSerializer(serializers.ModelSerializer):
         if request and hasattr(request.user, 'patient_profile'):
             family_member = attrs.get('family_member')
             if family_member and family_member.primary_account != request.user.patient_profile:
-                raise serializers.ValidationError({"family_member": "Selected family member does not belong to your account."})
+                raise serializers.ValidationError({"family_member": tr("Selected family member does not belong to your account.")})
 
         return attrs
 
@@ -138,7 +139,7 @@ class RecordAdherenceInputSerializer(serializers.Serializer):
     def validate(self, attrs):
         # PRD MED-4: a skipped dose must state why.
         if attrs['action'] == MedicationAdherence.Action.SKIPPED and not attrs.get('skip_reason', '').strip():
-            raise serializers.ValidationError({"skip_reason": "A reason is required when skipping a dose."})
+            raise serializers.ValidationError({"skip_reason": tr("A reason is required when skipping a dose.")})
         return attrs
 
 

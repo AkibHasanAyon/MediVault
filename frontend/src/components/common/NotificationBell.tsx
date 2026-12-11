@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bell, CheckCheck, AlertTriangle, Pill, FileText, Eye, Ticket, CalendarClock, ShieldCheck, SlidersHorizontal, FlaskConical, Download } from 'lucide-react';
 import { notificationsApi, AppNotification, NotificationKind } from '../../api/notifications';
+import { t, dateLocale } from '../../i18n';
 
 const POLL_MS = 60_000;
 export const NOTIFICATIONS_REFRESH_EVENT = 'medivault:notifications-refresh';
@@ -25,11 +26,11 @@ const KIND_ICON: Record<NotificationKind, { Icon: React.FC<{ className?: string 
 
 const timeAgo = (iso: string) => {
   const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins} min ago`;
+  if (mins < 1) return t('just now');
+  if (mins < 60) return t('{0} min ago', mins);
   const hrs = Math.round(mins / 60);
-  if (hrs < 24) return `${hrs} h ago`;
-  return new Date(iso).toLocaleDateString();
+  if (hrs < 24) return t('{0} h ago', hrs);
+  return new Date(iso).toLocaleDateString(dateLocale());
 };
 
 /** Header bell: unread badge, latest notices, mark read (design P32). Polls while the tab is visible. */
@@ -111,7 +112,7 @@ export const NotificationBell: React.FC = () => {
           if (!open) load();
         }}
         className="relative p-2 rounded-lg text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition min-h-touch min-w-[44px] flex items-center justify-center"
-        aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
+        aria-label={unread > 0 ? t('Notifications, {0} unread', unread) : t('Notifications')}
         aria-expanded={open}
         aria-haspopup="true"
       >
@@ -126,25 +127,25 @@ export const NotificationBell: React.FC = () => {
       {open && (
         <div
           role="dialog"
-          aria-label="Notifications"
+          aria-label={t('Notifications')}
           className="fixed sm:absolute left-2 right-2 sm:left-auto sm:right-0 top-16 sm:top-full sm:mt-2 sm:w-96 bg-white border border-slate-200 rounded-card shadow-xl z-50 overflow-hidden"
         >
           <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
-            <h2 className="text-card-title text-slate-900">Notifications</h2>
+            <h2 className="text-card-title text-slate-900">{t('Notifications')}</h2>
             {unread > 0 && (
               <button type="button" onClick={markAll} className="flex items-center gap-1 text-label text-medivault-primaryDark hover:underline">
-                <CheckCheck className="w-4 h-4" /> Mark all read
+                <CheckCheck className="w-4 h-4" /> {t('Mark all read')}
               </button>
             )}
           </div>
           <div className="max-h-[60vh] overflow-y-auto">
             {failed && !items ? (
-              <p className="px-4 py-6 text-secondary text-slate-600">Notifications could not be loaded. They will retry shortly.</p>
+              <p className="px-4 py-6 text-secondary text-slate-600">{t('Notifications could not be loaded. They will retry shortly.')}</p>
             ) : !items ? (
-              <p className="px-4 py-6 text-secondary text-slate-500">Loading…</p>
+              <p className="px-4 py-6 text-secondary text-slate-500">{t('Loading…')}</p>
             ) : items.length === 0 ? (
               <p className="px-4 py-6 text-secondary text-slate-600">
-                Nothing yet. New prescriptions, alerts, document results and serial tokens will appear here.
+                {t('Nothing yet. New prescriptions, alerts, document results and serial tokens will appear here.')}
               </p>
             ) : (
               <ul className="divide-y divide-slate-100">
@@ -163,7 +164,7 @@ export const NotificationBell: React.FC = () => {
                           {n.body && <span className="block text-caption text-slate-600 mt-0.5">{n.body}</span>}
                           <span className="block text-caption text-slate-500 mt-1">{timeAgo(n.created_at)}</span>
                         </span>
-                        {!n.is_read && <span className="w-2 h-2 rounded-full bg-medivault-primary mt-2 shrink-0" aria-label="Unread" />}
+                        {!n.is_read && <span className="w-2 h-2 rounded-full bg-medivault-primary mt-2 shrink-0" aria-label={t('Unread')} />}
                       </button>
                     </li>
                   );

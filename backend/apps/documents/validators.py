@@ -1,5 +1,5 @@
 from django.core.exceptions import ValidationError
-from django.utils.translation import gettext_lazy as _
+from apps.common.i18n import tr
 
 MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
 
@@ -41,13 +41,13 @@ def validate_medical_document_file(uploaded_file):
     """
     if uploaded_file.size > MAX_FILE_SIZE_BYTES:
         raise ValidationError(
-            _(f"File size exceeds maximum allowable limit of 10 MB. Your file is {uploaded_file.size / (1024 * 1024):.1f} MB.")
+            tr("File size exceeds maximum allowable limit of 10 MB. Your file is {0} MB.", format(uploaded_file.size / (1024 * 1024), '.1f'))
         )
 
     ext = uploaded_file.name.rsplit('.', 1)[-1].lower() if '.' in uploaded_file.name else ''
     if ext not in ALLOWED_EXTENSIONS:
         raise ValidationError(
-            _(f"Unsupported file extension '.{ext}'. Supported formats are: JPEG, PNG, WebP, PDF, HEIC.")
+            tr("Unsupported file extension '.{0}'. Supported formats are: JPEG, PNG, WebP, PDF, HEIC.", ext)
         )
 
     initial_bytes = uploaded_file.read(32)
@@ -56,9 +56,9 @@ def validate_medical_document_file(uploaded_file):
     kind = detect_content_kind(initial_bytes)
     if kind is None:
         raise ValidationError(
-            _("Invalid or corrupted file content. File header does not match expected JPEG, PNG, WebP, PDF, or HEIC format.")
+            tr("Invalid or corrupted file content. File header does not match expected JPEG, PNG, WebP, PDF, or HEIC format.")
         )
     if kind != EXTENSION_KIND[ext]:
         raise ValidationError(
-            _(f"File content is {KIND_LABEL[kind]} but the file is named '.{ext}'. Please upload the original file.")
+            tr("File content is {0} but the file is named '.{1}'. Please upload the original file.", KIND_LABEL[kind], ext)
         )

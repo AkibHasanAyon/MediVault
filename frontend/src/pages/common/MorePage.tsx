@@ -10,18 +10,20 @@ import { ErrorRetry, LoadingBlock } from '../../components/common/States';
 import { DeskSettings } from '../../components/assistant/DeskSettings';
 import { sharingApi, ActiveShare } from '../../api/sharing';
 import { getApiErrorMessage } from '../../utils/apiError';
+import { t, msg, dateLocale } from '../../i18n';
+import { displayAllergies } from '../../utils/labels';
 
 const ROLE_LABEL: Record<string, string> = {
-  PATIENT: 'Patient',
-  DOCTOR: 'Doctor',
-  ASSISTANT: 'Clinic assistant',
-  ADMIN: 'Administrator',
+  PATIENT: msg('Patient'),
+  DOCTOR: msg('Doctor'),
+  ASSISTANT: msg('Clinic assistant'),
+  ADMIN: msg('Administrator'),
 };
 
 /** "More" for every role (Designs P34, D14, A09): profile, language, sharing, emergency note, logout. */
 export const MorePage: React.FC = () => {
   const { user } = useAuth();
-  const { t, language, setLanguage } = useLanguage();
+  const { language, setLanguage } = useLanguage();
   const { showToast } = useToast();
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [shares, setShares] = useState<ActiveShare[] | null>(null);
@@ -36,7 +38,7 @@ export const MorePage: React.FC = () => {
       setShares(await sharingApi.listActiveShares());
       setSharesError(null);
     } catch (err) {
-      setSharesError(getApiErrorMessage(err, 'Active sharing could not be loaded.'));
+      setSharesError(getApiErrorMessage(err, t('Active sharing could not be loaded.')));
     }
   }, []);
 
@@ -49,50 +51,50 @@ export const MorePage: React.FC = () => {
     setBusy(true);
     try {
       await sharingApi.revokeQR(revoking.id);
-      showToast('Access revoked. The doctor can no longer open your records with that pass.');
+      showToast(t('Access revoked. The doctor can no longer open your records with that pass.'));
       setRevoking(null);
       await loadShares();
     } catch (err) {
-      showToast(getApiErrorMessage(err, 'Revoking failed. Please try again.'), 'error');
+      showToast(getApiErrorMessage(err, t('Revoking failed. Please try again.')), 'error');
     } finally {
       setBusy(false);
     }
   };
 
   const details: Array<[string, string | undefined | null]> = [
-    ['Name', user?.full_name],
-    ['Role', ROLE_LABEL[user?.role || ''] || user?.role],
-    ['Mobile', user?.phone_number],
-    ['Email', user?.email],
+    [t('Name'), user?.full_name],
+    [t('Role'), t(ROLE_LABEL[user?.role || ''] || user?.role || '')],
+    [t('Mobile'), user?.phone_number],
+    [t('Email'), user?.email],
     ...(user?.role === 'PATIENT' && user.health_profile
       ? ([
-          ['Blood group', user.health_profile.blood_group === 'UNKNOWN' ? 'Not known' : user.health_profile.blood_group],
-          ['Allergies', user.health_profile.known_allergies],
-          ['Emergency contact', user.health_profile.emergency_contact_phone || 'Not added'],
+          [t('Blood group'), user.health_profile.blood_group === 'UNKNOWN' ? t('Not known') : user.health_profile.blood_group],
+          [t('Allergies'), displayAllergies(user.health_profile.known_allergies)],
+          [t('Emergency contact'), user.health_profile.emergency_contact_phone || t('Not added')],
         ] as Array<[string, string]>)
       : []),
     ...(user?.role === 'DOCTOR'
       ? ([
-          ['BM&DC registration', user?.bmdc_number || 'Not on file'],
-          ['Verification', user?.is_verified_practitioner ? 'Verified' : 'Pending'],
-          ['Chambers', (user?.clinics || []).map((c) => `${c.name}${c.branch ? `, ${c.branch}` : ''}`).join('; ') || 'None'],
+          [t('BM&DC registration'), user?.bmdc_number || t('Not on file')],
+          [t('Verification'), user?.is_verified_practitioner ? t('Verified') : t('Pending')],
+          [t('Chambers'), (user?.clinics || []).map((c) => `${c.name}${c.branch ? `, ${c.branch}` : ''}`).join('; ') || t('None')],
         ] as Array<[string, string]>)
       : []),
     ...(user?.role === 'ASSISTANT' || user?.role === 'ADMIN'
       ? ([
-          ['Clinic', user?.clinic_name ? `${user.clinic_name}${user.clinic_branch ? `, ${user.clinic_branch}` : ''}` : 'None'],
-          ['Desk', user?.desk_serial || '—'],
+          [t('Clinic'), user?.clinic_name ? `${user.clinic_name}${user.clinic_branch ? `, ${user.clinic_branch}` : ''}` : t('None')],
+          [t('Desk'), user?.desk_serial || '—'],
         ] as Array<[string, string]>)
       : []),
   ];
 
   return (
     <main className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-5">
-      <h1 className="text-page-title text-slate-900">{t('more_title')}</h1>
+      <h1 className="text-page-title text-slate-900">{t('Account & settings')}</h1>
 
       <section className="bg-white rounded-card border border-slate-200 p-5">
         <h2 className="text-card-title text-slate-900 flex items-center gap-2 mb-3">
-          <UserIcon className="w-5 h-5 text-medivault-primary" /> {t('profile')}
+          <UserIcon className="w-5 h-5 text-medivault-primary" /> {t('Profile')}
         </h2>
         <dl className="grid grid-cols-1 sm:grid-cols-[180px_1fr] gap-x-4 gap-y-2 text-body">
           {details.map(([k, v]) => (
@@ -104,17 +106,17 @@ export const MorePage: React.FC = () => {
         </dl>
         {isPatient && (
           <Link to="/patient/profile" className="mt-3 inline-flex items-center gap-1 text-label text-medivault-primaryDark hover:underline">
-            Edit profile <ChevronRight className="w-4 h-4" />
+            {t('Edit profile')} <ChevronRight className="w-4 h-4" />
           </Link>
         )}
       </section>
 
       <section className="bg-white rounded-card border border-slate-200 p-5">
         <h2 className="text-card-title text-slate-900 flex items-center gap-2">
-          <Globe className="w-5 h-5 text-medivault-primary" /> {t('language_label')}
+          <Globe className="w-5 h-5 text-medivault-primary" /> {t('Language')}
         </h2>
-        <p className="text-secondary text-slate-500 mt-1 mb-3">{t('language_help')}</p>
-        <div role="radiogroup" aria-label={t('language_label')} className="flex flex-wrap gap-2">
+        <p className="text-secondary text-slate-500 mt-1 mb-3">{t('Menus and labels. Your records keep their original wording.')}</p>
+        <div role="radiogroup" aria-label={t('Language')} className="flex flex-wrap gap-2">
           {(
             [
               ['en', 'English'],
@@ -142,56 +144,56 @@ export const MorePage: React.FC = () => {
 
       {isPatient && (
         <Link to="/patient/family" className="block bg-white rounded-card border border-slate-200 p-5 hover:bg-slate-50">
-          <span className="text-card-title text-slate-900">Family profiles</span>
-          <span className="block text-secondary text-slate-500">Keep records for children, parents or a spouse separate from yours.</span>
+          <span className="text-card-title text-slate-900">{t('Family profiles')}</span>
+          <span className="block text-secondary text-slate-500">{t('Keep records for children, parents or a spouse separate from yours.')}</span>
         </Link>
       )}
 
       {isPatient && (
         <section className="bg-white rounded-card border border-slate-200 p-5">
           <h2 className="text-card-title text-slate-900 flex items-center gap-2 mb-3">
-            <ShieldCheck className="w-5 h-5 text-medivault-primary" /> {t('active_sharing')}
+            <ShieldCheck className="w-5 h-5 text-medivault-primary" /> {t('Active sharing')}
           </h2>
           {sharesError ? (
             <ErrorRetry message={sharesError} onRetry={loadShares} />
           ) : shares === null ? (
             <LoadingBlock />
           ) : shares.length === 0 ? (
-            <p className="text-secondary text-slate-500">{t('no_active_shares')}</p>
+            <p className="text-secondary text-slate-500">{t('No doctor currently has access to your records.')}</p>
           ) : (
             <ul className="divide-y divide-slate-100">
               {shares.map((sh) => (
                 <li key={sh.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <p className="text-body font-semibold text-slate-900">
-                      {sh.doctor_name ? `Dr. ${sh.doctor_name.replace(/^Dr\.?\s*/i, '')}` : 'Not yet opened by a doctor'}
-                      {sh.doctor_bmdc ? <span className="text-caption text-slate-500"> · BM&DC {sh.doctor_bmdc}</span> : null}
+                      {sh.doctor_name ? t('Dr. {0}', sh.doctor_name.replace(/^Dr\.?\s*/i, '')) : t('Not yet opened by a doctor')}
+                      {sh.doctor_bmdc ? <span className="text-caption text-slate-500"> {t('· BM&DC {0}', sh.doctor_bmdc)}</span> : null}
                     </p>
                     <p className="text-caption text-slate-500 flex items-center gap-1">
-                      <Clock className="w-3 h-3" /> Expires {new Date(sh.expires_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      <Clock className="w-3 h-3" /> {t('Expires {0}', new Date(sh.expires_at).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' }))}
                     </p>
                   </div>
                   <button
                     onClick={() => setRevoking(sh)}
                     className="px-4 min-h-touch rounded-xl border border-rose-200 text-rose-700 text-label hover:bg-rose-50"
                   >
-                    Revoke access
+                    {t('Revoke access')}
                   </button>
                 </li>
               ))}
             </ul>
           )}
           <Link to="/patient/sharing" className="mt-2 inline-flex items-center gap-1 text-label text-medivault-primaryDark hover:underline">
-            <History className="w-4 h-4" /> Sharing history and who viewed what
+            <History className="w-4 h-4" /> {t('Sharing history and who viewed what')}
           </Link>
         </section>
       )}
 
-      <nav aria-label="Privacy and help" className="bg-white rounded-card border border-slate-200 divide-y divide-slate-100">
+      <nav aria-label={t('Privacy and help')} className="bg-white rounded-card border border-slate-200 divide-y divide-slate-100">
         {(
           [
-            [`${base}/privacy`, Lock, 'Privacy & your data', 'Who can see what, AI processing, getting or deleting your data'],
-            [`${base}/help`, LifeBuoy, 'Help', 'Short answers to common questions'],
+            [`${base}/privacy`, Lock, t('Privacy & your data'), t('Who can see what, AI processing, getting or deleting your data')],
+            [`${base}/help`, LifeBuoy, t('Help'), t('Short answers to common questions')],
           ] as const
         ).map(([to, Icon, label, hint]) => (
           <Link key={to} to={to} className="flex items-center gap-3 p-4 hover:bg-slate-50">
@@ -208,7 +210,7 @@ export const MorePage: React.FC = () => {
       {isPatient && (
         <section className="p-4 rounded-card border border-rose-200 bg-rose-50 text-rose-900 text-secondary flex items-start gap-2">
           <Siren className="w-5 h-5 shrink-0" />
-          <span>{t('emergency_note')}</span>
+          <span>{t('MediVault is not an emergency service. If symptoms are severe, seek urgent help — in Bangladesh call 999.')}</span>
         </section>
       )}
 
@@ -216,20 +218,20 @@ export const MorePage: React.FC = () => {
         onClick={() => setLogoutOpen(true)}
         className="w-full min-h-touch rounded-xl border border-slate-200 bg-white text-rose-700 text-label hover:bg-rose-50 flex items-center justify-center gap-2"
       >
-        <LogOut className="w-4 h-4" /> {t('logout')}
+        <LogOut className="w-4 h-4" /> {t('Log Out')}
       </button>
 
       <LogoutDialog isOpen={logoutOpen} onClose={() => setLogoutOpen(false)} />
       <ConfirmDialog
         isOpen={!!revoking}
-        title="Revoke this doctor's access?"
-        confirmLabel="Revoke now"
+        title={t('Revoke this doctor\'s access?')}
+        confirmLabel={t('Revoke now')}
         tone="danger"
         busy={busy}
         onConfirm={revoke}
         onCancel={() => setRevoking(null)}
       >
-        The doctor will immediately lose access to the records shared with this pass.
+        {t('The doctor will immediately lose access to the records shared with this pass.')}
       </ConfirmDialog>
     </main>
   );

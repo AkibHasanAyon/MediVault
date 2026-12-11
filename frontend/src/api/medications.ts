@@ -14,13 +14,28 @@ export interface MedicationReminder {
   notification_enabled: boolean;
 }
 
+/** One scheduled dose in GET /medications/today/ (`doses`). */
+export interface TodayDose {
+  medication_id: string;
+  medication_name: string;
+  strength: string;
+  dosage_pattern?: string;
+  reminder_id: string;
+  reminder_time: string; // e.g. "08:00 AM"
+  raw_time?: string;
+  label?: string;
+  status: 'PENDING' | 'TAKEN' | 'SKIPPED' | 'SNOOZED';
+  refill_remaining_doses?: number | null;
+  logged_at?: string | null;
+}
+
 export interface TodayMedicationsResponse {
   date: string;
   adherence_percentage?: number | null; // null when no doses are scheduled today
   doses_taken?: number;
   total_scheduled?: number;
   total_doses?: number;
-  doses?: any[];
+  doses?: TodayDose[];
   schedule?: {
     morning: MedicationReminder[];
     noon: MedicationReminder[];

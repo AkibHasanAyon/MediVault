@@ -14,6 +14,7 @@ from apps.common.permissions import is_verified_doctor
 from apps.sharing.services.scope import active_share_for
 from .services.interaction_service import DrugInteractionService
 from .services.prescription_pdf import PrescriptionPDFBuilder
+from apps.common.i18n import tr
 
 logger = logging.getLogger('medivault.prescriptions')
 
@@ -48,7 +49,7 @@ class PrescriptionViewSet(viewsets.ModelViewSet):
     def create(self, request, *args, **kwargs):
         if not is_verified_doctor(request.user):
             return Response(
-                {"error": "Only registered and verified doctors can issue digital prescriptions."},
+                {"error": tr("Only registered and verified doctors can issue digital prescriptions.")},
                 status=status.HTTP_403_FORBIDDEN
             )
         serializer = self.get_serializer(data=request.data, context={'request': request})
@@ -59,7 +60,7 @@ class PrescriptionViewSet(viewsets.ModelViewSet):
         detail_data = PrescriptionDetailSerializer(prescription, context={'request': request}).data
         return Response({
             "success": True,
-            "message": "Digital prescription successfully created and synced to patient roster.",
+            "message": tr("Digital prescription successfully created and synced to patient roster."),
             "data": detail_data
         }, status=status.HTTP_201_CREATED)
 
@@ -105,7 +106,7 @@ class PrescriptionViewSet(viewsets.ModelViewSet):
             shared = is_verified_doctor(user) and active_share_for(user.doctor_profile, patient_id) is not None
             if not (own or shared):
                 return Response(
-                    {"error": "No active consultation authorization for this patient."},
+                    {"error": tr("No active consultation authorization for this patient.")},
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
@@ -125,7 +126,7 @@ class PrescriptionViewSet(viewsets.ModelViewSet):
         }
         if not interactions:
             response["status"] = "NO_KNOWN_INTERACTION"
-            response["message"] = (
+            response["message"] = tr(
                 "No interaction found in MediVault's limited reference table. Comprehensive "
                 "interaction checking is unavailable — verify manually before prescribing."
             )

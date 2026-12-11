@@ -19,6 +19,9 @@ class TestPhase9ClinicalDataAndVitalsSafety:
 
     def test_hypoglycemia_trigger(self):
         """Logging glucose < 3.9 mmol/L flags danger and creates HYPOGLYCEMIA alert."""
+        # The stored instruction is written in the patient's saved language (T10.26); check the English text.
+        self.patient_profile.user.preferred_language = 'en'
+        self.patient_profile.user.save(update_fields=['preferred_language'])
         res = self.client.post('/api/v1/health-logs/blood-glucose/', {
             "glucose_value_mmol": "2.9",
             "reading_type": "FASTING",

@@ -18,7 +18,12 @@ def get_user_from_token(token_string: str):
         user_id = access_token.get('user_id')
         if not user_id:
             return AnonymousUser()
-        return User.objects.select_related('patient_profile', 'doctor_profile').get(id=user_id)
+        user = User.objects.select_related('patient_profile', 'doctor_profile').get(id=user_id)
+        from apps.accounts.deletion import is_pending_deletion
+        # Deactivated accounts and accounts awaiting deletion (T10.100) get no live updates.
+        if not user.is_active or is_pending_deletion(user):
+            return AnonymousUser()
+        return user
     except (InvalidToken, TokenError, User.DoesNotExist, Exception):
         return AnonymousUser()
 

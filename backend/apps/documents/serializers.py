@@ -3,6 +3,7 @@ from .models import MedicalDocument, DocumentEntity
 from apps.patients.models import FamilyMember
 from .validators import validate_medical_document_file
 from .utils import convert_heic_to_jpeg_if_needed
+from apps.common.i18n import tr
 
 class DocumentEntitySerializer(serializers.ModelSerializer):
     class Meta:
@@ -53,7 +54,7 @@ class MedicalDocumentUploadSerializer(serializers.ModelSerializer):
             request = self.context.get('request')
             patient_profile = request.user.patient_profile
             if not FamilyMember.objects.filter(id=value, primary_account=patient_profile).exists():
-                raise serializers.ValidationError("Designated family member profile not found under your account.")
+                raise serializers.ValidationError(tr("Designated family member profile not found under your account."))
         return value
 
     def create(self, validated_data):
@@ -123,7 +124,7 @@ class MedicalDocumentDetailSerializer(serializers.ModelSerializer):
         if value is not None:
             owner = self.instance.patient if self.instance else getattr(self.context.get('request').user, 'patient_profile', None)
             if owner is None or value.primary_account_id != owner.id:
-                raise serializers.ValidationError("Family member not found on your account.")
+                raise serializers.ValidationError(tr("Family member not found on your account."))
         return value
 
     def get_file_url(self, obj):

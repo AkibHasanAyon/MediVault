@@ -3,6 +3,7 @@ from rest_framework import serializers
 from .models import Appointment, PreAppointmentSummary, QueueEntry
 from apps.clinics.models import Clinic
 from apps.doctors.models import DoctorProfile
+from apps.common.i18n import tr
 
 class PreAppointmentSummarySerializer(serializers.ModelSerializer):
     class Meta:
@@ -62,29 +63,29 @@ class AppointmentSerializer(serializers.ModelSerializer):
         request = self.context.get('request')
         owner = getattr(getattr(request, 'user', None), 'patient_profile', None)
         if value is not None and (owner is None or value.primary_account_id != owner.id):
-            raise serializers.ValidationError("Family member not found on your account.")
+            raise serializers.ValidationError(tr("Family member not found on your account."))
         return value
 
     def validate(self, attrs):
         if self.instance is not None:
             if 'family_member' in attrs and attrs['family_member'] != self.instance.family_member:
-                raise serializers.ValidationError({"family_member": "Cannot be changed after booking; cancel and book again."})
+                raise serializers.ValidationError({"family_member": tr("Cannot be changed after booking; cancel and book again.")})
             for field in ('doctor', 'clinic'):
                 if field in attrs and attrs[field] != getattr(self.instance, field):
-                    raise serializers.ValidationError({field: "Cannot be changed after booking; cancel and book again."})
+                    raise serializers.ValidationError({field: tr("Cannot be changed after booking; cancel and book again.")})
             return attrs
 
         # New booking: a verified doctor who holds a chamber at that clinic, on a day that hasn't passed.
         from django.utils import timezone
         doctor, clinic, day = attrs.get('doctor'), attrs.get('clinic'), attrs.get('scheduled_date')
         if doctor is not None and not doctor.is_verified_practitioner:
-            raise serializers.ValidationError({"doctor": "This doctor's registration is not verified yet."})
+            raise serializers.ValidationError({"doctor": tr("This doctor's registration is not verified yet.")})
         if doctor is not None and clinic is not None and not doctor.clinic_associations.filter(clinic=clinic).exists():
-            raise serializers.ValidationError({"clinic": "This doctor does not hold a chamber at the selected clinic."})
+            raise serializers.ValidationError({"clinic": tr("This doctor does not hold a chamber at the selected clinic.")})
         if clinic is not None and not clinic.is_active:
-            raise serializers.ValidationError({"clinic": "This clinic is not taking appointments."})
+            raise serializers.ValidationError({"clinic": tr("This clinic is not taking appointments.")})
         if day is not None and day < timezone.localdate():
-            raise serializers.ValidationError({"scheduled_date": "Choose today or a future date."})
+            raise serializers.ValidationError({"scheduled_date": tr("Choose today or a future date.")})
         # One active booking per person, doctor and day.
         request = self.context.get('request')
         patient = getattr(getattr(request, 'user', None), 'patient_profile', None)
@@ -93,7 +94,7 @@ class AppointmentSerializer(serializers.ModelSerializer):
             status=Appointment.Status.BOOKED,
         ).exists():
             raise serializers.ValidationError(
-                {"scheduled_date": "There is already a booking with this doctor on this day. Cancel it first to change the time."})
+                {"scheduled_date": tr("There is already a booking with this doctor on this day. Cancel it first to change the time.")})
         return attrs
 
 
@@ -151,7 +152,7 @@ class AssignTokenSerializer(serializers.Serializer):
         elif cleaned.startswith('8801'):
             cleaned = '+' + cleaned
         if not re.match(r'^(?:\+8801|01)[3-9]\d{8}$', cleaned):
-            raise serializers.ValidationError("Enter a valid Bangladesh mobile phone number (e.g. 01712345678 or +8801712345678).")
+            raise serializers.ValidationError(tr("Enter a valid Bangladesh mobile phone number (e.g. 01712345678 or +8801712345678)."))
         # Standardize to international format
         if cleaned.startswith('01'):
             cleaned = '+88' + cleaned

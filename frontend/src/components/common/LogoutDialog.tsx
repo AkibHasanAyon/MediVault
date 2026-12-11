@@ -2,8 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useAuth } from '../../context/AuthContext';
-import { useLanguage } from '../../context/LanguageContext';
 import { sharingApi } from '../../api/sharing';
+import { t } from '../../i18n';
 
 interface LogoutDialogProps {
   isOpen: boolean;
@@ -16,7 +16,6 @@ interface LogoutDialogProps {
  */
 export const LogoutDialog: React.FC<LogoutDialogProps> = ({ isOpen, onClose }) => {
   const { user, logout } = useAuth();
-  const { t } = useLanguage();
   const navigate = useNavigate();
   const [activeShares, setActiveShares] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -41,19 +40,18 @@ export const LogoutDialog: React.FC<LogoutDialogProps> = ({ isOpen, onClose }) =
   return (
     <ConfirmDialog
       isOpen={isOpen}
-      title={t('logout_title')}
-      confirmLabel={t('logout')}
-      cancelLabel={t('stay_signed_in')}
+      title={t('Log out of MediVault?')}
+      confirmLabel={t('Log Out')}
+      cancelLabel={t('Stay signed in')}
       tone="danger"
       busy={busy}
       onConfirm={confirm}
       onCancel={onClose}
     >
-      <p>{t('logout_body')}</p>
+      <p>{t('This closes your workspace on this device.')}</p>
       {user?.role === 'PATIENT' && activeShares !== null && activeShares > 0 && (
         <p className="mt-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-secondary">
-          {activeShares === 1 ? 'A doctor still has' : `${activeShares} doctors still have`} access to your shared records.
-          Logging out does not end that access — it lasts until the pass expires unless you revoke it.
+          {t('{0} access to your shared records. Logging out does not end that access — it lasts until the pass expires unless you revoke it.', activeShares === 1 ? t('A doctor still has') : t('{0} doctors still have', activeShares))}
         </p>
       )}
     </ConfirmDialog>

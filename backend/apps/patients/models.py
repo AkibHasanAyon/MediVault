@@ -3,6 +3,7 @@ from django.db import models
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
 from apps.common.models import TimeStampedUUIDModel
+from apps.common.i18n import tr
 
 class PatientProfile(TimeStampedUUIDModel):
     class BloodGroup(models.TextChoices):
@@ -66,7 +67,7 @@ class FamilyMember(TimeStampedUUIDModel):
             current_count = FamilyMember.objects.filter(primary_account=self.primary_account).count()
             if current_count >= self.MAX_FAMILY_MEMBERS:
                 raise ValidationError(
-                    f"A primary account cannot manage more than {self.MAX_FAMILY_MEMBERS} family member profiles."
+                    tr("A primary account cannot manage more than {0} family member profiles.", self.MAX_FAMILY_MEMBERS)
                 )
 
     def save(self, *args, **kwargs):

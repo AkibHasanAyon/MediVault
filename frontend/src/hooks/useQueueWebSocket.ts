@@ -5,7 +5,7 @@ export interface QueueWebSocketEvent {
   clinic_id: string;
   doctor_id?: string | null;
   timestamp: string;
-  data: any;
+  data: unknown;
 }
 
 const MIN_RETRY_MS = 1_000;
@@ -114,7 +114,7 @@ export function useQueueWebSocket(
     };
   }, [clinicId, doctorId]);
 
-  const sendAction = useCallback((action: string, payload: Record<string, any> = {}) => {
+  const sendAction = useCallback((action: string, payload: Record<string, unknown> = {}) => {
     if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
       socketRef.current.send(JSON.stringify({ action, ...payload }));
     }

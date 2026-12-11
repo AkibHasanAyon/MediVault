@@ -12,6 +12,7 @@ import { Scan, Stethoscope, Wifi, WifiOff, AlertTriangle } from 'lucide-react';
 import { PendingApprovalCard } from '../../components/common/PendingApprovalCard';
 import { useAuth } from '../../context/AuthContext';
 import { getApiErrorMessage } from '../../utils/apiError';
+import { t } from '../../i18n';
 
 export const DoctorChamberPage: React.FC = () => {
   const { user } = useAuth();
@@ -40,7 +41,7 @@ export const DoctorChamberPage: React.FC = () => {
       }
     } catch (err) {
       setQueueData(null);
-      setQueueError(getApiErrorMessage(err, 'Could not load your queue.'));
+      setQueueError(getApiErrorMessage(err, t('Could not load your queue.')));
     }
   }, []);
 
@@ -59,8 +60,8 @@ export const DoctorChamberPage: React.FC = () => {
     setActionError(null);
     try {
       await action();
-    } catch (err: any) {
-      setActionError(getApiErrorMessage(err, 'Queue action failed. Please try again.'));
+    } catch (err) {
+      setActionError(getApiErrorMessage(err, t('Queue action failed. Please try again.')));
     }
     loadQueue();
   };
@@ -96,7 +97,7 @@ export const DoctorChamberPage: React.FC = () => {
     selectedEntry && scan && selectedEntry.patient === scan.patient.id ? selectedEntry.clinic : clinicId;
 
   return (
-    <div className="flex-1 flex flex-col">
+    <main className="flex-1 flex flex-col">
 
       {/* Doctor Action Bar */}
       <div className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex flex-wrap gap-3 items-center justify-between">
@@ -104,15 +105,15 @@ export const DoctorChamberPage: React.FC = () => {
           <Stethoscope className="w-5 h-5 text-medivault-primary" />
           <div>
             <h2 className="text-sm font-bold text-medivault-navy">
-              Chamber Consultation Desk • {user?.full_name}
+              {t('Chamber Consultation Desk • {0}', user?.full_name)}
             </h2>
             <p className="text-[11px] text-slate-500">
-              {user?.bmdc_number ? `BM&DC Reg: ${user.bmdc_number}` : 'BM&DC number not on file'}
+              {user?.bmdc_number ? t('BM&DC Reg: {0}', user.bmdc_number) : t('BM&DC number not on file')}
               {clinic
                 ? ` • ${clinic.name}${clinic.branch ? `, ${clinic.branch}` : ''}${
-                    clinic.chamber_number ? ` • Chamber ${clinic.chamber_number}` : ''
+                    clinic.chamber_number ? t(' • Chamber {0}', clinic.chamber_number) : ''
                   }`
-                : ' • No clinic chamber assigned'}
+                : t(' • No clinic chamber assigned')}
             </p>
           </div>
         </div>
@@ -124,12 +125,12 @@ export const DoctorChamberPage: React.FC = () => {
               {isConnected ? (
                 <>
                   <Wifi className="w-3.5 h-3.5 text-emerald-500" />
-                  <span className="text-emerald-700">Live Queue Synced</span>
+                  <span className="text-emerald-700">{t('Live Queue Synced')}</span>
                 </>
               ) : (
                 <>
                   <WifiOff className="w-3.5 h-3.5 text-slate-400" />
-                  <span className="text-slate-500">Connecting...</span>
+                  <span className="text-slate-500">{t('Connecting...')}</span>
                 </>
               )}
             </div>
@@ -141,17 +142,16 @@ export const DoctorChamberPage: React.FC = () => {
             className="flex items-center space-x-1.5 px-4 py-2 bg-medivault-navy text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition shadow-sm disabled:opacity-50"
           >
             <Scan className="w-4 h-4 text-teal-400" />
-            <span>Scan Patient QR Pass</span>
+            <span>{t('Scan Patient QR Pass')}</span>
           </button>
         </div>
       </div>
 
       {isUnverified ? (
         <div className="max-w-xl w-full mx-auto mt-10 px-4">
-          <PendingApprovalCard title="BM&DC verification pending">
+          <PendingApprovalCard title={t('BM&DC verification pending')}>
             <p>
-              Your registration {user?.bmdc_number ? `(${user.bmdc_number}) ` : ''}is being checked by a MediVault administrator.
-              Patient records, the chamber queue and prescribing unlock once your account is approved.
+              {t('Your registration {0}is being checked by a MediVault administrator. Patient records, the chamber queue and prescribing unlock once your account is approved.', user?.bmdc_number ? `(${user.bmdc_number}) ` : '')}
             </p>
           </PendingApprovalCard>
         </div>
@@ -179,7 +179,7 @@ export const DoctorChamberPage: React.FC = () => {
             {actionError && (
               <div className="p-3 rounded-xl border border-rose-200 bg-rose-50 text-xs text-rose-800 flex items-start justify-between gap-2">
                 <span>{actionError}</span>
-                <button onClick={() => setActionError(null)} className="font-bold" aria-label="Dismiss">
+                <button onClick={() => setActionError(null)} className="font-bold" aria-label={t('Dismiss')}>
                   ×
                 </button>
               </div>
@@ -196,24 +196,22 @@ export const DoctorChamberPage: React.FC = () => {
                 <div className="flex items-start gap-2">
                   <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
                   <div>
-                    <p className="font-bold">Patient mismatch</p>
+                    <p className="font-bold">{t('Patient mismatch')}</p>
                     <p className="text-xs mt-1">
-                      The selected queue token is <strong>{selectedEntry?.token_display} · {selectedEntry?.patient_name}</strong>,
-                      but the records you unlocked belong to <strong>{scan?.patient.name}</strong>. A prescription can only be
-                      written for the patient who shared their records.
+                      {t('The selected queue token is')} <strong>{selectedEntry?.token_display} · {selectedEntry?.patient_name}</strong>{t(', but the records you unlocked belong to')} <strong>{scan?.patient.name}</strong>{t('. A prescription can only be written for the patient who shared their records.')}
                     </p>
                     <div className="flex flex-wrap gap-2 mt-3">
                       <button
                         onClick={() => setMismatchConfirmedFor(mismatchKey)}
                         className="px-3 py-1.5 rounded-lg bg-amber-600 text-white text-xs font-bold hover:bg-amber-700"
                       >
-                        Continue with {scan?.patient.name}
+                        {t('Continue with {0}', scan?.patient.name)}
                       </button>
                       <button
                         onClick={() => setIsScannerOpen(true)}
                         className="px-3 py-1.5 rounded-lg border border-amber-400 text-amber-900 text-xs font-bold hover:bg-amber-100"
                       >
-                        Scan {selectedEntry?.patient_name}'s pass instead
+                        {t('Scan {0}\'s pass instead', selectedEntry?.patient_name)}
                       </button>
                     </div>
                   </div>
@@ -232,10 +230,9 @@ export const DoctorChamberPage: React.FC = () => {
               />
             ) : !shareActive ? (
               <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-slate-400">
-                <p className="text-sm font-semibold text-slate-600">Prescription writer locked</p>
+                <p className="text-sm font-semibold text-slate-600">{t('Prescription writer locked')}</p>
                 <p className="text-xs text-slate-500 mt-1">
-                  Scan the patient's consultation QR pass first. Prescriptions can only be written while the patient's
-                  share is active.
+                  {t('Scan the patient\'s consultation QR pass first. Prescriptions can only be written while the patient\'s share is active.')}
                 </p>
               </div>
             ) : null}
@@ -252,6 +249,6 @@ export const DoctorChamberPage: React.FC = () => {
           setMismatchConfirmedFor(null);
         }}
       />
-    </div>
+    </main>
   );
 };

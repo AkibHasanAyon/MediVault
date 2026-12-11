@@ -1,4 +1,5 @@
 import { apiClient } from './client';
+import { getLanguage } from '../i18n';
 
 export interface UserProfile {
   id: string;
@@ -56,6 +57,8 @@ export interface AuthTokens {
   access: string;
   refresh: string;
   user: UserProfile;
+  /** True when this sign-in cancelled a requested account deletion (T10.100). */
+  deletion_cancelled?: boolean;
 }
 
 export interface RegisterPayload {
@@ -72,6 +75,9 @@ export interface RegisterPayload {
   blood_group?: string;
   date_of_birth?: string;
 }
+
+/** sessionStorage key: when a requested account deletion happens, shown on the login page (T10.100). */
+export const DELETION_DUE_KEY = 'medivault_deletion_due_at';
 
 export const authApi = {
   requestOtp: async (identifier: string) => {
@@ -90,8 +96,20 @@ export const authApi = {
     return data.data ? data.data : data;
   },
 
+  /** Account deletion (T10.100): email a confirmation code to the signed-in patient. */
+  requestDeletionCode: async (): Promise<void> => {
+    await apiClient.post('/auth/delete-account/code/');
+  },
+
+  /** Confirm with the emailed code: the account is locked now and deleted after `grace_days`. */
+  confirmDeletion: async (otpCode: string): Promise<{ deletion_due_at: string; grace_days: number }> => {
+    const { data } = await apiClient.post('/auth/delete-account/', { otp_code: otpCode });
+    return data.data;
+  },
+
   register: async (payload: RegisterPayload) => {
-    const { data } = await apiClient.post('/auth/register/', payload);
+    // The new account starts in the language the person is using now.
+    const { data } = await apiClient.post('/auth/register/', { preferred_language: getLanguage(), ...payload });
     return data;
   },
 

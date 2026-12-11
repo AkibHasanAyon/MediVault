@@ -4,6 +4,7 @@ import { EmptyState, ErrorRetry, LoadingBlock } from '../../components/common/St
 import { prescriptionsApi, PrescriptionSummary } from '../../api/prescriptions';
 import { getApiErrorMessage } from '../../utils/apiError';
 import { useToast } from '../../context/ToastContext';
+import { t, pl, dateLocale } from '../../i18n';
 
 /** Doctor prescription history (Designs D14): everything this doctor has signed, with PDFs. */
 export const DoctorPrescriptionsPage: React.FC = () => {
@@ -18,7 +19,7 @@ export const DoctorPrescriptionsPage: React.FC = () => {
       setItems(await prescriptionsApi.listPrescriptions());
       setError(null);
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Prescriptions could not be loaded.'));
+      setError(getApiErrorMessage(err, t('Prescriptions could not be loaded.')));
     }
   }, []);
 
@@ -43,7 +44,7 @@ export const DoctorPrescriptionsPage: React.FC = () => {
     try {
       await prescriptionsApi.downloadPdf(id);
     } catch (err) {
-      showToast(getApiErrorMessage(err, 'Could not download the PDF.'), 'error');
+      showToast(getApiErrorMessage(err, t('Could not download the PDF.')), 'error');
     } finally {
       setDownloading(null);
     }
@@ -53,15 +54,15 @@ export const DoctorPrescriptionsPage: React.FC = () => {
     <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-page-title text-slate-900 flex items-center gap-2">
-          <ClipboardList className="w-6 h-6 text-medivault-primary" /> Prescriptions
+          <ClipboardList className="w-6 h-6 text-medivault-primary" /> {t('Prescriptions')}
         </h1>
         <label className="relative w-full sm:w-72">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search patient, diagnosis or medicine"
-            aria-label="Search prescriptions"
+            placeholder={t('Search patient, diagnosis or medicine')}
+            aria-label={t('Search prescriptions')}
             className="w-full pl-9 pr-3 min-h-touch rounded-xl border border-slate-200 text-body bg-white"
           />
         </label>
@@ -69,11 +70,11 @@ export const DoctorPrescriptionsPage: React.FC = () => {
 
       {error && <ErrorRetry message={error} onRetry={load} />}
       {items === null && !error ? (
-        <LoadingBlock label="Loading prescriptions…" />
+        <LoadingBlock label={t('Loading prescriptions…')} />
       ) : filtered.length === 0 ? (
         <EmptyState
-          title={query ? 'No prescriptions match your search' : 'No prescriptions yet'}
-          description={query ? undefined : 'Prescriptions you sign in the chamber appear here.'}
+          title={query ? t('No prescriptions match your search') : t('No prescriptions yet')}
+          description={query ? undefined : t('Prescriptions you sign in the chamber appear here.')}
         />
       ) : (
         <ul className="space-y-3">
@@ -83,10 +84,7 @@ export const DoctorPrescriptionsPage: React.FC = () => {
                 <p className="text-card-title text-slate-900">{rx.patient_name}</p>
                 <p className="text-secondary text-slate-600">{rx.diagnosis}</p>
                 <p className="text-caption text-slate-500 mt-1">
-                  {new Date(rx.created_at).toLocaleString()} · {rx.medications.length} medicine
-                  {rx.medications.length === 1 ? '' : 's'}
-                  {rx.clinic_name ? ` · ${rx.clinic_name}` : ''}
-                  {rx.follow_up_date ? ` · Follow-up ${rx.follow_up_date}` : ''}
+                  {t('{0} · {1} medicine{2}{3}{4}', new Date(rx.created_at).toLocaleString(dateLocale()), rx.medications.length, pl(rx.medications.length), rx.clinic_name ? ` · ${rx.clinic_name}` : '', rx.follow_up_date ? t(' · Follow-up {0}', rx.follow_up_date) : '')}
                 </p>
                 <p className="text-caption text-slate-500 mt-1 truncate">
                   {rx.medications.map((m) => `${m.brand_name} ${m.strength} (${m.frequency})`).join(' · ')}
@@ -97,7 +95,7 @@ export const DoctorPrescriptionsPage: React.FC = () => {
                 disabled={downloading === rx.id}
                 className="px-4 min-h-touch rounded-xl bg-slate-900 text-white text-label hover:bg-slate-800 disabled:opacity-50 flex items-center gap-2"
               >
-                <FileDown className="w-4 h-4" /> {downloading === rx.id ? 'Preparing…' : 'PDF'}
+                <FileDown className="w-4 h-4" /> {downloading === rx.id ? t('Preparing…') : 'PDF'}
               </button>
             </li>
           ))}

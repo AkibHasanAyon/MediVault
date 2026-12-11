@@ -4,6 +4,7 @@ import { authApi } from '../../api/auth';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { NOTIFICATIONS_REFRESH_EVENT } from './NotificationBell';
+import { t } from '../../i18n';
 
 /**
  * Shown to doctors and clinic assistants until a MediVault administrator approves them (T10.52).
@@ -21,9 +22,9 @@ export const PendingApprovalCard: React.FC<{ title: string; children: React.Reac
       updateUser({ ...user, ...profile });
       const approved = profile.role === 'DOCTOR' ? profile.is_verified_practitioner : profile.desk_active;
       if (approved) window.dispatchEvent(new Event(NOTIFICATIONS_REFRESH_EVENT));
-      showToast(approved ? 'Your account is approved.' : 'Still waiting for approval.', approved ? 'success' : 'info');
+      showToast(approved ? t('Your account is approved.') : t('Still waiting for approval.'), approved ? 'success' : 'info');
     } catch {
-      showToast('Could not check right now. Try again shortly.', 'error');
+      showToast(t('Could not check right now. Try again shortly.'), 'error');
     } finally {
       setChecking(false);
     }
@@ -41,7 +42,7 @@ export const PendingApprovalCard: React.FC<{ title: string; children: React.Reac
           disabled={checking}
           className="inline-flex items-center gap-2 px-4 min-h-touch rounded-xl border border-slate-300 text-label text-slate-800 hover:bg-slate-50 disabled:opacity-60"
         >
-          <RefreshCw className={`w-4 h-4 ${checking ? 'animate-spin' : ''}`} /> {checking ? 'Checking…' : 'Check again'}
+          <RefreshCw className={`w-4 h-4 ${checking ? 'animate-spin' : ''}`} /> {checking ? t('Checking…') : t('Check again')}
         </button>
       </div>
     </section>

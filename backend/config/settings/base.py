@@ -78,6 +78,8 @@ MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    # Activates the request's language (Accept-Language, set by the web app) for server text: T10.26.
+    'django.middleware.locale.LocaleMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
@@ -130,6 +132,8 @@ AUTH_PASSWORD_VALIDATORS = [
 
 # Internationalization
 LANGUAGE_CODE = 'en-us'
+# The languages MediVault's server text comes in (apps/common/i18n.py). No header = English.
+LANGUAGES = [('en', 'English'), ('bn', 'Bangla')]
 TIME_ZONE = 'Asia/Dhaka'
 USE_I18N = True
 USE_TZ = True
@@ -153,12 +157,15 @@ NUM_PROXIES = env.int('DJANGO_NUM_PROXIES', default=0)
 REST_FRAMEWORK = {
     'NUM_PROXIES': NUM_PROXIES,
     'DEFAULT_AUTHENTICATION_CLASSES': (
-        'rest_framework_simplejwt.authentication.JWTAuthentication',
+        # SimpleJWT, plus the lock on accounts awaiting deletion (T10.100).
+        'apps.accounts.authentication.MediVaultJWTAuthentication',
     ),
     'DEFAULT_PERMISSION_CLASSES': (
         'rest_framework.permissions.IsAuthenticated',
     ),
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+    # DRF's built-in messages in Bangla when the request asks for it (T10.26).
+    'EXCEPTION_HANDLER': 'apps.common.exceptions.exception_handler',
     'DEFAULT_THROTTLE_CLASSES': [
         'rest_framework.throttling.AnonRateThrottle',
         'rest_framework.throttling.UserRateThrottle',
@@ -183,6 +190,7 @@ SIMPLE_JWT = {
     'SIGNING_KEY': SECRET_KEY,
     'AUTH_HEADER_TYPES': ('Bearer',),
     'AUTH_TOKEN_CLASSES': ('rest_framework_simplejwt.tokens.AccessToken',),
+    'USER_AUTHENTICATION_RULE': 'apps.accounts.authentication.user_authentication_rule',
     'TOKEN_TYPE_CLAIM': 'token_type',
     'JTI_CLAIM': 'jti',
 }
@@ -222,6 +230,11 @@ CELERY_BEAT_SCHEDULE = {
     'generate-monthly-health-reports-1st-of-month': {
         'task': 'apps.reports.tasks.generate_monthly_health_reports',
         'schedule': crontab(day_of_month='1', hour='1', minute='0'),
+    },
+    # T10.100: carry out account deletions whose 14-day grace period has ended.
+    'purge-deleted-accounts-daily': {
+        'task': 'apps.accounts.tasks.purge_due_account_deletions',
+        'schedule': crontab(hour='3', minute='30'),
     },
     'dispatch-follow-up-reminders-daily': {
         'task': 'apps.prescriptions.tasks.dispatch_scheduled_follow_up_reminders',

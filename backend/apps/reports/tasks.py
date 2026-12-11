@@ -36,7 +36,8 @@ def generate_monthly_health_reports(force: bool = False):
         MonthlyHealthReport.objects.filter(report_year=target_year, report_month=target_month)
         .values_list('patient_id', flat=True)
     )
-    patients = PatientProfile.objects.select_related('user').exclude(id__in=already_done)
+    patients = (PatientProfile.objects.select_related('user').exclude(id__in=already_done)
+                .filter(user__deletion_requested_at__isnull=True))  # not for accounts being deleted (T10.100)
 
     generated_count = 0
     for patient in patients:

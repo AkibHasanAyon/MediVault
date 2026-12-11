@@ -24,6 +24,7 @@ from apps.appointments.services.queue_state import (
     QueueTransitionError, transition_entry, estimate_wait_minutes, wait_estimate,
 )
 from apps.notifications.services import MessagingService
+from apps.common.i18n import tr
 
 User = get_user_model()
 logger = logging.getLogger('medivault.appointments')
@@ -102,15 +103,15 @@ class QueueMessageView(APIView):
     def get(self, request, pk):
         entry = self._entry(request, pk)
         if entry is None:
-            return Response({"error": "Queue entry not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"error": tr("Queue entry not found.")}, status=status.HTTP_404_NOT_FOUND)
         return Response({"success": True, "data": self._payload(entry)})
 
     def post(self, request, pk):
         entry = self._entry(request, pk)
         if entry is None:
-            return Response({"error": "Queue entry not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"error": tr("Queue entry not found.")}, status=status.HTTP_404_NOT_FOUND)
         if entry.state not in (QueueEntry.State.WAITING, QueueEntry.State.CALLED_IN):
-            return Response({"error": "Messages can only be resent while the patient is waiting."}, status=status.HTTP_409_CONFLICT)
+            return Response({"error": tr("Messages can only be resent while the patient is waiting.")}, status=status.HTTP_409_CONFLICT)
         estimate = wait_estimate(entry.clinic_id, entry.doctor_id, entry.queue_date)
         notify_token_issued(entry, entry.patient.user, estimate)
         return Response({"success": True, "data": self._payload(entry)})
@@ -126,7 +127,7 @@ def resolve_scoped_clinic_id(request, requested_clinic_id=None):
     if is_approved_assistant(request.user):
         own = request.user.assistant_profile.clinic_id
         if requested_clinic_id and str(requested_clinic_id) != str(own):
-            return None, Response({"error": "You can only manage your own clinic's queue."}, status=status.HTTP_403_FORBIDDEN)
+            return None, Response({"error": tr("You can only manage your own clinic's queue.")}, status=status.HTTP_403_FORBIDDEN)
         return own, None
     return requested_clinic_id, None
 
@@ -155,12 +156,12 @@ class AssignQueueTokenView(APIView):
         # 1. Resolve doctor
         doctor = DoctorProfile.objects.select_related('user').filter(id=doctor_id).first()
         if doctor is None:
-            return Response({"error": "Doctor not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"error": tr("Doctor not found.")}, status=status.HTTP_404_NOT_FOUND)
         if not doctor.is_verified_practitioner:
             # Patients must not be queued for a doctor whose BM&DC registration is unconfirmed.
             return Response(
                 {"code": "DOCTOR_NOT_VERIFIED",
-                 "error": f"{doctor.user.full_name}'s BM&DC registration is not verified yet, so tokens cannot be issued."},
+                 "error": tr("{0}'s BM&DC registration is not verified yet, so tokens cannot be issued.", doctor.user.full_name)},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -171,15 +172,15 @@ class AssignQueueTokenView(APIView):
         if not clinic_id:
             assoc = doctor.clinic_associations.first()
             if not assoc:
-                return Response({"error": "clinic_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+                return Response({"error": tr("clinic_id is required.")}, status=status.HTTP_400_BAD_REQUEST)
             clinic_id = assoc.clinic_id
         clinic = Clinic.objects.filter(id=clinic_id).first()
         if clinic is None:
-            return Response({"error": "Clinic not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"error": tr("Clinic not found.")}, status=status.HTTP_404_NOT_FOUND)
         # A token is a slot in one doctor's chamber at this clinic; refuse doctors who don't sit here.
         if not doctor.clinic_associations.filter(clinic_id=clinic.id).exists():
             return Response(
-                {"error": f"{doctor.user.full_name} does not hold a chamber at {clinic.name}."},
+                {"error": tr("{0} does not hold a chamber at {1}.", doctor.user.full_name, clinic.name)},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -194,9 +195,9 @@ class AssignQueueTokenView(APIView):
                 try:
                     validate_email(patient_email)
                 except DjangoValidationError:
-                    return Response({"patient_email": ["Enter a valid email address."]}, status=status.HTTP_400_BAD_REQUEST)
+                    return Response({"patient_email": [tr("Enter a valid email address.")]}, status=status.HTTP_400_BAD_REQUEST)
                 if User.objects.filter(email__iexact=patient_email).exists():
-                    return Response({"patient_email": ["This email already belongs to another MediVault account."]},
+                    return Response({"patient_email": [tr("This email already belongs to another MediVault account.")]},
                                     status=status.HTTP_400_BAD_REQUEST)
             patient_user = User.objects.create_user(
                 phone_number=patient_phone,
@@ -211,7 +212,7 @@ class AssignQueueTokenView(APIView):
         else:
             if patient_user.role != User.Role.PATIENT:
                 # Never turn a doctor/assistant/admin account into a patient record.
-                return Response({"error": "This phone number belongs to a staff account, not a patient."}, status=status.HTTP_400_BAD_REQUEST)
+                return Response({"error": tr("This phone number belongs to a staff account, not a patient.")}, status=status.HTTP_400_BAD_REQUEST)
             if not hasattr(patient_user, 'patient_profile'):
                 patient_profile = PatientProfile.objects.create(
                     user=patient_user,
@@ -226,7 +227,7 @@ class AssignQueueTokenView(APIView):
             family_member = FamilyMember.objects.filter(id=family_member_id, primary_account=patient_profile).first()
             if family_member is None:
                 # Never fall back to the account holder: the token would be for the wrong person.
-                return Response({"family_member_id": ["This family profile does not belong to this patient."]},
+                return Response({"family_member_id": [tr("This family profile does not belong to this patient.")]},
                                 status=status.HTTP_400_BAD_REQUEST)
 
         # 5. Resolve Appointment if given
@@ -237,9 +238,9 @@ class AssignQueueTokenView(APIView):
                 id=appointment_id, clinic=clinic, doctor=doctor, patient=patient_profile
             ).first()
             if appointment is None:
-                return Response({"error": "Appointment not found for this patient, doctor and clinic."}, status=status.HTTP_400_BAD_REQUEST)
+                return Response({"error": tr("Appointment not found for this patient, doctor and clinic.")}, status=status.HTTP_400_BAD_REQUEST)
             if QueueEntry.objects.filter(appointment=appointment).exists():
-                return Response({"error": "This appointment has already been checked in."}, status=status.HTTP_409_CONFLICT)
+                return Response({"error": tr("This appointment has already been checked in.")}, status=status.HTTP_409_CONFLICT)
 
         # 6. Wait estimate from completed-visit averages (PRD AS-4)
         today = timezone.localdate()
@@ -258,7 +259,7 @@ class AssignQueueTokenView(APIView):
         if duplicate is not None:
             return Response({
                 "code": "ALREADY_IN_QUEUE",
-                "error": f"{duplicate.token_display} is already active for this patient with this doctor today.",
+                "error": tr("{0} is already active for this patient with this doctor today.", duplicate.token_display),
                 "existing_token": duplicate.token_display,
             }, status=status.HTTP_409_CONFLICT)
 
@@ -291,7 +292,7 @@ class AssignQueueTokenView(APIView):
                 entry = None
         if entry is None:
             return Response(
-                {"error": "Another token was issued at the same moment. Please try again."},
+                {"error": tr("Another token was issued at the same moment. Please try again.")},
                 status=status.HTTP_409_CONFLICT,
             )
 
@@ -311,7 +312,7 @@ class AssignQueueTokenView(APIView):
 
         return Response({
             "success": True,
-            "message": f"Serial token {entry.token_display} issued successfully.",
+            "message": tr("Serial token {0} issued successfully.", entry.token_display),
             "data": entry_data,
             "position_in_queue": waiting_count + 1,
             "estimated_wait_minutes": estimated_wait_minutes,
@@ -381,7 +382,7 @@ class UpdateQueueStatusView(APIView):
             entries = entries.filter(clinic_id=request.user.assistant_profile.clinic_id)
         entry = entries.filter(id=pk).first()
         if entry is None:
-            return Response({"error": "Queue entry not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"error": tr("Queue entry not found.")}, status=status.HTTP_404_NOT_FOUND)
 
         serializer = QueueStatusUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -410,7 +411,7 @@ class UpdateQueueStatusView(APIView):
 
         return Response({
             "success": True,
-            "message": f"Queue status updated to {new_state}.",
+            "message": tr("Queue status updated to {0}.", new_state),
             "data": entry_data,
         }, status=status.HTTP_200_OK)
 

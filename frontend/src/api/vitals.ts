@@ -1,42 +1,76 @@
 import { apiClient } from './client';
 import { profileQuery, profileBody } from './profile';
 
+/** The server's own reading assessment (alert_engine), using the patient's effective ranges. */
+export interface ServerAssessment {
+  is_out_of_range?: boolean;
+  is_emergency?: boolean;
+  warning_title?: string;
+  warning_message?: string;
+  recommendation?: string;
+  [key: string]: unknown;
+}
+
+export type GlucoseContext = 'FASTING' | 'POST_MEAL' | 'BEDTIME' | 'RANDOM';
+
+/** As BloodGlucoseLogSerializer returns it. `context` is accepted on save only; reads carry `reading_type`. */
 export interface GlucoseLog {
   id: string;
-  glucose_value_mmol: number;
-  glucose_value_mgdl: number;
-  context: 'FASTING' | 'POST_MEAL' | 'BEDTIME' | 'RANDOM';
+  glucose_value_mmol: number | string;
+  reading_type: GlucoseContext;
   recorded_at: string;
   is_danger: boolean;
   is_out_of_range?: boolean;
   warning_message?: string;
   recommendation?: string;
-  clinical_assessment?: any;
+  clinical_assessment?: ServerAssessment;
   notes?: string;
+  family_member_name?: string | null;
 }
 
+/** As BloodPressureLogSerializer returns it. */
 export interface BloodPressureLog {
   id: string;
   systolic_mmHg: number;
   diastolic_mmHg: number;
-  pulse_bpm: number;
+  pulse_bpm: number | null;
   recorded_at: string;
-  is_danger: boolean;
+  is_crisis?: boolean;
   bp_stage?: string;
-  staging_display?: string;
   is_out_of_range?: boolean;
   warning_message?: string;
   recommendation?: string;
-  clinical_assessment?: any;
+  clinical_assessment?: ServerAssessment;
+  notes?: string;
+  family_member_name?: string | null;
 }
 
+/** As WeightLogSerializer returns it. */
 export interface WeightLog {
   id: string;
-  weight_kg: number;
-  height_cm: number;
-  bmi: number;
+  weight_kg: number | string;
+  height_cm: number | string | null;
+  bmi: number | string | null;
   bmi_category?: string;
   recorded_at: string;
+  notes?: string;
+}
+
+/** As PulseLogSerializer returns it. */
+export interface PulseLog {
+  id: string;
+  pulse_bpm: number;
+  at_rest: boolean | null;
+  recorded_at: string;
+  notes?: string;
+}
+
+/** What each Trends kind returns. */
+export interface RangeLogs {
+  glucose: GlucoseLog;
+  'blood-pressure': BloodPressureLog;
+  weight: WeightLog;
+  pulse: PulseLog;
 }
 
 export interface DangerAlert {
@@ -123,7 +157,7 @@ export const vitalsApi = {
     notes?: string;
     /** ISO time the reading was taken; defaults to now on the server. */
     recorded_at?: string;
-  }) => {
+  }): Promise<GlucoseLog> => {
     const payload = {
       glucose_value_mmol: log.glucose_value_mmol ?? (log.unit === 'mgdl' ? undefined : log.glucose_value),
       glucose_value_mgdl: log.glucose_value_mgdl ?? (log.unit === 'mgdl' ? log.glucose_value : undefined),
@@ -146,7 +180,7 @@ export const vitalsApi = {
   },
 
   /** pulse_bpm is optional: never send a value the patient did not enter. */
-  logBP: async (log: { systolic_mmHg: number; diastolic_mmHg: number; pulse_bpm?: number; recorded_at?: string; notes?: string }) => {
+  logBP: async (log: { systolic_mmHg: number; diastolic_mmHg: number; pulse_bpm?: number; recorded_at?: string; notes?: string }): Promise<BloodPressureLog> => {
     const payload: Record<string, unknown> = { systolic_mmHg: log.systolic_mmHg, diastolic_mmHg: log.diastolic_mmHg };
     if (log.notes) payload.notes = log.notes;
     if (log.pulse_bpm != null && Number.isFinite(log.pulse_bpm)) payload.pulse_bpm = log.pulse_bpm;
@@ -173,7 +207,7 @@ export const vitalsApi = {
   },
 
   /** Readings of one kind within a date range, for Trends (newest first). */
-  getRange: async <T = any>(kind: 'glucose' | 'blood-pressure' | 'weight' | 'pulse', start: string, end: string): Promise<T[]> => {
+  getRange: async <K extends keyof RangeLogs>(kind: K, start: string, end: string): Promise<RangeLogs[K][]> => {
     const { data } = await apiClient.get(`/health-logs/${kind}/?start_date=${start}&end_date=${end}${profileQuery('&')}`);
     return data.results || data.data || data;
   },

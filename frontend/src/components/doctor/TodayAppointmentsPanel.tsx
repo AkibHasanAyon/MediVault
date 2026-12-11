@@ -3,6 +3,7 @@ import { CalendarDays, ChevronDown, ChevronUp, ClipboardList } from 'lucide-reac
 import { appointmentsApi, Appointment, PreVisitSummary } from '../../api/appointments';
 import { ErrorRetry } from '../common/States';
 import { getApiErrorMessage } from '../../utils/apiError';
+import { t, msg } from '../../i18n';
 
 const todayIso = () => {
   const d = new Date();
@@ -10,11 +11,11 @@ const todayIso = () => {
 };
 
 const STATUS: Record<string, string> = {
-  BOOKED: 'Booked',
-  ARRIVED: 'Checked in',
-  IN_CONSULTATION: 'In consultation',
-  COMPLETED: 'Seen',
-  NO_SHOW: 'Did not attend',
+  BOOKED: msg('Booked'),
+  ARRIVED: msg('Checked in'),
+  IN_CONSULTATION: msg('In consultation'),
+  COMPLETED: msg('Seen'),
+  NO_SHOW: msg('Did not attend'),
 };
 
 /**
@@ -39,7 +40,7 @@ export const TodayAppointmentsPanel: React.FC<{ showEmpty?: boolean }> = ({ show
       );
       setError(null);
     } catch (err) {
-      setError(getApiErrorMessage(err, "Today's appointments could not be loaded."));
+      setError(getApiErrorMessage(err, t('Today\'s appointments could not be loaded.')));
     }
   }, []);
 
@@ -69,7 +70,7 @@ export const TodayAppointmentsPanel: React.FC<{ showEmpty?: boolean }> = ({ show
     // In the chamber an empty panel is just noise; the dashboard says so explicitly.
     return showEmpty ? (
       <section className="bg-white rounded-card border border-slate-200 p-4 sm:p-5 text-secondary text-slate-600">
-        No booked appointments for today. Walk-ins appear in the chamber queue.
+        {t('No booked appointments for today. Walk-ins appear in the chamber queue.')}
       </section>
     ) : null;
   }
@@ -77,7 +78,7 @@ export const TodayAppointmentsPanel: React.FC<{ showEmpty?: boolean }> = ({ show
   return (
     <section className="bg-white rounded-card border border-slate-200 p-4 sm:p-5">
       <h3 className="text-card-title text-slate-900 flex items-center gap-2 mb-3">
-        <CalendarDays className="w-5 h-5 text-medivault-primary" /> Booked for today ({items.length})
+        <CalendarDays className="w-5 h-5 text-medivault-primary" /> {t('Booked for today ({0})', items.length)}
       </h3>
       <ul className="divide-y divide-slate-100">
         {items.map((a) => {
@@ -93,19 +94,19 @@ export const TodayAppointmentsPanel: React.FC<{ showEmpty?: boolean }> = ({ show
                 <span>
                   <span className="block text-body font-semibold text-slate-900">
                     {a.patient_name}
-                    {a.family_member_name ? ` (for ${a.family_member_name})` : ''}
+                    {a.family_member_name ? t(' (for {0})', a.family_member_name) : ''}
                   </span>
                   <span className="block text-caption text-slate-500">
-                    {a.slot_time ? a.slot_time.slice(0, 5) : 'No time chosen'} · {a.clinic_name} · {STATUS[a.status] || a.status}
+                    {a.slot_time ? a.slot_time.slice(0, 5) : t('No time chosen')} · {a.clinic_name} · {t(STATUS[a.status] || a.status)}
                   </span>
                 </span>
                 <span className="flex items-center gap-2 text-caption text-slate-600">
                   {a.pre_summary ? (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200">
-                      <ClipboardList className="w-3 h-3" /> Pre-visit answers
+                      <ClipboardList className="w-3 h-3" /> {t('Pre-visit answers')}
                     </span>
                   ) : (
-                    <span className="text-slate-400">No pre-visit answers</span>
+                    <span className="text-slate-400">{t('No pre-visit answers')}</span>
                   )}
                   {openId === a.id ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                 </span>
@@ -113,26 +114,26 @@ export const TodayAppointmentsPanel: React.FC<{ showEmpty?: boolean }> = ({ show
               {openId === a.id && (
                 <div className="mt-2 p-3 rounded-xl bg-slate-50 border border-slate-200 text-secondary text-slate-700 space-y-2">
                   {!a.pre_summary ? (
-                    <p>The patient has not answered the pre-visit questions.</p>
+                    <p>{t('The patient has not answered the pre-visit questions.')}</p>
                   ) : s === undefined ? (
-                    <p>Loading…</p>
+                    <p>{t('Loading…')}</p>
                   ) : s === 'error' || s === null ? (
-                    <p>The answers could not be loaded.</p>
+                    <p>{t('The answers could not be loaded.')}</p>
                   ) : (
                     <>
                       <p>
-                        <strong>Reason:</strong> {s.primary_concern}
+                        <strong>{t('Reason:')}</strong> {s.primary_concern}
                       </p>
                       <p>
-                        <strong>Symptoms:</strong> {s.reported_symptoms}
+                        <strong>{t('Symptoms:')}</strong> {s.reported_symptoms}
                       </p>
                       <p>
-                        <strong>Medicine side effects:</strong> {s.medication_side_effects || 'None reported'}
+                        <strong>{t('Medicine side effects:')}</strong> {s.medication_side_effects || t('None reported')}
                       </p>
                       <p className="pt-2 text-caption font-semibold text-slate-600">{label}</p>
                       <p className="whitespace-pre-line">{body.join('\n').trim()}</p>
                       <p className="text-caption text-slate-500">
-                        Full records, the brief and prescribing need the patient's QR pass.
+                        {t('Full records, the brief and prescribing need the patient\'s QR pass.')}
                       </p>
                     </>
                   )}

@@ -4,6 +4,7 @@ import logging
 from channels.generic.websocket import AsyncWebsocketConsumer
 from channels.layers import get_channel_layer
 from asgiref.sync import async_to_sync
+from django.core.serializers.json import DjangoJSONEncoder
 from django.utils import timezone
 from channels.db import database_sync_to_async
 
@@ -206,6 +207,15 @@ class ClinicQueueConsumer(AsyncWebsocketConsumer):
         return results
 
 
+def _json_safe(data):
+    """
+    Serializer output can hold UUID, datetime or Decimal objects (e.g. PrimaryKeyRelatedField). The
+    Redis layer cannot pack those and the consumer json.dumps() the payload, so an unconverted value
+    silently drops the whole update. Convert once, here, to plain JSON types.
+    """
+    return json.loads(json.dumps(data, cls=DjangoJSONEncoder))
+
+
 async def async_broadcast_queue_event(clinic_id, event_type: str, data: dict, doctor_id=None):
     """
     Asynchronous utility function to broadcast queue events across Redis Channel Layer.
@@ -220,7 +230,7 @@ async def async_broadcast_queue_event(clinic_id, event_type: str, data: dict, do
         "clinic_id": str(clinic_id),
         "doctor_id": str(doctor_id) if doctor_id else None,
         "timestamp": timezone.now().isoformat(),
-        "data": data,
+        "data": _json_safe(data),
     }
 
     message = {
@@ -254,7 +264,7 @@ def broadcast_queue_event(clinic_id, event_type: str, data: dict, doctor_id=None
         "clinic_id": str(clinic_id),
         "doctor_id": str(doctor_id) if doctor_id else None,
         "timestamp": timezone.now().isoformat(),
-        "data": data,
+        "data": _json_safe(data),
     }
 
     message = {

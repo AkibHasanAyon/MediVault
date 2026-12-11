@@ -4,7 +4,8 @@ import { ArrowLeft } from 'lucide-react';
 import { authApi, HealthProfile } from '../../api/auth';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { getApiErrorMessage } from '../../utils/apiError';
+import { getApiErrorMessage, apiErrorInfo } from '../../utils/apiError';
+import { t } from '../../i18n';
 
 const BLOOD = ['UNKNOWN', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 const inputCls = 'w-full px-3 min-h-touch border rounded-xl text-body bg-white';
@@ -45,12 +46,12 @@ export const PatientProfileEditPage: React.FC = () => {
         emergency_contact_phone: form.emergency_contact_phone.trim() || null,
       });
       updateUser({ ...user!, ...profile });
-      showToast('Profile saved.');
+      showToast(t('Profile saved.'));
       navigate('/patient/more');
-    } catch (err: any) {
-      const e2 = err?.response?.data?.errors;
+    } catch (err) {
+      const e2 = apiErrorInfo(err).body.errors;
       if (e2 && typeof e2 === 'object') setErrors(e2);
-      else showToast(getApiErrorMessage(err, 'Your profile could not be saved.'), 'error');
+      else showToast(getApiErrorMessage(err, t('Your profile could not be saved.')), 'error');
     } finally {
       setSaving(false);
     }
@@ -62,64 +63,64 @@ export const PatientProfileEditPage: React.FC = () => {
   return (
     <main className="flex-1 max-w-2xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-5">
       <Link to="/patient/more" className="inline-flex items-center gap-1 text-label text-medivault-primaryDark hover:underline">
-        <ArrowLeft className="w-4 h-4" /> More
+        <ArrowLeft className="w-4 h-4" /> {t('More')}
       </Link>
-      <h1 className="text-page-title text-slate-900">Edit profile</h1>
+      <h1 className="text-page-title text-slate-900">{t('Edit profile')}</h1>
       <form onSubmit={save} className="bg-white rounded-card border border-slate-200 p-5 space-y-4" noValidate>
         <label className="block">
-          <span className="text-caption text-slate-600">Full name</span>
+          <span className="text-caption text-slate-600">{t('Full name')}</span>
           <input value={form.full_name} onChange={set('full_name')} autoComplete="name" className={cls('full_name')} />
           {err('full_name')}
         </label>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <label className="block">
-            <span className="text-caption text-slate-600">Date of birth</span>
+            <span className="text-caption text-slate-600">{t('Date of birth')}</span>
             <input type="date" value={form.date_of_birth} max={new Date().toISOString().slice(0, 10)} onChange={set('date_of_birth')} className={cls('date_of_birth')} />
             {err('date_of_birth')}
           </label>
           <label className="block">
-            <span className="text-caption text-slate-600">Gender</span>
+            <span className="text-caption text-slate-600">{t('Gender')}</span>
             <select value={form.gender} onChange={set('gender')} className={cls('gender')}>
-              <option value="MALE">Male</option>
-              <option value="FEMALE">Female</option>
-              <option value="OTHER">Other</option>
+              <option value="MALE">{t('Male')}</option>
+              <option value="FEMALE">{t('Female')}</option>
+              <option value="OTHER">{t('Other')}</option>
             </select>
           </label>
           <label className="block">
-            <span className="text-caption text-slate-600">Blood group</span>
+            <span className="text-caption text-slate-600">{t('Blood group')}</span>
             <select value={form.blood_group} onChange={set('blood_group')} className={cls('blood_group')}>
               {BLOOD.map((b) => (
-                <option key={b} value={b}>{b === 'UNKNOWN' ? 'Not known' : b}</option>
+                <option key={b} value={b}>{b === 'UNKNOWN' ? t('Not known') : b}</option>
               ))}
             </select>
           </label>
           <label className="block">
-            <span className="text-caption text-slate-600">Height (cm)</span>
+            <span className="text-caption text-slate-600">{t('Height (cm)')}</span>
             <input type="number" inputMode="decimal" min={30} max={250} step={0.5} value={form.height_cm} onChange={set('height_cm')} className={cls('height_cm')} />
             {err('height_cm')}
           </label>
         </div>
         <label className="block">
-          <span className="text-caption text-slate-600">Allergies (medicines, foods)</span>
-          <textarea value={form.known_allergies} onChange={set('known_allergies')} rows={2} placeholder="e.g. Penicillin; none if empty" className={`${cls('known_allergies')} py-2`} />
-          <span className="block text-caption text-slate-500">Doctors you share with see this in the 10-second brief.</span>
+          <span className="text-caption text-slate-600">{t('Allergies (medicines, foods)')}</span>
+          <textarea value={form.known_allergies} onChange={set('known_allergies')} rows={2} placeholder={t('e.g. Penicillin; none if empty')} className={`${cls('known_allergies')} py-2`} />
+          <span className="block text-caption text-slate-500">{t('Doctors you share with see this in the 10-second brief.')}</span>
           {err('known_allergies')}
         </label>
         <label className="block">
-          <span className="text-caption text-slate-600">Emergency contact mobile</span>
+          <span className="text-caption text-slate-600">{t('Emergency contact mobile')}</span>
           <input type="tel" inputMode="tel" value={form.emergency_contact_phone} onChange={set('emergency_contact_phone')} placeholder="01XXXXXXXXX" className={cls('emergency_contact_phone')} />
           {err('emergency_contact_phone')}
         </label>
         <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-secondary text-slate-700">
-          Mobile <strong>{user?.phone_number}</strong> · Email <strong>{user?.email || '—'}</strong>
-          <span className="block text-caption text-slate-500">Changing these needs verification; contact MediVault support.</span>
+          {t('Mobile')} <strong>{user?.phone_number}</strong> {t('· Email')} <strong>{user?.email || '—'}</strong>
+          <span className="block text-caption text-slate-500">{t('Changing these needs verification; contact MediVault support.')}</span>
         </div>
         <div className="flex justify-end gap-2">
           <Link to="/patient/more" className="px-4 min-h-touch inline-flex items-center rounded-xl border border-slate-300 text-label text-slate-700 hover:bg-slate-50">
-            Cancel
+            {t('Cancel')}
           </Link>
           <button type="submit" disabled={saving || form.full_name.trim().length < 2} className="px-5 min-h-touch rounded-xl bg-medivault-primary text-white text-label hover:bg-medivault-primaryDark disabled:bg-medivault-disabled disabled:text-medivault-disabledText">
-            {saving ? 'Saving…' : 'Save profile'}
+            {saving ? t('Saving…') : t('Save profile')}
           </button>
         </div>
       </form>

@@ -7,11 +7,12 @@ import { getApiErrorMessage } from '../../utils/apiError';
 import { useToast } from '../../context/ToastContext';
 import { alertRangesApi, AlertRanges } from '../../api/alertRanges';
 import { AlertRangesTable } from '../../components/patient/AlertRangesTable';
+import { t, msg, dateLocale } from '../../i18n';
 
 const ALERT_LABEL: Record<string, string> = {
-  HYPOGLYCEMIA: 'Low blood glucose',
-  HYPERGLYCEMIA: 'Very high blood glucose',
-  HYPERTENSIVE_CRISIS: 'Blood pressure crisis range',
+  HYPOGLYCEMIA: msg('Low blood glucose'),
+  HYPERGLYCEMIA: msg('Very high blood glucose'),
+  HYPERTENSIVE_CRISIS: msg('Blood pressure crisis range'),
 };
 
 type Filter = 'ALL' | 'OPEN' | 'SEEN';
@@ -43,7 +44,7 @@ export const PatientAlertsPage: React.FC = () => {
       setAlerts(await vitalsApi.listDangerAlerts());
       setError(null);
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Your alerts could not be loaded.'));
+      setError(getApiErrorMessage(err, t('Your alerts could not be loaded.')));
     }
   }, []);
 
@@ -57,7 +58,7 @@ export const PatientAlertsPage: React.FC = () => {
       await vitalsApi.acknowledgeDangerAlert(id);
       await load();
     } catch (err) {
-      showToast(getApiErrorMessage(err, 'Could not save. Please try again.'), 'error');
+      showToast(getApiErrorMessage(err, t('Could not save. Please try again.')), 'error');
     } finally {
       setBusyId(null);
     }
@@ -70,23 +71,22 @@ export const PatientAlertsPage: React.FC = () => {
     <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-page-title text-slate-900 flex items-center gap-2">
-          <ShieldAlert className="w-6 h-6 text-rose-600" /> Danger alerts
+          <ShieldAlert className="w-6 h-6 text-rose-600" /> {t('Danger alerts')}
         </h1>
         <a href="tel:999" className="flex items-center gap-2 px-4 min-h-touch rounded-xl bg-rose-600 text-white text-label hover:bg-rose-700">
-          <PhoneCall className="w-4 h-4" /> Call 999
+          <PhoneCall className="w-4 h-4" /> {t('Call 999')}
         </a>
       </div>
       <p className="text-secondary text-slate-600">
-        MediVault raises an alert when a reading you log is in a dangerous range. Alerts do not notify a doctor and are not
-        a diagnosis. If you feel severely unwell, call 999 or go to the nearest hospital — do not wait for the app.
+        {t('MediVault raises an alert when a reading you log is in a dangerous range. Alerts do not notify a doctor and are not a diagnosis. If you feel severely unwell, call 999 or go to the nearest hospital — do not wait for the app.')}
       </p>
 
-      <div role="tablist" aria-label="Filter alerts" className="flex gap-2">
+      <div role="tablist" aria-label={t('Filter alerts')} className="flex gap-2">
         {(
           [
-            ['ALL', 'All'],
-            ['OPEN', `Not yet seen (${openCount})`],
-            ['SEEN', 'Seen'],
+            ['ALL', t('All')],
+            ['OPEN', t('Not yet seen ({0})', openCount)],
+            ['SEEN', t('Seen')],
           ] as Array<[Filter, string]>
         ).map(([key, label]) => (
           <button
@@ -109,8 +109,8 @@ export const PatientAlertsPage: React.FC = () => {
       ) : shown.length === 0 ? (
         <EmptyState
           icon={<CheckCircle2 className="w-5 h-5" />}
-          title={filter === 'OPEN' ? 'No alerts waiting for you' : 'No danger alerts'}
-          description="Alerts appear here when a logged reading falls in one of the ranges below."
+          title={filter === 'OPEN' ? t('No alerts waiting for you') : t('No danger alerts')}
+          description={t('Alerts appear here when a logged reading falls in one of the ranges below.')}
         />
       ) : (
         <ul className="space-y-3">
@@ -122,13 +122,13 @@ export const PatientAlertsPage: React.FC = () => {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className={`text-card-title ${a.is_acknowledged ? 'text-slate-900' : 'text-rose-900'}`}>
-                    {ALERT_LABEL[a.alert_type] || a.alert_type} · {a.trigger_value}
+                    {t(ALERT_LABEL[a.alert_type] || a.alert_type)} · {a.trigger_value}
                   </p>
                   <p className="text-caption text-slate-500">
-                    {new Date(a.created_at).toLocaleString()}
+                    {new Date(a.created_at).toLocaleString(dateLocale())}
                     {a.family_member_name ? ` · ${a.family_member_name}` : ''} · {a.is_acknowledged
-                      ? `Seen${a.acknowledged_at ? ` ${new Date(a.acknowledged_at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}${a.acknowledged_by_name ? ` by ${a.acknowledged_by_name}` : ''}`
-                      : 'Not yet seen'}
+                      ? t('Seen{0}{1}', a.acknowledged_at ? ` ${new Date(a.acknowledged_at).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : '', a.acknowledged_by_name ? t(' by {0}', a.acknowledged_by_name) : '')
+                      : t('Not yet seen')}
                   </p>
                 </div>
                 {!a.is_acknowledged && (
@@ -137,7 +137,7 @@ export const PatientAlertsPage: React.FC = () => {
                     disabled={busyId === a.id}
                     className="px-4 min-h-touch rounded-xl border border-rose-300 bg-white text-rose-800 text-label hover:bg-rose-100 disabled:opacity-50"
                   >
-                    {busyId === a.id ? 'Saving…' : 'I have seen this'}
+                    {busyId === a.id ? t('Saving…') : t('I have seen this')}
                   </button>
                 )}
               </div>
@@ -149,31 +149,29 @@ export const PatientAlertsPage: React.FC = () => {
 
       <section id="ranges" className="bg-white rounded-card border border-slate-200 p-4 sm:p-5 space-y-3 scroll-mt-40" aria-labelledby="ranges-title">
         <h2 id="ranges-title" className="text-card-title text-slate-900 flex items-center gap-2">
-          <Info className="w-5 h-5 text-medivault-info" /> When MediVault warns you
+          <Info className="w-5 h-5 text-medivault-info" /> {t('When MediVault warns you')}
         </h2>
         {!ranges ? (
-          <p className="text-secondary text-slate-500">Loading your ranges…</p>
+          <p className="text-secondary text-slate-500">{t('Loading your ranges…')}</p>
         ) : (
           <>
             <p className="text-secondary text-slate-700">
               {ranges.is_custom ? (
                 <>
-                  <strong>{ranges.set_by_name || 'Your doctor'}</strong> set personal ranges for you
-                  {ranges.set_at ? ` on ${new Date(ranges.set_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}.
-                  {ranges.reason ? ` Reason: “${ranges.reason}”.` : ''} Only a doctor can change them, during a visit.
+                  <strong>{ranges.set_by_name || t('Your doctor')}</strong> {t('set personal ranges for you{0}.{1} Only a doctor can change them, during a visit.', ranges.set_at ? t(' on {0}', new Date(ranges.set_at).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' })) : '', ranges.reason ? t(' Reason: “{0}”.', ranges.reason) : '')}
                 </>
               ) : (
-                <>These are the general ranges. Your doctor can set personal ranges for you during a visit.</>
+                <>{t('These are the general ranges. Your doctor can set personal ranges for you during a visit.')}</>
               )}
             </p>
             <AlertRangesTable ranges={ranges} />
             {!ranges.is_custom && (
               <p className="text-caption text-slate-500">
-                With the general ranges, blood pressure warnings are graded in steps (elevated, stage 1, stage 2) from 121/81 mmHg.
+                {t('With the general ranges, blood pressure warnings are graded in steps (elevated, stage 1, stage 2) from 121/81 mmHg.')}
               </p>
             )}
             <p className="text-caption text-slate-500">
-              Warnings can be wrong if a reading was entered incorrectly. If you feel severely unwell, call 999 whatever the app shows.
+              {t('Warnings can be wrong if a reading was entered incorrectly. If you feel severely unwell, call 999 whatever the app shows.')}
             </p>
           </>
         )}

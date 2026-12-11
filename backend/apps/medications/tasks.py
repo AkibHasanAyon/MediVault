@@ -36,6 +36,8 @@ def dispatch_scheduled_medication_reminders():
         time_filter,
         is_enabled=True,
         medication__is_active=True,
+        # Locked for deletion or deleted (T10.100): no more reminders.
+        medication__patient__user__deletion_requested_at__isnull=True,
     ).select_related('medication__patient__user', 'medication__family_member')
 
     dispatched_count = 0

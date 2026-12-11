@@ -1,10 +1,15 @@
 import React, { useState } from 'react';
 import { Pill, Check, Clock, AlertTriangle, ShieldCheck, AlertCircle } from 'lucide-react';
-import { TodayMedicationsResponse, medicationsApi } from '../../api/medications';
+import { TodayMedicationsResponse, TodayDose, MedicationReminder, medicationsApi } from '../../api/medications';
 import { getApiErrorMessage } from '../../utils/apiError';
+import { doseSlotLabel } from '../../utils/labels';
+import { t, msg } from '../../i18n';
 
 /** PRD MED-4: a skipped dose must say why. */
-const SKIP_REASONS = ['Forgot', 'Side effects', 'Ran out of medicine', 'Felt unwell / could not take it', 'Doctor advised to stop'];
+const SKIP_REASONS = [msg('Forgot'), msg('Side effects'), msg('Ran out of medicine'), msg('Felt unwell / could not take it'), msg('Doctor advised to stop')];
+
+/** A dose from either response shape: the flat `doses` list, or the older morning/noon/night schedule. */
+type DoseRow = Partial<TodayDose & MedicationReminder>;
 
 interface MedicationTodayCardProps {
   scheduleData: TodayMedicationsResponse | null;
@@ -28,7 +33,7 @@ export const MedicationTodayCard: React.FC<MedicationTodayCardProps> = ({ schedu
       setOtherReason('');
       onRefresh();
     } catch (err) {
-      setError({ id: reminderId, message: getApiErrorMessage(err, 'Could not save this dose. Please try again.') });
+      setError({ id: reminderId, message: getApiErrorMessage(err, t('Could not save this dose. Please try again.')) });
     } finally {
       setBusyId(null);
     }
@@ -36,7 +41,7 @@ export const MedicationTodayCard: React.FC<MedicationTodayCardProps> = ({ schedu
 
   const finalReason = skipReason === 'Other' ? otherReason.trim() : skipReason;
 
-  const allDoses: any[] = (scheduleData?.doses && scheduleData.doses.length > 0)
+  const allDoses: DoseRow[] = (scheduleData?.doses && scheduleData.doses.length > 0)
     ? scheduleData.doses
     : [
         ...(scheduleData?.schedule?.morning || []),
@@ -50,9 +55,9 @@ export const MedicationTodayCard: React.FC<MedicationTodayCardProps> = ({ schedu
         <div>
           <h2 className="text-lg font-bold text-medivault-navy flex items-center space-x-2">
             <Pill className="w-5 h-5 text-medivault-primary" />
-            <span>Today's Medication Doses</span>
+            <span>{t('Today\'s Medication Doses')}</span>
           </h2>
-          <p className="text-xs text-slate-500">Scheduled times and daily adherence tracking</p>
+          <p className="text-xs text-slate-500">{t('Scheduled times and daily adherence tracking')}</p>
         </div>
         <div className="flex items-center space-x-2 bg-teal-50 px-3 py-1.5 rounded-xl border border-teal-100">
           <ShieldCheck className="w-4 h-4 text-medivault-primary" />
@@ -61,8 +66,8 @@ export const MedicationTodayCard: React.FC<MedicationTodayCardProps> = ({ schedu
               // Explicit denominator (design: "x of y"), never a bare percentage.
               const total = scheduleData?.total_doses ?? scheduleData?.total_scheduled;
               const taken = scheduleData?.doses_taken;
-              if (total == null || total === 0) return 'No doses scheduled today';
-              return `${taken ?? 0} of ${total} doses taken today`;
+              if (total == null || total === 0) return t('No doses scheduled today');
+              return t('{0} of {1} doses taken today', taken ?? 0, total);
             })()}
           </span>
         </div>
@@ -72,21 +77,21 @@ export const MedicationTodayCard: React.FC<MedicationTodayCardProps> = ({ schedu
       <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 mb-4 flex items-start space-x-2.5 text-xs text-amber-800">
         <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
         <p>
-          <strong>Missed a dose?</strong> Do not take extra to make up for it. Ask your doctor or pharmacist what to do for this medicine.
+          <strong>{t('Missed a dose?')}</strong> {t('Do not take extra to make up for it. Ask your doctor or pharmacist what to do for this medicine.')}
         </p>
       </div>
 
       {/* Doses List */}
       <div className="space-y-3">
         {allDoses.length === 0 ? (
-          <p className="text-sm text-slate-400 py-6 text-center">No medications scheduled for today</p>
+          <p className="text-sm text-slate-400 py-6 text-center">{t('No medications scheduled for today')}</p>
         ) : (
           allDoses.map((dose, idx) => {
             const doseId = dose.id || dose.reminder_id || `dose-${idx}`;
             const timeDisplay = dose.dose_time ? dose.dose_time.slice(0, 5) : dose.reminder_time || '';
             const brand = dose.brand_name || dose.medication_name || 'Medication';
             const generic = dose.generic_name || dose.medication_name || '';
-            const slot = dose.time_slot || dose.label || 'Daily';
+            const slot = doseSlotLabel(dose.time_slot || dose.label);
 
             return (
               <div
@@ -115,7 +120,7 @@ export const MedicationTodayCard: React.FC<MedicationTodayCardProps> = ({ schedu
                       {brand} {dose.strength && <span className="text-xs font-normal text-slate-500">({dose.strength})</span>}
                     </h4>
                     <p className="text-xs text-slate-400">
-                      {generic && `Generic: ${generic} • `}Slot: <strong>{slot}</strong> {timeDisplay && `(${timeDisplay})`}
+                      {t('{0}Slot:', generic && t('Generic: {0} • ', generic))} <strong>{slot}</strong> {timeDisplay && `(${timeDisplay})`}
                     </p>
                     {dose.instructions && (
                       <p className="text-[11px] text-teal-700 font-medium mt-0.5">{dose.instructions}</p>
@@ -136,7 +141,7 @@ export const MedicationTodayCard: React.FC<MedicationTodayCardProps> = ({ schedu
                         disabled={busyId === doseId}
                         className="px-2.5 py-1.5 text-xs text-slate-600 hover:text-rose-600 rounded-lg hover:bg-rose-50 border border-slate-200 disabled:opacity-50"
                       >
-                        Skip
+                        {t('Skip')}
                       </button>
                       <button
                         onClick={() => handleAction(doseId, 'TAKEN')}
@@ -144,7 +149,7 @@ export const MedicationTodayCard: React.FC<MedicationTodayCardProps> = ({ schedu
                         className="flex items-center space-x-1 px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700 shadow-sm disabled:opacity-50"
                       >
                         <Check className="w-3.5 h-3.5" />
-                        <span>Taken</span>
+                        <span>{t('Taken')}</span>
                       </button>
                     </>
                   ) : (
@@ -153,7 +158,7 @@ export const MedicationTodayCard: React.FC<MedicationTodayCardProps> = ({ schedu
                         dose.status === 'TAKEN' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
                       }`}
                     >
-                      {dose.status === 'TAKEN' ? 'Taken' : dose.status === 'SKIPPED' ? 'Skipped' : dose.status}
+                      {dose.status === 'TAKEN' ? t('Taken') : dose.status === 'SKIPPED' ? t('Skipped') : dose.status}
                     </span>
                   )}
                 </div>
@@ -161,9 +166,9 @@ export const MedicationTodayCard: React.FC<MedicationTodayCardProps> = ({ schedu
 
                 {skippingId === doseId && (
                   <div className="mt-3 pt-3 border-t border-slate-200 space-y-2">
-                    <p className="text-xs font-semibold text-slate-700">Why are you skipping this dose?</p>
+                    <p className="text-xs font-semibold text-slate-700">{t('Why are you skipping this dose?')}</p>
                     <div className="flex flex-wrap gap-1.5">
-                      {[...SKIP_REASONS, 'Other'].map((r) => (
+                      {[...SKIP_REASONS, msg('Other')].map((r) => (
                         <button
                           key={r}
                           type="button"
@@ -174,7 +179,7 @@ export const MedicationTodayCard: React.FC<MedicationTodayCardProps> = ({ schedu
                               : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                           }`}
                         >
-                          {r}
+                          {t(r)}
                         </button>
                       ))}
                     </div>
@@ -184,7 +189,7 @@ export const MedicationTodayCard: React.FC<MedicationTodayCardProps> = ({ schedu
                         maxLength={255}
                         value={otherReason}
                         onChange={(e) => setOtherReason(e.target.value)}
-                        placeholder="Tell us why"
+                        placeholder={t('Tell us why')}
                         className="w-full p-2 text-xs border border-slate-300 rounded-lg"
                       />
                     )}
@@ -195,14 +200,14 @@ export const MedicationTodayCard: React.FC<MedicationTodayCardProps> = ({ schedu
                         onClick={() => handleAction(doseId, 'SKIPPED', finalReason)}
                         className="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 disabled:opacity-50"
                       >
-                        {busyId === doseId ? 'Saving…' : 'Skip this dose'}
+                        {busyId === doseId ? t('Saving…') : t('Skip this dose')}
                       </button>
                       <button
                         type="button"
                         onClick={() => setSkippingId(null)}
                         className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50"
                       >
-                        Cancel
+                        {t('Cancel')}
                       </button>
                     </div>
                   </div>

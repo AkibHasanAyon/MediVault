@@ -125,6 +125,9 @@ class TestPhase4HealthMonitoringAndDangerAlerts:
         assert "Headache" in res.data["symptom_tags"]
 
     def test_danger_alert_hypoglycemia_trigger(self, api_client, patient_user):
+        # The stored instruction is written in the patient's saved language (T10.26); check the English text.
+        patient_user.preferred_language = 'en'
+        patient_user.save(update_fields=['preferred_language'])
         api_client.force_authenticate(user=patient_user)
 
         # Glucose 3.1 mmol/L (< 3.9 threshold)

@@ -4,6 +4,7 @@ import { queueApi, ClinicDisplayResponse } from '../../api/queue';
 import { useQueueWebSocket } from '../../hooks/useQueueWebSocket';
 import { Shield, Clock, Tv } from 'lucide-react';
 import { queueStateLabel } from '../../utils/queueLabels';
+import { t, dateLocale, getLanguage } from '../../i18n';
 
 const FALLBACK_REFRESH_MS = 30_000;
 
@@ -11,7 +12,7 @@ export const WaitingRoomTvPage: React.FC = () => {
   const { clinicId } = useParams();
   const [displayData, setDisplayData] = useState<ClinicDisplayResponse | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [currentTime, setCurrentTime] = useState<string>(new Date().toLocaleTimeString());
+  const [currentTime, setCurrentTime] = useState<string>(new Date().toLocaleTimeString(dateLocale()));
 
   const loadDisplay = async () => {
     if (!clinicId) return;
@@ -26,7 +27,7 @@ export const WaitingRoomTvPage: React.FC = () => {
 
   useEffect(() => {
     loadDisplay();
-    const clock = setInterval(() => setCurrentTime(new Date().toLocaleTimeString()), 1000);
+    const clock = setInterval(() => setCurrentTime(new Date().toLocaleTimeString(dateLocale())), 1000);
     // Safety net: refresh periodically even if the live connection is down.
     const refresh = setInterval(loadDisplay, FALLBACK_REFRESH_MS);
     return () => {
@@ -51,10 +52,10 @@ export const WaitingRoomTvPage: React.FC = () => {
           </div>
           <div>
             <h1 className="text-3xl font-black tracking-tight text-white">
-              {displayData?.clinic_name || 'MediVault Clinic'}
+              {displayData?.clinic_name || t('MediVault Clinic')}
             </h1>
             <p className="text-sm font-semibold text-teal-400 mt-0.5">
-              {displayData?.branch ? `${displayData.branch} • ` : ''}Live Chamber Serial Monitor
+              {t('{0}Live Chamber Serial Monitor', displayData?.branch ? `${displayData.branch} • ` : '')}
             </p>
           </div>
         </div>
@@ -65,12 +66,12 @@ export const WaitingRoomTvPage: React.FC = () => {
               {currentTime}
             </span>
             <span className="text-xs text-slate-400 font-medium">
-              {displayData?.date || new Date().toDateString()} (Dhaka)
+              {t('{0} (Dhaka)', displayData?.date || new Date().toLocaleDateString(dateLocale(), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))}
             </span>
           </div>
           <div
             className={`w-3 h-3 rounded-full ${isConnected ? 'bg-emerald-500 animate-ping' : 'bg-amber-500'}`}
-            title={isConnected ? 'Live updates connected' : 'Reconnecting — refreshing every 30 seconds'}
+            title={isConnected ? t('Live updates connected') : t('Reconnecting — refreshing every 30 seconds')}
           />
         </div>
       </header>
@@ -80,20 +81,20 @@ export const WaitingRoomTvPage: React.FC = () => {
         {loadFailed && !displayData ? (
           <div className="bg-slate-900/60 rounded-3xl border border-slate-800 p-12 text-center max-w-lg mx-auto">
             <Tv className="w-16 h-16 text-slate-600 mx-auto mb-4" />
-            <h2 className="text-2xl font-bold text-slate-300">Display unavailable</h2>
+            <h2 className="text-2xl font-bold text-slate-300">{t('Display unavailable')}</h2>
             <p className="text-sm text-slate-500 mt-2">
-              This clinic display could not be loaded. Check the display link with the clinic assistant desk.
+              {t('This clinic display could not be loaded. Check the display link with the clinic assistant desk.')}
             </p>
           </div>
         ) : !displayData?.chambers || displayData.chambers.length === 0 ? (
           <div className="bg-slate-900/60 rounded-3xl border border-slate-800 p-12 text-center max-w-lg mx-auto">
             <Tv className="w-16 h-16 text-slate-600 mx-auto mb-4 animate-pulse" />
-            <h2 className="text-2xl font-bold text-slate-300">No Active Chamber Consultations</h2>
+            <h2 className="text-2xl font-bold text-slate-300">{t('No Active Chamber Consultations')}</h2>
             <p className="text-sm text-slate-500 mt-2">
-              There are currently no active consultation queues or doctor sessions registered for this clinic today.
+              {t('There are currently no active consultation queues or doctor sessions registered for this clinic today.')}
             </p>
             <p className="text-xs text-teal-400 mt-4">
-              Waiting room display will update automatically in real-time when a doctor begins consultations.
+              {t('Waiting room display will update automatically in real-time when a doctor begins consultations.')}
             </p>
           </div>
         ) : (
@@ -119,13 +120,15 @@ export const WaitingRoomTvPage: React.FC = () => {
                 {/* Huge Serving Token */}
                 <div className="my-8 py-8 bg-slate-950/80 rounded-2xl border border-slate-800/80 flex flex-col items-center justify-center text-center">
                   <span className="text-xs font-extrabold uppercase tracking-widest text-slate-400 mb-2">
-                    NOW CONSULTING / বর্তমান সিরিয়াল
+                    {t('NOW CONSULTING / বর্তমান সিরিয়াল')}
                   </span>
                   <div className="text-7xl sm:text-8xl font-black font-mono text-emerald-400 tracking-wider animate-pulse">
                     {chamber.current_token}
                   </div>
                   <span className="text-xs font-bold mt-2 text-teal-300 uppercase tracking-widest">
-                    {queueStateLabel(chamber.current_state)} / {queueStateLabel(chamber.current_state, 'bn')}
+                    {getLanguage() === 'bn'
+                      ? queueStateLabel(chamber.current_state, 'bn')
+                      : `${queueStateLabel(chamber.current_state)} / ${queueStateLabel(chamber.current_state, 'bn')}`}
                   </span>
                 </div>
 
@@ -134,9 +137,9 @@ export const WaitingRoomTvPage: React.FC = () => {
                   <div className="flex items-center justify-between text-xs text-slate-400 font-bold uppercase tracking-wider mb-3">
                     <span className="flex items-center space-x-1.5">
                       <Clock className="w-4 h-4 text-slate-500" />
-                      <span>NEXT IN LINE / পরবর্তী সিরিয়াল:</span>
+                      <span>{t('NEXT IN LINE / পরবর্তী সিরিয়াল:')}</span>
                     </span>
-                    <span className="text-slate-500 font-normal">{chamber.waiting_count} waiting</span>
+                    <span className="text-slate-500 font-normal">{t('{0} waiting', chamber.waiting_count)}</span>
                   </div>
                   <div className="flex items-center space-x-3">
                     {chamber.upcoming_tokens.map((tok, idx) => (
@@ -157,8 +160,7 @@ export const WaitingRoomTvPage: React.FC = () => {
 
       {/* Footer Ticker */}
       <footer className="text-center py-3 bg-slate-900 rounded-2xl border border-slate-800 text-xs text-slate-400 font-medium">
-        অনুগ্রহ করে আপনার সিরিয়াল ডাকা হলে চেম্বারে প্রবেশ করুন। তথ্যের জন্য অ্যাসিস্ট্যান্ট ডেস্কে যোগাযোগ করুন।
-        (Please proceed to the chamber when your serial is called.)
+        {t('অনুগ্রহ করে আপনার সিরিয়াল ডাকা হলে চেম্বারে প্রবেশ করুন। তথ্যের জন্য অ্যাসিস্ট্যান্ট ডেস্কে যোগাযোগ করুন। (Please proceed to the chamber when your serial is called.)')}
       </footer>
     </div>
   );

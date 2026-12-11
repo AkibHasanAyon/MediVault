@@ -7,6 +7,8 @@ Suite-wide test isolation.
 2. Tests never make paid OpenAI / Google Vision calls: API keys are blanked so the services use
    their offline fallbacks. Tests that genuinely need live AI are skipped unless
    MEDIVAULT_LIVE_AI_TESTS=1 is set (in which case the real keys from .env are used).
+3. Each test starts with an empty cache, so DRF rate-limit counters (anonymous requests are
+   capped per minute) and other cached state do not carry over from earlier tests.
 """
 import os
 
@@ -54,4 +56,6 @@ def _isolate_external_state(settings, monkeypatch, _isolated_data_root):
         for key in ("OPENAI_API_KEY", "GOOGLE_API_KEY"):
             setattr(settings, key, "")
             monkeypatch.setenv(key, "")
+    from django.core.cache import cache
+    cache.clear()
     yield

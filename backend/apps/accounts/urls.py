@@ -7,7 +7,7 @@ from .views import (
     UserProfileView,
     RequestOTPView,
     LogoutView,
-    ConsentView, DataExportView,
+    ConsentView, DataExportView, AccountDeletionCodeView, AccountDeletionView,
 )
 
 app_name = 'accounts'
@@ -19,6 +19,8 @@ urlpatterns = [
     path('profile/', UserProfileView.as_view(), name='profile'),
     path('consent/', ConsentView.as_view(), name='consent'),
     path('export/', DataExportView.as_view(), name='data-export'),
+    path('delete-account/code/', AccountDeletionCodeView.as_view(), name='delete-account-code'),
+    path('delete-account/', AccountDeletionView.as_view(), name='delete-account'),
     path('logout/', LogoutView.as_view(), name='logout'),
 
     # API Standard Routes

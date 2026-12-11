@@ -24,6 +24,7 @@ from apps.documents.models import MedicalDocument
 from apps.medications.models import Medication
 from apps.documents.serializers import MedicalDocumentTimelineSerializer
 from apps.medications.serializers import MedicationSerializer
+from apps.common.i18n import tr
 
 logger = logging.getLogger('medivault.sharing')
 
@@ -62,7 +63,7 @@ class GenerateQRView(APIView):
     def post(self, request):
         user = request.user
         if not hasattr(user, 'patient_profile'):
-            return Response({"error": "Only registered patients can generate consultation QR shares."}, status=status.HTTP_403_FORBIDDEN)
+            return Response({"error": tr("Only registered patients can generate consultation QR shares.")}, status=status.HTTP_403_FORBIDDEN)
 
         serializer = GenerateQRInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -72,7 +73,7 @@ class GenerateQRView(APIView):
         # Scope is stored as JSON: ids must be strings, and must belong to this patient (PR2, FAM-5).
         family_member_id = data.get('family_member_id')
         if family_member_id and not patient.family_members.filter(id=family_member_id).exists():
-            return Response({"family_member_id": ["Family member not found on your account."]}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"family_member_id": [tr("Family member not found on your account.")]}, status=status.HTTP_400_BAD_REQUEST)
 
         doc_ids = [str(d) for d in data.get('specific_document_ids') or []]
         if doc_ids:
@@ -82,7 +83,7 @@ class GenerateQRView(APIView):
             missing = set(doc_ids) - {str(i) for i in owned}
             if missing:
                 return Response(
-                    {"specific_document_ids": [f"Not found for the selected profile: {sorted(missing)}"]},
+                    {"specific_document_ids": [tr("Not found for the selected profile: {0}", sorted(missing))]},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
@@ -101,7 +102,7 @@ class GenerateQRView(APIView):
 
         return Response({
             "success": True,
-            "message": "30-minute ephemeral consultation QR successfully generated.",
+            "message": tr("30-minute ephemeral consultation QR successfully generated."),
             "data": share_result
         }, status=status.HTTP_201_CREATED)
 
@@ -166,7 +167,7 @@ class DoctorScanQRView(APIView):
         if not is_verified_doctor(user):
             return Response({
                 "code": "DOCTOR_NOT_AUTHORIZED",
-                "error": "Only verified doctors can scan patient consultation QR codes.",
+                "error": tr("Only verified doctors can scan patient consultation QR codes."),
             }, status=status.HTTP_403_FORBIDDEN)
 
         serializer = DoctorScanQRInputSerializer(data=request.data)
@@ -187,7 +188,7 @@ class DoctorScanQRView(APIView):
                 logger.warning("Rejected scan of share %s by doctor %s: already bound to %s", share.id, doctor.id, share.doctor_id)
                 return Response({
                     "code": "SHARE_BOUND_TO_OTHER_DOCTOR",
-                    "error": "This consultation QR code is already in use by another doctor. Ask the patient to generate a new code."
+                    "error": tr("This consultation QR code is already in use by another doctor. Ask the patient to generate a new code.")
                 }, status=status.HTTP_403_FORBIDDEN)
 
             if share.doctor_id is None:
@@ -222,7 +223,7 @@ class DoctorScanQRView(APIView):
 
         return Response({
             "success": True,
-            "message": "Consultation handshake authorized.",
+            "message": tr("Consultation handshake authorized."),
             "data": {
                 "share_id": str(share.id),
                 "expires_at": share.expires_at.isoformat(),
@@ -245,17 +246,17 @@ class RevokeQRShareView(APIView):
     def _revoke(self, request, share_id):
         user = request.user
         if not hasattr(user, 'patient_profile'):
-            return Response({"error": "Only the owning patient can revoke a share."}, status=status.HTTP_403_FORBIDDEN)
+            return Response({"error": tr("Only the owning patient can revoke a share.")}, status=status.HTTP_403_FORBIDDEN)
 
         share = ConsultationShare.objects.filter(id=share_id, patient=user.patient_profile).first()
         if not share:
-            return Response({"error": "Consultation share not found or already terminated."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"error": tr("Consultation share not found or already terminated.")}, status=status.HTTP_404_NOT_FOUND)
 
         QRSharingService.revoke_share(share)
 
         return Response({
             "success": True,
-            "message": "Consultation session revoked immediately. Doctor access has been terminated."
+            "message": tr("Consultation session revoked immediately. Doctor access has been terminated.")
         }, status=status.HTTP_200_OK)
 
     def post(self, request, share_id):
@@ -284,7 +285,7 @@ class ConsultationShareViewSet(viewsets.ReadOnlyModelViewSet):
     def active_shares(self, request):
         user = request.user
         if not hasattr(user, 'patient_profile'):
-            return Response({"error": "Only patients have active consultation shares."}, status=status.HTTP_403_FORBIDDEN)
+            return Response({"error": tr("Only patients have active consultation shares.")}, status=status.HTTP_403_FORBIDDEN)
 
         qs = self.get_queryset().filter(is_active=True, expires_at__gt=timezone.now())
         return Response({

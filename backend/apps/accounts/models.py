@@ -34,6 +34,11 @@ class User(AbstractBaseUser, PermissionsMixin):
     terms_accepted_at = models.DateTimeField(null=True, blank=True)
     terms_version = models.CharField(max_length=20, blank=True, default='')
     is_active = models.BooleanField(default=True)
+    # Account deletion (T10.100): asked for by the patient, carried out 14 days later unless they
+    # sign in again. deleted_at = when the personal data was removed (the row stays, de-identified,
+    # so records doctors created keep their place in the doctor's history).
+    deletion_requested_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
     is_staff = models.BooleanField(default=False)
     
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)

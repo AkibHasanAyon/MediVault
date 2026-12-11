@@ -8,12 +8,17 @@ import logging
 from django.db import transaction
 from django.utils import timezone
 
+from apps.common.i18n import in_language_of, tr
+
 logger = logging.getLogger('medivault.accounts')
 
 
-def _tell(user, title, body, link):
+def _tell(user, render, link):
+    """`render()` returns (title, body); it runs in the person's saved language."""
     from apps.notifications.inbox import notify
     from apps.notifications.services import MessagingService
+    with in_language_of(user):
+        title, body = render()
     notify(user, 'ACCOUNT_APPROVED', title, body, link)
     try:
         MessagingService.send_notification(recipient_phone=user.phone_number, recipient_email=user.email,
@@ -30,9 +35,10 @@ def approve_doctor(profile, admin_user):
     profile.verified_at = timezone.now()
     profile.verified_by = admin_user
     profile.save(update_fields=['is_verified_practitioner', 'verified_at', 'verified_by'])
-    _tell(profile.user, "Your doctor account is verified",
-          "Your BM&DC registration has been checked. You can now see shared patient records, write prescriptions and run your chamber queue.",
-          '/doctor')
+    _tell(profile.user, lambda: (
+        tr("Your doctor account is verified"),
+        tr("Your BM&DC registration has been checked. You can now see shared patient records, write prescriptions and run your chamber queue."),
+    ), '/doctor')
     return True
 
 
@@ -55,9 +61,11 @@ def approve_assistant(profile, admin_user):
     profile.approved_at = timezone.now()
     profile.approved_by = admin_user
     profile.save(update_fields=['is_active', 'approved_at', 'approved_by'])
-    _tell(profile.user, f"Your desk at {profile.clinic.name} is active",
-          f"An administrator approved your clinic assistant account for {profile.clinic.name}. You can now issue serial tokens and manage the queue.",
-          '/assistant')
+    clinic = profile.clinic.name
+    _tell(profile.user, lambda: (
+        tr("Your desk at {0} is active", clinic),
+        tr("An administrator approved your clinic assistant account for {0}. You can now issue serial tokens and manage the queue.", clinic),
+    ), '/assistant')
     return True
 
 
