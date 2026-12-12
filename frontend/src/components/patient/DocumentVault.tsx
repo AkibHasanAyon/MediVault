@@ -23,6 +23,7 @@ import {
   Clock,
   ArrowRight,
   CalendarRange,
+  GitCompare,
 } from 'lucide-react';
 import { MedicalDocument, documentsApi } from '../../api/documents';
 import { useActiveProfile } from '../../context/ActiveProfileContext';
@@ -231,6 +232,13 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({ documents, onRefre
         >
           <CalendarRange className="w-4 h-4" />
           <span>{t('Medical timeline')}</span>
+        </Link>
+        <Link
+          to="/patient/records/compare"
+          className="flex items-center gap-2 px-4 min-h-touch rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50"
+        >
+          <GitCompare className="w-4 h-4" />
+          <span>{t('Compare reports')}</span>
         </Link>
         <button
           onClick={openUpload}

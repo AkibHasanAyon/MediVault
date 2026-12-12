@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, FileText, ClipboardList, Stethoscope, Search, Download } from 'lucide-react';
+import { ArrowLeft, FileText, ClipboardList, Stethoscope, Search, Download, GitCompare } from 'lucide-react';
 import { documentsApi, MedicalDocument } from '../../api/documents';
 import { prescriptionsApi, PrescriptionSummary } from '../../api/prescriptions';
 import { appointmentsApi, Appointment } from '../../api/appointments';
@@ -143,11 +143,16 @@ export const PatientTimelinePage: React.FC = () => {
       <Link to="/patient/records" className="inline-flex items-center gap-1 text-label text-medivault-primaryDark hover:underline">
         <ArrowLeft className="w-4 h-4" /> {t('Records')}
       </Link>
-      <header>
-        <h1 className="text-page-title text-slate-900">{t('Medical timeline')}</h1>
-        <p className="text-secondary text-slate-600">
-          {t('{0} records, prescriptions and visits by date. Dates are the document or visit date, not the upload day.', activeMember ? t("{0}'s", activeMember.full_name) : t('Your'))}
-        </p>
+      <header className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+        <div>
+          <h1 className="text-page-title text-slate-900">{t('Medical timeline')}</h1>
+          <p className="text-secondary text-slate-600">
+            {t('{0} records, prescriptions and visits by date. Dates are the document or visit date, not the upload day.', activeMember ? t("{0}'s", activeMember.full_name) : t('Your'))}
+          </p>
+        </div>
+        <Link to="/patient/records/compare" className="inline-flex items-center gap-2 px-4 min-h-touch rounded-xl border border-slate-300 bg-white text-label text-slate-800 hover:bg-slate-50 shrink-0">
+          <GitCompare className="w-4 h-4" /> {t('Compare reports')}
+        </Link>
       </header>
 
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">

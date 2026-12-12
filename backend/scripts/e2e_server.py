@@ -171,6 +171,19 @@ def seed():
     DocumentEntity.objects.create(document=doc, entity_type="LAB_TEST", entity_name="LDL cholesterol", entity_value="3.1",
                                   unit="mmol/L", reference_range="< 3.4", confidence_score=0.95, provenance="OCR_EXTRACTED",
                                   raw_snippet="LDL cholesterol 3.1 mmol/L (< 3.4)")
+    DocumentEntity.objects.create(document=doc, entity_type="LAB_TEST", entity_name="Cholesterol, HDL", entity_value="1.1",
+                                  unit="mmol/L", reference_range="> 1.0", confidence_score=0.9, provenance="OCR_EXTRACTED")
+    # An earlier report from another lab, for the compare page (T10.101): one plain change, a different
+    # reference range, HDL in another unit and named differently, and a test only this report has.
+    older = MedicalDocument(patient=pp, title="Lipid Profile", document_type="LAB_REPORT",
+                            document_date=now.date() - timedelta(days=110), document_date_source="EXTRACTED",
+                            issuing_clinic_name="Popular Diagnostic", processing_status="COMPLETED",
+                            raw_ocr_text="Total cholesterol 5.7 mmol/L")
+    older.file.save("lipid-old.png", ContentFile(buf.getvalue()), save=True)
+    for name, value, unit, ref in [("Total Cholesterol", "5.7", "mmol/L", ""), ("LDL cholesterol", "3.6", "mmol/L", "< 3.0"),
+                                   ("HDL cholesterol", "42", "mg/dL", "> 40"), ("Triglycerides", "1.9", "mmol/L", "< 1.7")]:
+        DocumentEntity.objects.create(document=older, entity_type="LAB_TEST", entity_name=name, entity_value=value,
+                                      unit=unit, reference_range=ref, confidence_score=0.95, provenance="OCR_EXTRACTED")
     print(f"e2e seed ready; clinic {clinic.id}", flush=True)
 
 

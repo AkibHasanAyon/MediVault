@@ -35,6 +35,41 @@ test.describe('Patient', () => {
     await expect(page.getByText(/3\.1/).first()).toBeVisible();
   });
 
+  test('compares two lab reports test by test (T10.101)', async ({ page, pageErrors }) => {
+    // From the timeline: the two newest reports are picked for you.
+    await openAs(page, '/patient/timeline');
+    await page.getByRole('link', { name: 'Compare reports' }).click();
+    await expect(page).toHaveURL(/\/patient\/records\/compare$/);
+    await expect(page.getByText('2 of 2 chosen')).toBeVisible();
+
+    // From a report: that report is picked, and you choose the other one.
+    await openAs(page, '/patient/records');
+    await page.getByText('Lipid Profile').first().click();
+    await page.getByRole('link', { name: 'Compare with another report' }).click();
+    await expect(page.getByText('Choose one more report to compare.')).toBeVisible();
+    await page.getByRole('button', { name: /Popular Diagnostic/ }).click();
+
+    const total = page.getByRole('listitem', { name: 'Total cholesterol' });
+    await expect(total).toContainText('5.7 mmol/L');
+    await expect(total).toContainText('5.4 mmol/L');
+    await expect(total).toContainText('\u22120.3 mmol/L');
+    await expect(total).toContainText('Lower');
+
+    // Same test, different reference range: shown, with a note.
+    const ldl = page.getByRole('listitem', { name: 'LDL cholesterol' });
+    await expect(ldl).toContainText('\u22120.5 mmol/L');
+    await expect(ldl).toContainText('reference ranges differ');
+    await expect(ldl).toContainText('range < 3.0');
+
+    // "HDL cholesterol" (mg/dL) and "Cholesterol, HDL" (mmol/L) are matched, but never converted.
+    const hdl = page.getByRole('listitem', { name: 'Cholesterol, HDL' });
+    await expect(hdl).toContainText('42 mg/dL');
+    await expect(hdl).toContainText('units differ');
+
+    await expect(page.getByText(/report: Triglycerides/)).toBeVisible();
+    expect(pageErrors).toEqual([]);
+  });
+
   test("a family member's view shows only their records", async ({ page }) => {
     await openAs(page, '/patient/records');
     await expect(page.getByText('Lipid Profile').first()).toBeVisible();

@@ -16,6 +16,7 @@ const load = {
   patientRecords: () => import('../pages/patient/PatientRecordsPage'),
   patientRecordDetail: () => import('../pages/patient/PatientRecordDetailPage'),
   patientTimeline: () => import('../pages/patient/PatientTimelinePage'),
+  patientCompare: () => import('../pages/patient/PatientReportComparePage'),
   patientMedications: () => import('../pages/patient/PatientMedicationsPage'),
   patientMedicationDetail: () => import('../pages/patient/PatientMedicationDetailPage'),
   patientAsk: () => import('../pages/patient/PatientAskPage'),
@@ -75,6 +76,7 @@ const PatientHomePage = page(load.patientHome, 'PatientHomePage');
 const PatientRecordsPage = page(load.patientRecords, 'PatientRecordsPage');
 const PatientRecordDetailPage = page(load.patientRecordDetail, 'PatientRecordDetailPage');
 const PatientTimelinePage = page(load.patientTimeline, 'PatientTimelinePage');
+const PatientReportComparePage = page(load.patientCompare, 'PatientReportComparePage');
 const PatientMedicationsPage = page(load.patientMedications, 'PatientMedicationsPage');
 const PatientMedicationDetailPage = page(load.patientMedicationDetail, 'PatientMedicationDetailPage');
 const PatientAskPage = page(load.patientAsk, 'PatientAskPage');
@@ -142,6 +144,7 @@ export const AppRoutes: React.FC = () => {
           <Route element={<AppShell />}>
             <Route path="/patient" element={<PatientHomePage />} />
             <Route path="/patient/records" element={<PatientRecordsPage />} />
+            <Route path="/patient/records/compare" element={<PatientReportComparePage />} />
             <Route path="/patient/records/:documentId" element={<PatientRecordDetailPage />} />
             <Route path="/patient/timeline" element={<PatientTimelinePage />} />
             <Route path="/patient/medications" element={<PatientMedicationsPage />} />

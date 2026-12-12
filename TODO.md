@@ -11,10 +11,10 @@
 
 | Metric | Status |
 |---|---|
-| **Overall Project Completion** | Phases 1–9 complete (`64 / 64`) · **Phase 10 open: `79 / 86` gap-closure tasks done** |
+| **Overall Project Completion** | Phases 1–9 complete (`64 / 64`) · **Phase 10 open: `80 / 86` gap-closure tasks done** |
 | **Current Active Phase** | **Phase 10 — Design Gap Closure (web app first; mobile app later)** |
 | **Messaging Channel Mode** | `MESSAGING_BACKEND=email` (Zero-cost SMTP dev mode) |
-| **Next Actionable Task** | `T10.101`–`T10.102` (report comparison, staff notices & real-time); optional `T10.51` landing page. Mobile app later. |
+| **Next Actionable Task** | `T10.102` (staff notices & real-time); optional `T10.51` landing page. Mobile app later. |
 
 ### 🗺️ 9-Phase Roadmap Alignment
 
@@ -712,7 +712,7 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
   - Delete moved to the record page, with a dialog naming the record, person and consequences (P18a).
   - Medical timeline `/patient/timeline` (P19): records, MediVault prescriptions (PDF) and completed visits for the person being viewed, grouped by month, with search and Reports / Prescriptions / Visits filters.
   - Backend: `document_date_source` (PATIENT / EXTRACTED / UPLOAD_DAY) and `confirmed_at` on `MedicalDocument` (migration `documents/0003`).
-  - Per-record sharing and "Ask AI about this record" were added in T10.36 / T10.35. Not done: comparing reports (P19a → T10.101) and multi-page camera capture (T10.81, mobile).
+  - Per-record sharing and "Ask AI about this record" were added in T10.36 / T10.35. Comparing reports (P19a) was added in T10.101. Not done: multi-page camera capture (T10.81, mobile).
 - [x] **T10.35 Ask AI** `FE+BE` (P26–P27):
   - New page: conversation history (search, reopen, delete), a start screen to choose **my records**, **explain a record** (record picker) or **general question**, suggested questions, English/বাংলা answers, and numbered sources that open the record.
   - "Ask AI about this record" on the record page starts an explanation of that record.
@@ -867,7 +867,12 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
   - Kept, de-identified (user decision): prescriptions, lab orders, queue history and the access log stay in doctors' records as "Deleted account". Name, email and date of birth are wiped, the phone is replaced so the number can register again, and the password is made unusable.
   - DB: migrations `accounts.0004_account_deletion` and `notifications.0004_account_deletion_kind` applied to the dev database after a backup (`backups/db.sqlite3.before-step21-20261211-060443`, md5 `ac0639817eba…`; after: `4928b1452dfd…`). `backups/` is git-ignored.
   - Open: the lawyer should confirm the retention rule and the 14-day grace, and the Terms/Privacy text should describe them.
-- [ ] **T10.101 Compare reports** `FE` (P19a) — pick two lab reports and see the same tests side by side (values, units, reference ranges, change and direction), with a clear note when units or ranges differ.
+- [x] **T10.101 Compare reports** `FE` (P19a) — `/patient/records/compare`, opened from the timeline, the records list ("Compare reports") and a lab report's page ("Compare with another report", which picks that report first).
+  - Lists the viewed person's read lab reports that have test results (date and where it came from, clinic, number of tests, checked by you or not). The two newest are picked by default; picking a third replaces the earlier pick. The choice is kept in the address (`?a=&b=`).
+  - For each test in both reports: both values with units, the change (later minus earlier, same decimals), and "Higher / Lower / No change" in neutral wording (no good/bad colours). Shows "outside range (per report)" when the report flagged it, and the reference range, or "Not provided by source".
+  - Notes: units differ (no change shown, never converted); a value that is not a plain number (e.g. "< 0.5"); reference ranges differ (each range shown with its value); same date on both; one or both reports not checked yet. Tests in only one report are listed by name. Footer: not a medical assessment.
+  - Matching (`components/patient/reportCompare.ts`): case, punctuation, word order, "serum"/"plasma" ignored, plus common short forms (FBS, RBS, HbA1c, HDL/LDL, TG, Hb, SGPT/ALT, SGOT/AST). Anything else is listed under "only in one report" instead of guessed.
+  - Not done: the design's per-test chart across many reports (the Trends page covers home readings; this compares two reports).
 - [ ] **T10.102 Staff notices & real-time updates** `FE+BE` — bring the notification bell to doctors (lab results attached, follow-ups due) and assistants, and deliver notices over the existing websocket instead of checking every 60 seconds.
 
 ---
@@ -908,6 +913,7 @@ This tracker is synchronized 1-to-1 with [docs/Implementation.md](file:///c:/Use
 | 2026-12-11 | 10 | T10.26 (part 3) | Step 20: server text in Bangla (`tr()` + `apps/common/locale/bn.json`, 385 entries; `LocaleMiddleware` + `Accept-Language` from the web app; DRF built-ins via exception handler): API errors, queue errors, alert-engine guidance and danger instructions, brief template summary (cache per language), interaction note, TV "Chamber 1"; notifications written in the recipient's saved language; account language adopted at sign-in (signed-out choice wins) and set at registration; dose labels "Custom Dose"/"Dose at …"; catalogue test; backend 1321 passed; e2e 15/15 (2 new language tests) | Claude Code |
 | 2026-12-11 | 10 | T10.26 (part 2) | Step 19: Bangla for every doctor, assistant and waiting-room screen (1,724/1,724 strings; CI check now `--strict`); shared labels for gender, relationship, weekdays, document and finding types, alert-range fields; TV clock/date and chamber state follow the language; accessible names on prescription-writer and walk-in fields; e2e 13/13; Bangla browser QA (token issue, QR unlock, all workspace tabs, prescription sign, TV) desktop + mobile with no errors or overflow | Claude Code |
 | 2026-12-11 | 10 | T10.100 | Step 21: patient account deletion. Privacy page section and emailed-code confirmation; account locked at once (all sessions, shares, websockets and scheduled jobs) and purged after 14 days unless the person signs in again; the patient's own data and files deleted; prescriptions, lab orders, queue history and access log kept as "Deleted account". Daily purge job and command; OTP errors return a `code` so the web app no longer matches English text; Bangla 1,746/1,746 and 402 server entries; each test starts with an empty cache (the anonymous rate limit was leaking across tests); dev DB backed up then migrated; backend 1327 passed; e2e 16/16 (new deletion test) | Claude Code |
+| 2026-12-12 | 10 | T10.101 | Step 22: compare two lab reports (P19a) from the timeline, records list or a report; same tests side by side with change and neutral direction; notes for different units (never converted), non-numeric values, different reference ranges (shown per value), same date, unchecked reports; tests in only one report listed; name matching with common short forms; Bangla 1,779/1,779; e2e 17/17 (new compare test with a second seeded lab report); frontend only, backend unchanged | Claude Code |
 
 ---
 

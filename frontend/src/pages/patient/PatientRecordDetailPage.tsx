@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Circle, Loader2, AlertTriangle, RefreshCw, FileText, Edit3, Trash2, CalendarRange, ShieldCheck, Bot } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Circle, Loader2, AlertTriangle, RefreshCw, FileText, Edit3, Trash2, CalendarRange, ShieldCheck, Bot, GitCompare } from 'lucide-react';
 import { documentsApi, MedicalDocument } from '../../api/documents';
 import { ErrorRetry, LoadingBlock } from '../../components/common/States';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
@@ -311,6 +311,14 @@ export const PatientRecordDetailPage: React.FC = () => {
                 className="inline-flex items-center gap-2 px-4 min-h-touch rounded-xl border border-slate-300 bg-white text-label text-slate-800 hover:bg-slate-50"
               >
                 <Bot className="w-4 h-4" /> {t('Ask AI about this record')}
+              </Link>
+            )}
+            {completed && entities.some((e) => entityType(e) === 'LAB_TEST') && (
+              <Link
+                to={`/patient/records/compare?a=${doc.id}`}
+                className="inline-flex items-center gap-2 px-4 min-h-touch rounded-xl border border-slate-300 bg-white text-label text-slate-800 hover:bg-slate-50"
+              >
+                <GitCompare className="w-4 h-4" /> {t('Compare with another report')}
               </Link>
             )}
             <button type="button" onClick={() => setConfirmDelete(true)} className="inline-flex items-center gap-2 px-4 min-h-touch rounded-xl border border-slate-300 bg-white text-label text-rose-700 hover:bg-rose-50 sm:ml-auto">

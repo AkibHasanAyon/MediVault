@@ -165,7 +165,7 @@ docker compose up --build -d
 | Browser smoke tests | `frontend/`: `npm run test:e2e` |
 | Bangla dictionaries (placeholders, coverage) | `frontend/`: `npm run i18n:check -- --strict` (CI runs it strict; `-- --missing` lists untranslated strings). Server text: `backend/tests/test_i18n_catalog.py` (part of the backend suite) |
 
-The browser tests (Playwright, `frontend/e2e/`) cover sign-in, the main patient screens, QR pass → doctor brief → signed prescription, walk-in token → call → waiting-room screen → finish, and deleting an account then cancelling it by signing in.
+The browser tests (Playwright, `frontend/e2e/`) cover sign-in, the main patient screens, QR pass → doctor brief → signed prescription, walk-in token → call → waiting-room screen → finish, comparing two lab reports, and deleting an account then cancelling it by signing in.
 
 - They start their **own** throwaway backend on port 8100 (fresh database and files in `frontend/e2e/.data/`, AI keys blank, no email sent) and a production build on port 5180. Your development servers on 8000 and 3000 and your real data are never used.
 - First time only: `npx playwright install chromium`, or use an installed browser instead: `PW_CHANNEL=msedge npm run test:e2e` (or `chrome`).
